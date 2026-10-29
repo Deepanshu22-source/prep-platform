@@ -1,0 +1,156 @@
+"use client";
+
+import React, { useState } from "react";
+import { FileDown, Printer, CheckCircle2, BookOpen, Sparkles, X, ExternalLink, ArrowRight } from "lucide-react";
+
+interface DownloadPaperModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  testTitle: string;
+  examName: string;
+  year?: number | string;
+  shift?: string;
+  testUrl: string;
+  questionCount?: number;
+}
+
+export default function DownloadPaperModal({
+  isOpen,
+  onClose,
+  testTitle,
+  examName,
+  year,
+  shift,
+  testUrl,
+  questionCount,
+}: DownloadPaperModalProps) {
+  if (!isOpen) return null;
+
+  // Extract query parameters from testUrl to construct print link
+  const getPrintUrl = (withSolutions: boolean) => {
+    let printUrl = "/exam/print";
+    const qIndex = testUrl.indexOf("?");
+    const queryString = qIndex !== -1 ? testUrl.slice(qIndex + 1) : "";
+    const params = new URLSearchParams(queryString);
+    
+    params.set("exam", examName);
+    params.set("title", testTitle);
+    if (year) params.set("year", String(year));
+    if (shift) params.set("shift", shift);
+    params.set("solutions", withSolutions ? "1" : "0");
+    
+    return `${printUrl}?${params.toString()}`;
+  };
+
+  const handleOpenPrint = (withSolutions: boolean) => {
+    const url = getPrintUrl(withSolutions);
+    window.open(url, "_blank");
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
+      <div 
+        className="relative w-full max-w-lg rounded-3xl bg-[#0c0e17] border border-white/[0.12] shadow-2xl p-6 sm:p-7 text-white font-sans overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Glow Ambient background */}
+        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-48 h-48 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 -mb-10 -ml-10 w-48 h-48 rounded-full bg-purple-500/15 blur-3xl pointer-events-none" />
+
+        {/* Close Button */}
+        <button
+          onClick={onClose}
+          className="absolute top-5 right-5 p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-3">
+          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+            <FileDown className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold block">
+              Official Examination Export
+            </span>
+            <h2 className="text-lg font-bold text-white tracking-tight">Download PYQ Paper (PDF)</h2>
+          </div>
+        </div>
+
+        {/* Test details pill */}
+        <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] mb-5">
+          <p className="text-xs font-semibold text-zinc-200 line-clamp-1">{testTitle}</p>
+          <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-zinc-400">
+            <span>{examName}</span>
+            {year && <span>• 📅 {year}</span>}
+            {shift && <span>• ⚡ {shift}</span>}
+            {questionCount && <span>• 📝 {questionCount} Questions</span>}
+          </div>
+        </div>
+
+        <p className="text-xs font-medium text-zinc-400 mb-4">
+          Choose how you would like to format your printable question paper:
+        </p>
+
+        {/* Option 1: Question Paper Only (No Spoilers) */}
+        <div className="space-y-3">
+          <button
+            onClick={() => handleOpenPrint(false)}
+            className="w-full text-left p-4 rounded-2xl bg-white/[0.04] hover:bg-emerald-500/10 border border-white/[0.08] hover:border-emerald-500/40 transition-all group cursor-pointer shadow-sm relative overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
+                    📄 Question Paper Only (Printable Mock)
+                  </span>
+                  <span className="text-[9px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    Recommended for Practice
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Authentic 2-column examination layout without answers or spoilers. Perfect for setting a 3-hour timer on your study table.
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-emerald-400 shrink-0 mt-1 transition-transform group-hover:translate-x-0.5" />
+            </div>
+          </button>
+
+          {/* Option 2: Paper + Official Marking Scheme */}
+          <button
+            onClick={() => handleOpenPrint(true)}
+            className="w-full text-left p-4 rounded-2xl bg-white/[0.04] hover:bg-purple-500/10 border border-white/[0.08] hover:border-purple-500/40 transition-all group cursor-pointer shadow-sm relative overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-white group-hover:text-purple-300 transition-colors">
+                    📘 Paper + Official Marking Scheme
+                  </span>
+                  <span className="text-[9px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                    With Step Points
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Includes complete official CBSE value points, step marks (½M, 1M milestones), and topper formatting coaching after every question.
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-purple-400 shrink-0 mt-1 transition-transform group-hover:translate-x-0.5" />
+            </div>
+          </button>
+        </div>
+
+        {/* Footer info */}
+        <div className="mt-5 pt-4 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500">
+          <span className="flex items-center gap-1.5">
+            <Printer className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Opens print-ready A4 PDF view in 1 click</span>
+          </span>
+          <span className="font-mono text-zinc-400">Zero Watermarks</span>
+        </div>
+      </div>
+    </div>
+  );
+}

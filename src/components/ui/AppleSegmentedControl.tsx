@@ -1,0 +1,71 @@
+"use client";
+
+import React from "react";
+
+export interface SegmentOption {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  count?: number | string;
+}
+
+export interface AppleSegmentedControlProps {
+  options: SegmentOption[];
+  activeId: string;
+  onChange: (id: string) => void;
+  size?: "sm" | "md";
+  className?: string;
+}
+
+export default function AppleSegmentedControl({
+  options,
+  activeId,
+  onChange,
+  size = "md",
+  className = "",
+}: AppleSegmentedControlProps) {
+  const containerPadding = size === "sm" ? "p-1 gap-1" : "p-1.5 gap-1.5";
+  const itemPadding = size === "sm" ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs";
+
+  return (
+    <div
+      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
+    >
+      {options.map((option) => {
+        const isActive = activeId === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            className={`
+              inline-flex items-center gap-1.5 rounded-lg font-medium transition-all duration-150 cursor-pointer select-none
+              ${itemPadding}
+              ${
+                isActive
+                  ? "bg-white text-zinc-950 font-semibold shadow-xs"
+                  : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+              }
+            `}
+          >
+            {option.icon && (
+              <span className={`shrink-0 ${isActive ? "text-zinc-950" : "text-zinc-400"}`}>
+                {option.icon}
+              </span>
+            )}
+            <span>{option.label}</span>
+            {option.count !== undefined && (
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                  isActive ? "bg-black/10 text-zinc-900 font-bold" : "bg-white/[0.06] text-zinc-400"
+                }`}
+              >
+                {option.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,26 +1,455 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    /* ── Midnight Obsidian & Apple System Palette ───────── */
+    --apple-black: #060813;
+    --apple-bg: #060813;
+    --apple-surface: #12131A;         /* Elevated Midnight Slate */
+    --apple-surface-elevated: #1A1C26;/* Subtle Frosted Layer */
+    --apple-surface-hover: #232634;   /* Surface Hover */
+    --apple-border: rgba(255, 255, 255, 0.08);
+    --apple-border-hover: rgba(255, 255, 255, 0.16);
+
+    /* Apple 3-Tier Dynamic Text Opacity */
+    --apple-text-primary: #FFFFFF;                  /* 100% white */
+    --apple-text-secondary: rgba(235, 235, 245, 0.6);/* 60% text */
+    --apple-text-tertiary: rgba(235, 235, 245, 0.38);/* 38% text */
+    --apple-text-quaternary: rgba(235, 235, 245, 0.18);/* 18% subtle */
+
+    /* Apple Semantic Accents */
+    --apple-green: #30D158;   /* Apple Fitness Activity Green */
+    --apple-blue: #0A84FF;    /* Cupertino System Blue */
+    --apple-orange: #FF9F0A;  /* Apple System Orange / Habit Streak */
+    --apple-red: #FF453A;     /* Apple System Red / Error */
+    --apple-purple: #BF5AF2;  /* Apple System Purple */
+
+    /* Backward compatibility tokens mapped to Midnight Obsidian System */
+    --bg-base: #060813;
+    --bg-surface: #12131A;
+    --bg-elevated: #1A1C26;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.16);
+    --text-primary: #FFFFFF;
+    --text-secondary: rgba(235, 235, 245, 0.6);
+    --text-tertiary: rgba(235, 235, 245, 0.38);
+
+    --brand-primary: #30D158;
+    --brand-primary-light: #34D399;
+    --brand-primary-glow: rgba(48, 209, 88, 0.2);
+    --brand-secondary: #FF9F0A;
+    --brand-secondary-glow: rgba(255, 159, 10, 0.2);
+    --brand-danger: #FF453A;
+    --brand-danger-glow: rgba(255, 69, 58, 0.2);
+    --accent: var(--brand-primary);
+    --accent-glow: var(--brand-primary-glow);
+  }
+
+  html.light {
+    --apple-black: #FFFFFF;
+    --apple-bg: #F2F2F7;
+    --apple-surface: #FFFFFF;
+    --apple-surface-elevated: #E5E5EA;
+    --apple-surface-hover: #D1D1D6;
+    --apple-border: rgba(0, 0, 0, 0.08);
+    --apple-border-hover: rgba(0, 0, 0, 0.16);
+
+    /* Apple 3-Tier Dynamic Text Opacity (Light Mode) */
+    --apple-text-primary: #1C1C1E;
+    --apple-text-secondary: rgba(60, 60, 67, 0.65);
+    --apple-text-tertiary: rgba(60, 60, 67, 0.40);
+    --apple-text-quaternary: rgba(60, 60, 67, 0.18);
+
+    --apple-green: #34C759;
+    --apple-blue: #007AFF;
+    --apple-orange: #FF9500;
+    --apple-red: #FF3B30;
+    --apple-purple: #AF52DE;
+
+    --bg-base: #F2F2F7;
+    --bg-surface: #FFFFFF;
+    --bg-elevated: #E5E5EA;
+    --border-subtle: rgba(0, 0, 0, 0.08);
+    --border-hover: rgba(0, 0, 0, 0.16);
+    --text-primary: #1C1C1E;
+    --text-secondary: rgba(60, 60, 67, 0.65);
+    --text-tertiary: rgba(60, 60, 67, 0.40);
+  }
+
+  body {
+    background-color: #060813;
+    color: #F4F4F5;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+    letter-spacing: -0.012em;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+
+  html.light body {
+    background-color: #F2F2F7;
+    color: #1C1C1E;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+
+  html.light h1, html.light h2, html.light h3, html.light h4, html.light h5, html.light h6 {
+    color: #1C1C1E;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ── Apple Cupertino Materials & Frosted Translucency ───────────────── */
+.glass-panel {
+  background: rgba(18, 19, 26, 0.85);
+  backdrop-filter: blur(25px) saturate(190%);
+  -webkit-backdrop-filter: blur(25px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 
+    0 12px 36px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+}
+
+html.light .glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-panel-hover {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glass-panel-hover:hover {
+  background: rgba(26, 28, 38, 0.9);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 
+    0 16px 44px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+}
+
+/* Apple Bento Card */
+.glass-card, .apple-card {
+  background: #12131A;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  box-shadow: 
+    0 8px 30px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html.light .glass-card, html.light .apple-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.apple-card-elevated {
+  background: #1A1C26;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html.light .apple-card-elevated {
+  background: #F2F2F7;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.apple-card-hover {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.apple-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html.light .apple-card-hover:hover {
+  border-color: rgba(0, 0, 0, 0.16);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+}
+.apple-card-hover:active {
+  transform: scale(0.99);
+}
+
+/* Apple Segmented Control Pill Dock (macOS & iOS style) */
+.segmented-dock {
+  background: rgba(44, 44, 46, 0.7);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px;
+  border-radius: 9999px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+html.light .segmented-dock {
+  background: rgba(229, 229, 234, 0.8);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.segmented-item-active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+
+html.light .segmented-item-active {
+  background: #FFFFFF;
+  color: #000000;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* ── Apple-Grade Clean Interactive Buttons ───────────────────────────── */
+.btn-apple-primary {
+  background: #FFFFFF;
+  color: #000000;
+  font-weight: 600;
+  border-radius: 9999px;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.btn-apple-primary:hover {
+  background: #E5E5EA;
+  transform: translateY(-1px);
+}
+.btn-apple-primary:active {
+  transform: scale(0.97);
+}
+
+html.light .btn-apple-primary {
+  background: #000000;
+  color: #FFFFFF;
+}
+html.light .btn-apple-primary:hover {
+  background: #2C2C2E;
+}
+
+.btn-apple-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  font-weight: 500;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-apple-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.btn-apple-secondary:active {
+  transform: scale(0.97);
+}
+
+html.light .btn-apple-secondary {
+  background: rgba(0, 0, 0, 0.05);
+  color: #000000;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+html.light .btn-apple-secondary:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.btn-apple-accent {
+  background: #30D158;
+  color: #000000;
+  font-weight: 600;
+  border-radius: 9999px;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 14px rgba(48, 209, 88, 0.25);
+}
+.btn-apple-accent:hover {
+  background: #34D399;
+  transform: translateY(-1px);
+}
+.btn-apple-accent:active {
+  transform: scale(0.97);
+}
+
+/* Backward compatibility button aliases */
+.btn-luxury-white {
+  background: #FFFFFF;
+  color: #000000;
+  font-weight: 600;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: all 0.18s ease;
+}
+.btn-luxury-white:hover {
+  background: #E5E5EA;
+  transform: translateY(-1px);
+}
+.btn-luxury-white:active {
+  transform: scale(0.98);
+}
+
+.btn-luxury-emerald {
+  background: #30D158;
+  color: #000000;
+  font-weight: 600;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(48, 209, 88, 0.25);
+  transition: all 0.18s ease;
+}
+.btn-luxury-emerald:hover {
+  background: #34D399;
+  transform: translateY(-1px);
+}
+.btn-luxury-emerald:active {
+  transform: scale(0.98);
+}
+
+/* Glass Pill Tag */
+.pill-glass {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  transition: all 0.18s ease;
+}
+.pill-glass:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Calm Subtle Ambient Tint (Replaces harsh multi-color neon spotlights) */
+.bg-ambient-hero {
+  background: radial-gradient(circle at 50% -10%, rgba(48, 209, 88, 0.06) 0%, transparent 60%);
+}
+
+.bg-ambient-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Apple Minimalist Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Hindi Devanagari Typography Fallback */
+.font-hindi {
+  font-family: -apple-system, BlinkMacSystemFont, "Noto Sans Devanagari", "SF Pro Text", "Segoe UI", sans-serif;
+  line-height: 1.7;
+}
+
+/* Math & Formula Typography (Clean High-Contrast) */
+.math-content {
+  line-height: 2 !important;
+  overflow-wrap: break-word;
+}
+.math-content p {
+  margin-bottom: 0.75rem;
+}
+.math-content .katex-display {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+}
+.math-content .katex {
+  font-size: 1.05em;
+}
+
+/* Apple Hairline Utility */
+.border-hairline {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.border-hairline-hover:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  line-height: 1;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(235, 235, 245, 0.6);
+}
+
+input[type="range"] {
+  accent-color: #30D158;
+}
+
+/* Hide scrollbar while keeping scroll functionality */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ========================================================================== */
+/* PRINT & PDF EXPORT OPTIMIZATIONS (A4 BOOKLETS)                            */
+/* ========================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 12mm 14mm 12mm;
+  }
+
+  html, body {
+    background-color: #ffffff !important;
+    color: #111827 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.45 !important;
+  }
+
+  header, nav, aside, footer, .print\:hidden, [role="dialog"] {
+    display: none !important;
+  }
+
+  .break-inside-avoid, .page-break-inside-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  img {
+    max-width: 100% !important;
+    page-break-inside: avoid !important;
+  }
+
+  .katex {
+    color: #000000 !important;
+  }
 }

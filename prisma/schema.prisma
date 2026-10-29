@@ -1,0 +1,550 @@
+// ============================================================================
+// FILE: prisma/schema.prisma
+// PURPOSE: Enterprise Database Blueprint (PostgreSQL)
+// FEATURES: Telemetry Tracking, Subjective Exam Support, Tenant Isolation
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ----------------------------------------------------------------------------
+// 1. USER & MONETIZATION
+// ----------------------------------------------------------------------------
+model User {
+  id        String  @id @default(uuid())
+  email     String  @unique
+  name      String
+  avatarUrl String?
+
+  // EdTech Student Profile Details
+  phone         String?
+  age           Int?
+  gender        String? // MALE | FEMALE | OTHER
+  state         String? // State / UT in India
+  academicStage String? // Class 11 | Class 12 | Dropper / Repeater | College / Graduate
+  targetYear    String?   @default("2027")
+
+  // Tenant Isolation & Monetization
+  targetExam  String    @default("SSC CGL (Tier 1)")
+  isPro       Boolean   @default(false)
+  proExpiry   DateTime?
+  walletCoins Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  attempts  Attempt[]
+  bookmarks Bookmark[]
+  questionReports QuestionReport[]
+}
+
+// ----------------------------------------------------------------------------
+// 2. THE CONTENT TAXONOMY (The "Marks App" Level Organization)
+// ----------------------------------------------------------------------------
+model ExamPhase {
+  id       String @id @default(uuid())
+  category String // e.g., "Staff Selection Commission (SSC)"
+  name     String @unique // e.g., "SSC CGL (Tier 1)"
+
+  subjects  Subject[]
+  questions Question[]
+  seoLandingPages SeoLandingPage[]
+}
+
+model Subject {
+  id          String    @id @default(uuid())
+  name        String // e.g., "Quantitative Aptitude"
+  examPhaseId String
+  examPhase   ExamPhase @relation(fields: [examPhaseId], references: [id], onDelete: Cascade)
+
+  sections  Section[]
+  chapters  Chapter[]
+  questions Question[]
+}
+
+model Section {
+  id        String  @id @default(uuid())
+  name      String // e.g., "History", "Arithmetic"
+  subjectId String
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  chapters  Chapter[]
+  questions Question[]
+}
+
+model Chapter {
+  id        String   @id @default(uuid())
+  name      String // e.g., "Time, Speed & Distance"
+  status    String? // e.g., "REDUCED", "REMOVED"
+  subjectId String
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  sectionId String?
+  section   Section? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  questions Question[]
+}
+
+// ----------------------------------------------------------------------------
+// 3. THE CORE DATA (PYQs)
+// ----------------------------------------------------------------------------
+enum QuestionType {
+  MCQ
+  NUMERICAL
+  SUBJECTIVE
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model Question {
+  id   String       @id @default(uuid())
+  type QuestionType @default(MCQ)
+
+  // The Content (English - Primary)
+  passage   String?  @db.Text
+  text      String   @db.Text
+  imageUrls String[]
+  optA      String?
+  optB      String?
+  optC      String?
+  optD      String?
+  optE      String?
+
+  // The Content (Hindi - Optional)
+  passage_hi String? @db.Text
+  text_hi    String? @db.Text
+  optA_hi    String?
+  optB_hi    String?
+  optC_hi    String?
+  optD_hi    String?
+  optE_hi    String?
+
+  // Correct Answer (Holds A/B/C/D for MCQ, or Official Rubric Text for SUBJECTIVE)
+  correctAnswer String @db.Text
+
+  // AI Metadata
+  idealTime  Int        @default(60) // in seconds
+  difficulty Difficulty @default(MEDIUM)
+  // AI Caching
+  aiExplanation Json?
+
+  // Taxonomy Relations
+  examPhaseId String
+  examPhase   ExamPhase @relation(fields: [examPhaseId], references: [id])
+  subjectId   String
+  subject     Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  sectionId   String?
+  section     Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  chapterId   String
+  chapter     Chapter   @relation(fields: [chapterId], references: [id])
+
+  // Source Metadata
+  year  Int
+  shift String?
+
+  telemetryLogs Telemetry[]
+  bookmarks     Bookmark[]
+  reports       QuestionReport[]
+
+  @@index([examPhaseId])
+  @@index([chapterId])
+  @@index([subjectId])
+  @@index([year])
+  @@index([examPhaseId, year])
+  @@index([chapterId, year])
+}
+
+// ----------------------------------------------------------------------------
+// 4. THE TELEMETRY & ANALYTICS ENGINE
+// ----------------------------------------------------------------------------
+model Attempt {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  examName   String // e.g., "SSC CGL 2023 Full Mock"
+  totalScore Float
+  totalTime  Int // in seconds
+
+  createdAt DateTime @default(now())
+
+  telemetry Telemetry[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([examName])
+}
+
+model Telemetry {
+  id        String  @id @default(uuid())
+  attemptId String
+  attempt   Attempt @relation(fields: [attemptId], references: [id])
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+
+  // Mathongo-level Analytics
+  timeSpent      Int // Seconds spent
+  visits         Int // Number of times navigated to
+  answerSwaps    Int // How many times they changed A to B
+  isCorrect      Boolean
+  isMarkedReview Boolean @default(false)
+  studentAnswer  String? // Null means unattempted
+
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+// ----------------------------------------------------------------------------
+// 5. MARKETING & SEO (Programmatic Landing Pages)
+// ----------------------------------------------------------------------------
+model SeoLandingPage {
+  id   String @id @default(uuid())
+  slug String @unique // e.g., "ssc-cgl-2026"
+
+  title           String
+  shortTitle      String
+  metaDescription String
+  about           String @db.Text
+
+  // Authority & Official Source
+  authorityName      String? // e.g., "Staff Selection Commission (SSC)"
+  officialWebsiteUrl String? // e.g., "https://ssc.gov.in"
+
+  // Live Lifecycle & Real-time Status
+  // Status options: "NOTIFICATION_EXPECTED", "APPLICATION_ACTIVE", "ADMIT_CARD_OUT", "EXAM_ONGOING", "RESULT_DECLARED"
+  status          String  @default("NOTIFICATION_EXPECTED")
+  statusBadgeText String? // e.g., "🟢 Admit Card OUT - Direct Download Active"
+  
+  // Real-time Admit Card Engine
+  admitCardReleased    Boolean @default(false)
+  admitCardReleaseDate String? // e.g., "Expected 1st Week of November 2026"
+  admitCardDownloadUrl String? // Direct official download link
+  admitCardSteps       Json?   // Array of string steps to download
+  documentsRequired    Json?   // Array of documents needed at test center
+
+  // Exam Dates & Timeline
+  notificationDateText String? // e.g., "24th June 2026"
+  applicationStartText String? // e.g., "24th June 2026"
+  applicationEndText   String? // e.g., "24th July 2026"
+  examDateText         String? // e.g., "18th Nov - 2nd Dec 2026"
+  resultDateText       String? // e.g., "January 2027"
+
+  // Flexible legacy structures (Fees, Eligibility, Vacancies)
+  dates       Json?
+  fees        Json?
+  eligibility Json?
+  vacancies   String?
+  syllabus    Json?
+
+  // Google Rich Snippets FAQ Engine
+  faqs Json? // Array of { question: string, answer: string }
+
+  // Connection to our live syllabus database
+  examPhaseId String?
+  examPhase   ExamPhase? @relation(fields: [examPhaseId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// 6. LIVE EXAM UPDATES ENGINE (Sentinel Detection System)
+// ----------------------------------------------------------------------------
+enum UpdateType {
+  ADMIT_CARD
+  EXAM_DATE
+  ANSWER_KEY
+  RESULT
+  APPLICATION_FORM
+  SYLLABUS_CHANGE
+  CORRIGENDUM
+  OTHER
+}
+
+enum UpdateStatus {
+  PENDING_APPROVAL
+  PUBLISHED
+  DISCARDED
+  AUTO_PUBLISHED
+}
+
+enum UpdateImportance {
+  CRITICAL
+  HIGH
+  NORMAL
+}
+
+model ExamUpdate {
+  id String @id @default(uuid())
+
+  // What was detected
+  examName    String           // e.g. "UPSC NDA & NA (I) 2026"
+  category    String           // e.g. "Defence Exams"
+  updateType  UpdateType       @default(OTHER)
+  importance  UpdateImportance @default(NORMAL)
+
+  // Content
+  title     String  @db.Text // e.g. "UPSC NDA (I) 2026 e-Admit Card Released"
+  summaryEn String  @db.Text // English summary for students
+  summaryHi String? @db.Text // Hindi summary (optional)
+
+  // Source & Provenance
+  sourcePortal String  // e.g. "upsc.gov.in"
+  officialUrl  String  @unique // Direct link to the official notice or PDF
+  rawTitle     String? @db.Text // Original title as scraped from the portal
+
+  // Lifecycle
+  status      UpdateStatus @default(PENDING_APPROVAL)
+  publishedAt DateTime?
+  detectedAt  DateTime     @default(now())
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Audit Trail
+  approvedBy     String? // "telegram:deepanshu" or "admin:manual" or "auto:high-confidence"
+  detectionSlaMs Int?    // Total milliseconds from govt upload to portal publish
+
+  // Phase 2: PDF Deep Inspection & Asset Mirroring
+  pdfText             String?  @db.Text // Full or first-2-pages extracted text
+  pdfPageCount        Int?     // Total pages in the official notice PDF
+  isScannedPdf        Boolean? @default(false) // True if document was a physical scan
+  pdfInspectionMethod String?  // "NATIVE_TEXT" | "GEMINI_VISION_OCR"
+  pdfMetadata         Json?    // Structured cutoff tables, shift timings, syllabus diffs, etc.
+  cloudMirrorUrl      String?  // Supabase Storage mirror link (Phase 2.4)
+
+  // Link to existing exam taxonomy (optional)
+  examPhaseId String?
+
+  @@index([status])
+  @@index([category])
+  @@index([examName])
+  @@index([detectedAt])
+}
+
+// ----------------------------------------------------------------------------
+// 7. ASYNC BACKGROUND JOBS
+// ----------------------------------------------------------------------------
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model BackgroundJob {
+  id     String    @id @default(uuid())
+  type   String // e.g., "PDF_EXTRACTION"
+  status JobStatus @default(PENDING)
+
+  // Progress tracking
+  progress Int     @default(0)
+  message  String? // "Extracting page 1/5..."
+
+  // Results
+  result Json? // Stores the extracted questions JSON array
+  error  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// 8. PWA WEB PUSH NOTIFICATIONS (Phase 5.1)
+// ----------------------------------------------------------------------------
+model PushSubscription {
+  id         String   @id @default(uuid())
+  endpoint   String   @unique @db.Text
+  p256dh     String   @db.Text
+  auth       String   @db.Text
+
+  // Optional student link & exam preference
+  userId     String?
+  targetExam String?  // e.g. "SSC CGL", "Railway NTPC", "ALL"
+  userAgent  String?  @db.Text
+  isActive   Boolean  @default(true)
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@index([targetExam])
+  @@index([isActive])
+}
+
+// ----------------------------------------------------------------------------
+// 9. STUDENT PERSONALIZED ALERT PREFERENCES (Subphase 5.3)
+// ----------------------------------------------------------------------------
+model StudentAlertPreference {
+  id                    String   @id @default(uuid())
+  userId                String   @unique // Linked to User.id or Supabase Auth UID
+  targetExams           String[] @default([]) // e.g. ["SSC CGL (Tier 1)", "Railway RRB NTPC (CBT 1)"]
+
+  // Granular update type preferences
+  notifyResults         Boolean  @default(true)
+  notifyAdmitCards      Boolean  @default(true)
+  notifyExamDates       Boolean  @default(true)
+  notifyAnswerKeys      Boolean  @default(true)
+  notifySyllabusChanges Boolean  @default(true)
+  notifyCorrigendums    Boolean  @default(true)
+
+  // Delivery Channel switches
+  inAppEnabled          Boolean  @default(true)
+  pushEnabled           Boolean  @default(true)
+  emailEnabled          Boolean  @default(false)
+  emailAddress          String?
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ----------------------------------------------------------------------------
+// 10. SMART REVISION VAULT & CATEGORIZED BOOKMARKS (Phase 4 Killer Feature)
+// ----------------------------------------------------------------------------
+enum BookmarkTag {
+  CALCULATION_TRAP
+  FORMULA_TO_MEMORIZE
+  REVISE_BEFORE_EXAM
+  CONCEPT_DOUBT
+  GENERAL
+}
+
+model Bookmark {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag        BookmarkTag @default(GENERAL)
+  notes      String?     @db.Text
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([userId, questionId])
+  @@index([userId, tag])
+  @@index([questionId])
+}
+
+// ----------------------------------------------------------------------------
+// 11. SHIFT INGESTION & STAGING ENGINE (Project SuperPrep / REA Pipeline)
+// ----------------------------------------------------------------------------
+enum StagedShiftStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum StagedQuestionStatus {
+  PENDING
+  VERIFIED
+  FLAGGED
+  REJECTED
+}
+
+model StagedShift {
+  id             String            @id @default(uuid())
+  examName       String            // e.g. "JEE Main", "SSC CGL (Tier 1)"
+  category       String            // e.g. "Engineering Entrance", "Staff Selection Commission (SSC)"
+  year           Int               // e.g. 2024
+  shiftName      String            // e.g. "Jan 27 Shift 1", "Sept 12 Shift 1"
+  totalQuestions Int               @default(0)
+  status         StagedShiftStatus @default(PENDING)
+  source         String?           // "NTA_OFFICIAL_HTML" | "TCS_ION_HTML" | "PDF_EXTRACT"
+  notes          String?           @db.Text
+  publishedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  questions      StagedQuestion[]
+
+  @@unique([examName, year, shiftName])
+  @@index([status])
+  @@index([examName])
+  @@index([year])
+}
+
+model StagedQuestion {
+  id             String               @id @default(uuid())
+  stagedShiftId  String
+  stagedShift    StagedShift          @relation(fields: [stagedShiftId], references: [id], onDelete: Cascade)
+  questionNumber Int?
+  type           QuestionType         @default(MCQ) // MCQ | NUMERICAL | SUBJECTIVE
+
+  // Subjective / Taxonomy
+  subject        String               // "Physics", "Mathematics", "Quantitative Aptitude"
+  section        String?              // "Section A", "Section B"
+  chapter        String               // "Rotational Motion", "Circles & Chords"
+
+  // Content (English)
+  text           String               @db.Text
+  passage        String?              @db.Text
+  imageUrls      String[]             @default([])
+  optA           String?              @db.Text
+  optB           String?              @db.Text
+  optC           String?              @db.Text
+  optD           String?              @db.Text
+
+  // Content (Hindi)
+  text_hi        String?              @db.Text
+  passage_hi     String?              @db.Text
+  optA_hi        String?              @db.Text
+  optB_hi        String?              @db.Text
+  optC_hi        String?              @db.Text
+  optD_hi        String?              @db.Text
+
+  // Official Answer
+  correctAnswer  String               @db.Text // "A", "B", "C", "D" or numerical value "25"
+  idealTime      Int                  @default(60)
+  difficulty     Difficulty           @default(MEDIUM)
+
+  // Quality Control & Verification
+  isFlagged      Boolean              @default(false)
+  flagReason     String?
+  status         StagedQuestionStatus @default(PENDING)
+
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([stagedShiftId])
+  @@index([status])
+  @@index([subject])
+}
+
+// ----------------------------------------------------------------------------
+// 10. CROWDSOURCED QUALITY & ANSWER KEY VERIFICATION
+// ----------------------------------------------------------------------------
+model QuestionReport {
+  id              String    @id @default(uuid())
+  questionId      String
+  question        Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  issueType       String    // WRONG_ANSWER_KEY | TYPO_FORMATTING | DIAGRAM_ISSUE | OUT_OF_SYLLABUS | OTHER
+  description     String?   @db.Text
+  status          String    @default("PENDING") // PENDING | RESOLVED | REJECTED
+  aiVerdict       String?   // CONFIRMED_ERROR | LIKELY_VALID | NEEDS_MANUAL_REVIEW
+  aiReasoning     String?   @db.Text
+  suggestedAnswer String?
+  rewardCoins     Int       @default(0)
+  rewardedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([questionId])
+  @@index([status])
+  @@index([userId])
+}
+
+
