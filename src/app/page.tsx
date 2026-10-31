@@ -1,5 +1,4 @@
 import Link from "next/link";
-import BreakingUpdatesTicker from "@/components/BreakingUpdatesTicker";
 import NotificationCenterBell from "@/components/NotificationCenterBell";
 import ThemeToggle from "@/components/ThemeToggle";
 import InteractiveProductShowcase from "@/components/InteractiveProductShowcase";
@@ -65,9 +64,6 @@ export default function Home() {
       id="top"
       className="min-h-screen bg-[#F2F2F7] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 selection:bg-emerald-500/25 selection:text-emerald-300 font-sans relative overflow-x-hidden scroll-smooth transition-colors duration-150"
     >
-      {/* 0. LIVE EXAM NOTIFICATIONS TICKER */}
-      <BreakingUpdatesTicker />
-
       {/* ── BACK TO TOP (client, appears after 400px scroll) ── */}
       <BackToTop />
 

@@ -120,6 +120,98 @@ export async function getLiveUpdatesAction(options: QueryUpdatesOptions = {}) {
 }
 
 /**
+ * Fetches stream-scoped updates strictly matching the student's target exam.
+ * E.g., if targetExam is SSC CGL -> only SSC notices.
+ * If RRB NTPC -> only Railway notices.
+ */
+export async function getExamScopedUpdatesAction(targetExam?: string, limit: number = 5) {
+  try {
+    const raw = (targetExam || "").toLowerCase();
+    let streamLabel = "Target Exam";
+    const orConditions: Prisma.ExamUpdateWhereInput[] = [];
+
+    if (raw.includes("ssc") || raw.includes("cgl") || raw.includes("chsl") || raw.includes("mts") || raw.includes("gd")) {
+      streamLabel = "Staff Selection Commission (SSC)";
+      orConditions.push(
+        { category: { contains: "SSC", mode: "insensitive" } },
+        { category: { contains: "Staff Selection", mode: "insensitive" } },
+        { examName: { contains: "SSC", mode: "insensitive" } }
+      );
+    } else if (raw.includes("rrb") || raw.includes("railway") || raw.includes("ntpc") || raw.includes("alp") || raw.includes("group d")) {
+      streamLabel = "Railways (RRB)";
+      orConditions.push(
+        { category: { contains: "Railway", mode: "insensitive" } },
+        { category: { contains: "RRB", mode: "insensitive" } },
+        { examName: { contains: "RRB", mode: "insensitive" } },
+        { examName: { contains: "NTPC", mode: "insensitive" } }
+      );
+    } else if (raw.includes("neet") || raw.includes("medical") || raw.includes("nursing") || raw.includes("aiims")) {
+      streamLabel = "Medical Entrance (NEET)";
+      orConditions.push(
+        { category: { contains: "Medical", mode: "insensitive" } },
+        { examName: { contains: "NEET", mode: "insensitive" } },
+        { examName: { contains: "AIIMS", mode: "insensitive" } }
+      );
+    } else if (raw.includes("jee") || raw.includes("engineering") || raw.includes("bitsat") || raw.includes("iit")) {
+      streamLabel = "Engineering Entrance (JEE)";
+      orConditions.push(
+        { category: { contains: "Engineering", mode: "insensitive" } },
+        { examName: { contains: "JEE", mode: "insensitive" } }
+      );
+    } else if (raw.includes("bank") || raw.includes("ibps") || raw.includes("sbi") || raw.includes("clerk") || raw.includes("po")) {
+      streamLabel = "Banking & Insurance";
+      orConditions.push(
+        { category: { contains: "Bank", mode: "insensitive" } },
+        { examName: { contains: "IBPS", mode: "insensitive" } },
+        { examName: { contains: "SBI", mode: "insensitive" } }
+      );
+    } else if (raw.includes("cbse") || raw.includes("board") || raw.includes("10th") || raw.includes("12th")) {
+      streamLabel = "School Boards (CBSE)";
+      orConditions.push(
+        { category: { contains: "Board", mode: "insensitive" } },
+        { examName: { contains: "CBSE", mode: "insensitive" } }
+      );
+    } else if (raw.includes("nda") || raw.includes("cds") || raw.includes("defence")) {
+      streamLabel = "Defence Services (UPSC)";
+      orConditions.push(
+        { category: { contains: "Defence", mode: "insensitive" } },
+        { examName: { contains: "NDA", mode: "insensitive" } },
+        { examName: { contains: "CDS", mode: "insensitive" } }
+      );
+    } else if (raw.includes("upsc") || raw.includes("civil") || raw.includes("cse")) {
+      streamLabel = "Civil Services (UPSC)";
+      orConditions.push(
+        { category: { contains: "Civil", mode: "insensitive" } },
+        { examName: { contains: "UPSC", mode: "insensitive" } }
+      );
+    }
+
+    const where: Prisma.ExamUpdateWhereInput = {
+      status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+      ...(orConditions.length > 0 ? { OR: orConditions } : {})
+    };
+
+    const updates = await prisma.examUpdate.findMany({
+      where,
+      orderBy: [
+        { publishedAt: "desc" },
+        { detectedAt: "desc" }
+      ],
+      take: limit
+    });
+
+    return {
+      success: true,
+      data: updates,
+      streamLabel
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { success: false, error: msg, data: [], streamLabel: "Target Exam" };
+  }
+}
+
+/**
  * Approves a staged notice from the Admin web console.
  */
 export async function approveUpdateAction(id: string) {

@@ -32,6 +32,7 @@ import ActivityHeatmap from "@/components/ActivityHeatmap";
 import SpotlightCard from "@/components/motion/SpotlightCard";
 import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
+import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v1";
 
@@ -255,6 +256,9 @@ export default function DashboardPage() {
         </div>
 
       </div>
+
+      {/* ── 2.5 EXAM PULSE: STREAM-SCOPED BULLETINS ─────────────────────────── */}
+      <ExamPulseWidget targetExam={targetExam} />
 
       {/* ── 3. INTERACTIVE PRACTICE MODES (APPLE BENTO) ───────────────────────── */}
       <div className="space-y-4">
