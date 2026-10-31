@@ -31,15 +31,15 @@ export default function AppleCard({
 
   const variantStyles = {
     default:
-      "bg-[#12131A] border border-white/[0.08] shadow-sm",
+      "bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-sm text-zinc-900 dark:text-zinc-100",
     interactive:
-      "bg-[#12131A] hover:bg-[#161722] border border-white/[0.08] hover:border-white/20 cursor-pointer shadow-sm hover:shadow-md active:scale-[0.99]",
+      "bg-white dark:bg-[#12131A] hover:bg-zinc-50/80 dark:hover:bg-[#161722] border border-zinc-200/80 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/20 cursor-pointer shadow-xs hover:shadow-md active:scale-[0.99] text-zinc-900 dark:text-zinc-100",
     selected:
-      "bg-[#181926] border border-emerald-500/40 shadow-lg ring-1 ring-emerald-500/30",
+      "bg-emerald-50/60 dark:bg-[#181926] border border-emerald-500/50 dark:border-emerald-500/40 shadow-sm ring-1 ring-emerald-500/30 text-zinc-900 dark:text-zinc-100",
     ghost:
-      "bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.04]",
+      "bg-zinc-100/60 dark:bg-white/[0.02] border border-zinc-200/50 dark:border-white/[0.05] hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-zinc-900 dark:text-zinc-100",
     glass:
-      "bg-[#12131A]/80 backdrop-blur-xl border border-white/[0.08] shadow-xl",
+      "bg-white/80 dark:bg-[#12131A]/80 backdrop-blur-xl border border-zinc-200/80 dark:border-white/[0.08] shadow-lg text-zinc-900 dark:text-zinc-100",
   };
 
   return (

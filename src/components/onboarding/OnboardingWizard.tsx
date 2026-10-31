@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { useUser } from "@/context/UserContext";
 import MagneticButton from "@/components/motion/MagneticButton";
+import ThemeToggle from "@/components/ThemeToggle";
 import {
   Sparkles,
   Search,
@@ -664,48 +665,51 @@ export default function OnboardingWizard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060813] text-zinc-100 selection:bg-emerald-500/25 selection:text-emerald-300 font-sans relative overflow-x-hidden flex flex-col">
+    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 selection:bg-emerald-500/25 selection:text-emerald-800 dark:selection:text-emerald-300 font-sans relative overflow-x-hidden flex flex-col transition-colors duration-200">
       {/* ── BACKGROUND AMBIENT GLOW MESH ───────────────────────────────────────── */}
       <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-emerald-600/10 rounded-full blur-[140px]" />
-        <div className="absolute top-1/3 -right-40 w-[30rem] h-[30rem] bg-cyan-600/10 rounded-full blur-[160px]" />
-        <div className="absolute -bottom-40 left-1/3 w-[36rem] h-[36rem] bg-indigo-600/10 rounded-full blur-[180px]" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-emerald-600/5 dark:bg-emerald-600/10 rounded-full blur-[140px]" />
+        <div className="absolute top-1/3 -right-40 w-[30rem] h-[30rem] bg-cyan-600/5 dark:bg-cyan-600/10 rounded-full blur-[160px]" />
+        <div className="absolute -bottom-40 left-1/3 w-[36rem] h-[36rem] bg-indigo-600/5 dark:bg-indigo-600/10 rounded-full blur-[180px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#00000008_1px,transparent_1px),linear-gradient(to_bottom,#00000008_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
       </div>
 
       {/* ── TOP NAV STRIP ──────────────────────────────────────────────────────── */}
-      <header className="border-b border-white/[0.08] bg-[#060813]/80 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <header className="border-b border-zinc-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#060813]/80 backdrop-blur-xl sticky top-0 z-40 transition-colors duration-200">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-400 via-orange-400 to-rose-400 text-white flex items-center justify-center font-mono font-black text-sm shadow-[0_0_15px_rgba(245,158,11,0.35)] group-hover:scale-105 transition-transform">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-400 via-orange-400 to-rose-400 text-white flex items-center justify-center font-mono font-black text-sm shadow-[0_0_15px_rgba(245,158,11,0.25)] group-hover:scale-105 transition-transform">
               P
             </div>
-            <span className="font-bold tracking-tight text-white text-base">
-              Prep<span className="text-zinc-400 font-normal">Platform</span>
+            <span className="font-bold tracking-tight text-zinc-900 dark:text-white text-base">
+              Prep<span className="text-zinc-500 dark:text-zinc-400 font-normal">Platform</span>
             </span>
           </Link>
 
           {/* Apple Step Indicator Pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-mono text-zinc-400">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.08] text-xs font-mono text-zinc-600 dark:text-zinc-400">
             <span
               className={`w-2 h-2 rounded-full transition-colors ${
-                currentStep === 1 ? "bg-amber-400" : "bg-emerald-400"
+                currentStep === 1 ? "bg-amber-500" : "bg-emerald-500"
               }`}
             />
             <span>
               Step {currentStep} of 2:{" "}
-              <strong className="text-zinc-200">
+              <strong className="text-zinc-900 dark:text-zinc-200">
                 {currentStep === 1 ? "Choose Goal" : "Select Exam"}
               </strong>
             </span>
           </div>
 
-          <Link
-            href="/"
-            className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all"
-          >
-            Cancel
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle variant="toggle" />
+            <Link
+              href="/"
+              className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.04] hover:bg-zinc-200 dark:hover:bg-white/[0.08] border border-zinc-200/80 dark:border-white/[0.08] transition-all"
+            >
+              Cancel
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -726,13 +730,13 @@ export default function OnboardingWizard() {
             >
               {/* Header */}
               <div className="text-center max-w-xl mx-auto space-y-2">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-400 font-medium">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-600 dark:text-emerald-400 font-medium">
                   Step 1 • Target Field
                 </span>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white tracking-tight">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-zinc-900 dark:text-white tracking-tight">
                   What exam are you preparing for?
                 </h1>
-                <p className="text-sm text-zinc-400 leading-relaxed">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   Select your target stream. Your question bank, timers, and syllabus cuts will be calibrated accordingly.
                 </p>
               </div>
@@ -745,12 +749,12 @@ export default function OnboardingWizard() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Or search any exam (e.g. NTPC, NEET, CGL, JEE, CBSE)..."
-                  className="w-full bg-[#12131A] border border-white/[0.08] focus:border-white/20 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition-all shadow-sm"
+                  className="w-full bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] focus:border-zinc-400 dark:focus:border-white/20 rounded-xl pl-10 pr-9 py-2.5 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 outline-none transition-all shadow-xs"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-white p-1"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -760,11 +764,11 @@ export default function OnboardingWizard() {
               {/* If Searching: Live Filtered Results (1-Click Instant Launch!) */}
               {searchQuery.trim().length > 0 ? (
                 <div className="space-y-2 max-w-lg mx-auto">
-                  <div className="text-xs font-mono text-zinc-400 px-1">
+                  <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400 px-1">
                     Found {searchResults.length} matching exams (click to start immediately):
                   </div>
                   {searchResults.length === 0 ? (
-                    <div className="text-center py-8 rounded-2xl bg-white/[0.02] border border-white/[0.06] text-zinc-400 text-xs">
+                    <div className="text-center py-8 rounded-2xl bg-zinc-100/60 dark:bg-white/[0.02] border border-zinc-200 dark:border-white/[0.06] text-zinc-500 dark:text-zinc-400 text-xs">
                       No exams match &ldquo;{searchQuery}&rdquo;. Try browsing categories below.
                     </div>
                   ) : (
@@ -773,25 +777,25 @@ export default function OnboardingWizard() {
                         <div
                           key={exam.id}
                           onClick={() => handleLaunchDashboard(exam)}
-                          className="p-3.5 rounded-xl bg-[#12131A] hover:bg-[#181926] border border-white/[0.07] hover:border-emerald-500/40 transition-all cursor-pointer flex items-center justify-between group"
+                          className="p-3.5 rounded-xl bg-white dark:bg-[#12131A] hover:bg-zinc-50 dark:hover:bg-[#181926] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/40 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between group"
                         >
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-mono uppercase text-zinc-400 font-medium">
+                              <span className="text-[10px] font-mono uppercase text-zinc-500 dark:text-zinc-400 font-medium">
                                 {exam.category}
                               </span>
-                              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-zinc-300">
+                              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300">
                                 {exam.conductingBody}
                               </span>
                             </div>
-                            <h4 className="text-sm font-semibold text-white mt-0.5">
+                            <h4 className="text-sm font-semibold text-zinc-900 dark:text-white mt-0.5">
                               {exam.baseName}
                             </h4>
-                            <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
                               {exam.questions > 0 ? `${exam.questions.toLocaleString()} PYQs` : "Syllabus Ready"} • {exam.upcomingDate}
                             </p>
                           </div>
-                          <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                             <span>Start Now</span>
                             <ArrowRight className="w-4 h-4" />
                           </span>
@@ -809,29 +813,29 @@ export default function OnboardingWizard() {
                       <div
                         key={cat.id}
                         onClick={() => handleSelectCategory(cat.id)}
-                        className="cursor-pointer rounded-2xl p-5 bg-[#12131A] hover:bg-[#181926] border border-white/[0.08] hover:border-white/25 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden shadow-sm hover:shadow-md"
+                        className="cursor-pointer rounded-2xl p-5 bg-white dark:bg-[#12131A] hover:bg-zinc-50 dark:hover:bg-[#181926] border border-zinc-200/80 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/25 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden shadow-xs hover:shadow-md"
                       >
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
-                            <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition-transform">
+                            <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition-transform">
                               <Icon className={`w-5 h-5 ${cat.accent}`} />
                             </div>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.04] text-zinc-400 border border-white/[0.06]">
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-white/[0.06]">
                               {cat.badge}
                             </span>
                           </div>
 
                           <div>
-                            <h3 className="font-semibold text-base text-white group-hover:text-white transition-colors">
+                            <h3 className="font-semibold text-base text-zinc-900 dark:text-white group-hover:text-zinc-950 dark:group-hover:text-white transition-colors">
                               {cat.title}
                             </h3>
-                            <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                               {cat.subtitle}
                             </p>
                           </div>
                         </div>
 
-                        <div className="mt-5 pt-3 border-t border-white/[0.05] flex items-center justify-between text-xs text-zinc-400 group-hover:text-emerald-400 transition-colors">
+                        <div className="mt-5 pt-3 border-t border-zinc-100 dark:border-white/[0.05] flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                           <span className="font-mono text-[11px]">View Exams</span>
                           <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                         </div>
@@ -858,7 +862,7 @@ export default function OnboardingWizard() {
               {/* Back button */}
               <button
                 onClick={() => setCurrentStep(1)}
-                className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06]"
+                className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Back to Goals</span>
@@ -866,13 +870,13 @@ export default function OnboardingWizard() {
 
               {/* Header */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-400 font-medium">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-600 dark:text-emerald-400 font-medium">
                   Step 2 • {selectedCategory} Exams
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
                   Which {selectedCategory} exam are you targeting?
                 </h1>
-                <p className="text-xs sm:text-sm text-zinc-400">
+                <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
                   Click your target exam to enter your customized portal immediately.
                 </p>
               </div>
@@ -883,12 +887,12 @@ export default function OnboardingWizard() {
                   <div
                     key={exam.id}
                     onClick={() => handleLaunchDashboard(exam)}
-                    className="cursor-pointer rounded-2xl p-5 border bg-[#12131A] hover:bg-[#181926] border-white/[0.08] hover:border-emerald-500/50 hover:shadow-lg transition-all duration-200 relative flex flex-col justify-between group"
+                    className="cursor-pointer rounded-2xl p-5 border bg-white dark:bg-[#12131A] hover:bg-zinc-50 dark:hover:bg-[#181926] border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/50 hover:shadow-md transition-all duration-200 relative flex flex-col justify-between group shadow-xs"
                   >
                     <div>
                       {/* Stream tag & badge */}
                       <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                           {exam.conductingBody} Pattern
                         </span>
                         <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border ${exam.badgeColor}`}>
@@ -898,27 +902,27 @@ export default function OnboardingWizard() {
 
                       {/* Exam Title & Arrow */}
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-base text-white group-hover:text-emerald-400 transition-colors leading-snug">
+                        <h3 className="font-semibold text-base text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
                           {exam.baseName}
                         </h3>
-                        <div className="w-6 h-6 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-400 group-hover:text-black group-hover:bg-emerald-400 group-hover:border-emerald-400 transition-all shrink-0">
+                        <div className="w-6 h-6 rounded-full bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-600 dark:text-zinc-400 group-hover:text-white group-hover:bg-emerald-500 group-hover:border-emerald-500 transition-all shrink-0">
                           <ArrowRight className="w-3.5 h-3.5" />
                         </div>
                       </div>
 
                       {/* Date */}
-                      <p className="text-xs text-zinc-400 mt-2 flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                        <span>Target: <strong className="text-zinc-200 font-medium">{exam.upcomingDate}</strong></span>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2 flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                        <span>Target: <strong className="text-zinc-800 dark:text-zinc-200 font-medium">{exam.upcomingDate}</strong></span>
                       </p>
                     </div>
 
                     {/* Bottom Footer */}
-                    <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400">
-                      <span className="text-emerald-400 font-medium">
+                    <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-500 dark:text-zinc-400">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
                         {exam.questions > 0 ? `${exam.questions.toLocaleString()} PYQs` : "Syllabus Ready"}
                       </span>
-                      <span className="text-zinc-500">
+                      <span className="text-zinc-400 dark:text-zinc-500">
                         {exam.chapters} Chapters
                       </span>
                     </div>
@@ -937,30 +941,30 @@ export default function OnboardingWizard() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#060813]/95 backdrop-blur-2xl flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/40 dark:bg-[#060813]/95 backdrop-blur-xl flex items-center justify-center p-4"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="max-w-md w-full bg-[#12131A] border border-white/[0.12] rounded-3xl p-8 text-center shadow-[0_0_80px_rgba(16,185,129,0.3)] relative overflow-hidden"
+              className="max-w-md w-full bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.12] rounded-3xl p-8 text-center shadow-2xl relative overflow-hidden"
             >
               <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 bg-emerald-500/20 blur-2xl rounded-full pointer-events-none" />
 
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-500 text-black mx-auto flex items-center justify-center font-bold mb-6 shadow-[0_0_30px_rgba(16,185,129,0.5)]">
-                <Zap className="w-8 h-8 text-black" />
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-500 text-white dark:text-black mx-auto flex items-center justify-center font-bold mb-6 shadow-lg">
+                <Zap className="w-8 h-8 text-white dark:text-black" />
               </div>
 
-              <h3 className="text-2xl font-extrabold text-white mb-2">
+              <h3 className="text-2xl font-extrabold text-zinc-900 dark:text-white mb-2">
                 Calibrating Your Portal
               </h3>
-              <p className="text-xs sm:text-sm text-zinc-400 mb-6">
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mb-6">
                 Personalizing question bank, pacing telemetry, and AI derivations for{" "}
-                <strong className="text-emerald-300 font-bold">{selectedExam.baseName}</strong>.
+                <strong className="text-emerald-600 dark:text-emerald-300 font-bold">{selectedExam.baseName}</strong>.
               </p>
 
-              <div className="w-full bg-white/[0.08] h-2 rounded-full overflow-hidden mb-5">
+              <div className="w-full bg-zinc-100 dark:bg-white/[0.08] h-2 rounded-full overflow-hidden mb-5">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400"
+                  className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500"
                   animate={{
                     width:
                       calibrationPhase === 1
@@ -973,8 +977,8 @@ export default function OnboardingWizard() {
                 />
               </div>
 
-              <div className="text-xs font-mono text-emerald-400 flex items-center justify-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
                 <span>
                   {calibrationPhase === 1 &&
                     (selectedExam.questions > 0

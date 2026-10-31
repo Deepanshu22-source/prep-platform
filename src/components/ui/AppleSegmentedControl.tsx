@@ -29,7 +29,7 @@ export default function AppleSegmentedControl({
 
   return (
     <div
-      className={`inline-flex items-center rounded-xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
+      className={`inline-flex items-center rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
     >
       {options.map((option) => {
         const isActive = activeId === option.id;
@@ -44,12 +44,12 @@ export default function AppleSegmentedControl({
               ${
                 isActive
                   ? "bg-white text-zinc-950 font-semibold shadow-xs"
-                  : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/50 dark:hover:bg-white/[0.04]"
               }
             `}
           >
             {option.icon && (
-              <span className={`shrink-0 ${isActive ? "text-zinc-950" : "text-zinc-400"}`}>
+              <span className={`shrink-0 ${isActive ? "text-zinc-950" : "text-zinc-500 dark:text-zinc-400"}`}>
                 {option.icon}
               </span>
             )}
@@ -57,7 +57,7 @@ export default function AppleSegmentedControl({
             {option.count !== undefined && (
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
-                  isActive ? "bg-black/10 text-zinc-900 font-bold" : "bg-white/[0.06] text-zinc-400"
+                  isActive ? "bg-black/10 text-zinc-900 font-bold" : "bg-black/5 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400"
                 }`}
               >
                 {option.count}

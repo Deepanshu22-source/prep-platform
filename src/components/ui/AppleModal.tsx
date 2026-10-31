@@ -54,31 +54,31 @@ export default function AppleModal({
       {/* Modal Surface */}
       <div
         className={`
-          relative w-full ${maxWidthStyles[maxWidth]} bg-[#12131A] border border-white/[0.12] rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden font-sans
+          relative w-full ${maxWidthStyles[maxWidth]} bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.12] rounded-3xl p-6 sm:p-7 shadow-2xl overflow-hidden font-sans text-zinc-900 dark:text-zinc-100
           animate-in zoom-in-95 duration-200 z-10
           ${className}
         `}
       >
         {/* Subtle Top Radial Glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-24 bg-white/[0.03] blur-2xl rounded-full pointer-events-none" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-24 bg-emerald-500/10 dark:bg-white/[0.03] blur-2xl rounded-full pointer-events-none" />
 
         {/* Header Strip */}
         {(title || icon) && (
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.06] mb-5">
+          <div className="flex items-start justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-white/[0.06] mb-5">
             <div className="flex items-center gap-3">
               {icon && (
-                <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center shrink-0">
                   {icon}
                 </div>
               )}
               <div>
                 {title && (
-                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight leading-snug">
                     {title}
                   </h3>
                 )}
                 {subtitle && (
-                  <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
                     {subtitle}
                   </p>
                 )}
@@ -87,7 +87,7 @@ export default function AppleModal({
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-full text-zinc-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.03] dark:hover:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.06] transition-colors cursor-pointer shrink-0"
               aria-label="Close modal"
             >
               <X className="w-4 h-4" />

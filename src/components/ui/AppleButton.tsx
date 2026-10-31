@@ -27,15 +27,15 @@ export default function AppleButton({
 
   const variantStyles = {
     primary:
-      "bg-white text-zinc-950 font-bold hover:bg-zinc-200 shadow-sm disabled:bg-zinc-300 disabled:text-zinc-600",
+      "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 shadow-sm disabled:opacity-50",
     secondary:
-      "bg-white/[0.04] text-zinc-200 hover:text-white hover:bg-white/[0.08] border border-white/[0.08] shadow-2xs",
+      "bg-zinc-100 dark:bg-white/[0.04] text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] border border-zinc-200 dark:border-white/[0.08] shadow-2xs",
     emerald:
-      "bg-emerald-500 text-zinc-950 font-bold hover:bg-emerald-400 shadow-sm shadow-emerald-500/20",
+      "bg-emerald-600 dark:bg-emerald-500 text-white dark:text-zinc-950 font-bold hover:bg-emerald-500 dark:hover:bg-emerald-400 shadow-sm shadow-emerald-500/20",
     ghost:
-      "bg-transparent text-zinc-400 hover:text-white hover:bg-white/[0.05]",
+      "bg-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.05]",
     danger:
-      "bg-rose-500/10 text-rose-300 border border-rose-500/20 hover:bg-rose-500/20 hover:border-rose-500/30",
+      "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/20 hover:bg-rose-100 dark:hover:bg-rose-500/20",
   };
 
   const sizeStyles = {

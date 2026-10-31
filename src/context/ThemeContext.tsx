@@ -13,13 +13,13 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("system");
-  const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("dark");
+  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("light");
   const [mounted, setMounted] = useState(false);
 
   // Helper to determine system preference
   const getSystemTheme = useCallback((): "dark" | "light" => {
-    if (typeof window === "undefined") return "dark";
+    if (typeof window === "undefined") return "light";
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }, []);
 
@@ -42,16 +42,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [getSystemTheme]);
 
-  // Initial load from localStorage
+  // Initial load from localStorage (Defaults to Light!)
   useEffect(() => {
     setMounted(true);
     try {
       const saved = localStorage.getItem("prep_theme") as ThemeMode | null;
-      const initial = saved && ["system", "dark", "light"].includes(saved) ? saved : "system";
+      const initial = saved && ["system", "dark", "light"].includes(saved) ? saved : "light";
       setThemeState(initial);
       applyTheme(initial);
     } catch {
-      applyTheme("system");
+      applyTheme("light");
     }
   }, [applyTheme]);
 
