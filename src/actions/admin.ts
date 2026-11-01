@@ -378,3 +378,154 @@ export async function publishQuestionsToDb(questions: any[], targetExam: string 
     return { success: false, error: error.message };
   }
 }
+
+export interface QuestionIntegrityIssue {
+  id: string;
+  issueType: "UNCLOSED_LATEX" | "MISSING_ANSWER" | "MISSING_DIAGRAM" | "EMPTY_OPTION";
+  severity: "HIGH" | "MEDIUM";
+  questionText: string;
+  examName?: string;
+  subject?: string;
+  year?: number;
+  shift?: string;
+  detail: string;
+}
+
+export interface IntegrityAuditResult {
+  totalAudited: number;
+  healthScore: number;
+  issuesCount: number;
+  issues: QuestionIntegrityIssue[];
+  scannedAt: string;
+}
+
+export async function auditQuestionBankIntegrityAction(options?: {
+  examName?: string;
+  limit?: number;
+}): Promise<{
+  success: boolean;
+  data?: IntegrityAuditResult;
+  error?: string;
+}> {
+  try {
+    const auth = await verifyAdminSession();
+    if (!auth.isAdmin) {
+      return { success: false, error: auth.error || "Unauthorized" };
+    }
+
+    const limit = Math.min(2500, options?.limit || 1000);
+    const whereClause: any = {};
+
+    if (options?.examName) {
+      const ep = await prisma.examPhase.findUnique({
+        where: { name: options.examName },
+        select: { id: true },
+      });
+      if (ep) {
+        whereClause.examPhaseId = ep.id;
+      }
+    }
+
+    const sample = await prisma.question.findMany({
+      where: whereClause,
+      take: limit,
+      orderBy: { year: "desc" },
+      include: {
+        examPhase: { select: { name: true } },
+        subject: { select: { name: true } },
+      },
+    });
+
+    const issues: QuestionIntegrityIssue[] = [];
+
+    for (const q of sample) {
+      // 1. Check for unclosed LaTeX inline math
+      const dollarCount = (q.text.match(/\$/g) || []).length;
+      if (dollarCount % 2 !== 0) {
+        issues.push({
+          id: q.id,
+          issueType: "UNCLOSED_LATEX",
+          severity: "HIGH",
+          questionText: q.text.slice(0, 120),
+          examName: q.examPhase?.name,
+          subject: q.subject?.name,
+          year: q.year,
+          shift: q.shift || undefined,
+          detail: `Odd count of dollar signs ($): found ${dollarCount} occurrence(s). Math formula is unclosed.`,
+        });
+        continue;
+      }
+
+      // 2. Check for missing correct answer
+      if (!q.correctAnswer || q.correctAnswer.trim() === "") {
+        issues.push({
+          id: q.id,
+          issueType: "MISSING_ANSWER",
+          severity: "HIGH",
+          questionText: q.text.slice(0, 120),
+          examName: q.examPhase?.name,
+          subject: q.subject?.name,
+          year: q.year,
+          shift: q.shift || undefined,
+          detail: `Correct answer key is empty or null. Students cannot receive scores.`,
+        });
+        continue;
+      }
+
+      // 3. Check for diagram references without attached images
+      if (
+        (q.text.includes("[IMAGE_") || q.text.includes("[DIAGRAM_")) &&
+        (!q.imageUrls || q.imageUrls.length === 0)
+      ) {
+        issues.push({
+          id: q.id,
+          issueType: "MISSING_DIAGRAM",
+          severity: "HIGH",
+          questionText: q.text.slice(0, 120),
+          examName: q.examPhase?.name,
+          subject: q.subject?.name,
+          year: q.year,
+          shift: q.shift || undefined,
+          detail: `Question text references diagram [IMAGE_X], but no image asset is uploaded.`,
+        });
+        continue;
+      }
+
+      // 4. Check for MCQ with empty options
+      if (q.type === "MCQ") {
+        if (!q.optA?.trim() || !q.optB?.trim() || !q.optC?.trim() || !q.optD?.trim()) {
+          issues.push({
+            id: q.id,
+            issueType: "EMPTY_OPTION",
+            severity: "MEDIUM",
+            questionText: q.text.slice(0, 120),
+            examName: q.examPhase?.name,
+            subject: q.subject?.name,
+            year: q.year,
+            shift: q.shift || undefined,
+            detail: `One or more multiple-choice options are blank or unparsed.`,
+          });
+        }
+      }
+    }
+
+    const healthScore =
+      sample.length > 0
+        ? Math.round(((sample.length - issues.length) / sample.length) * 1000) / 10
+        : 100;
+
+    return {
+      success: true,
+      data: {
+        totalAudited: sample.length,
+        healthScore,
+        issuesCount: issues.length,
+        issues,
+        scannedAt: new Date().toISOString(),
+      },
+    };
+  } catch (error: any) {
+    console.error("Integrity audit error:", error);
+    return { success: false, error: error.message };
+  }
+}

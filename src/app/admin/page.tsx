@@ -27,6 +27,7 @@ import {
   ExecutiveOverviewData,
 } from "@/actions/admin";
 import ShiftCoverageMatrix from "@/components/admin/ShiftCoverageMatrix";
+import QuestionHealthAuditor from "@/components/admin/QuestionHealthAuditor";
 
 
 function QuestionEditor({ 
@@ -925,6 +926,12 @@ export default function AdminUploadDashboard() {
                 initialYear={selectedYear}
                 availableExams={Object.values(EXAM_CATEGORIES).flat()}
                 onSelectShiftForIngest={handleSelectShiftForIngest}
+              />
+
+              {/* ── 3. AUTOMATED QUESTION BANK & KATEX HEALTH SCANNER ──────────────── */}
+              <QuestionHealthAuditor
+                initialExam="ALL"
+                availableExams={Object.values(EXAM_CATEGORIES).flat()}
               />
 
               <section className="bg-white rounded-2xl shadow-xs border border-gray-200 p-6 sm:p-8">
