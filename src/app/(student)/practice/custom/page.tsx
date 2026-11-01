@@ -47,6 +47,10 @@ export default function CustomPracticeBuilderPage() {
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
   const [chapterSearchQuery, setChapterSearchQuery] = useState<string>("");
 
+  // Universal Smart Year Range state
+  const [yearPreset, setYearPreset] = useState<"ALL" | "LAST_3" | "LAST_5" | "CUSTOM">("ALL");
+  const [isCustomYearOpen, setIsCustomYearOpen] = useState<boolean>(false);
+
   // Fetch taxonomy options when targetExam changes (Single Source of Truth)
   useEffect(() => {
     if (!targetExam) return;
@@ -65,6 +69,9 @@ export default function CustomPracticeBuilderPage() {
           // Reset selections when exam changes
           setSelectedChapterIds([]);
           setChapterSearchQuery("");
+          setSelectedYears([]);
+          setYearPreset("ALL");
+          setIsCustomYearOpen(false);
         }
       } catch (e) {
         console.error(e);
@@ -528,40 +535,180 @@ export default function CustomPracticeBuilderPage() {
               </div>
             </div>
 
-            {/* Year Filters */}
+            {/* Universal Smart Year Range Filter */}
             {taxonomy?.availableYears && taxonomy.availableYears.length > 0 && (
               <div>
                 <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="text-zinc-700 dark:text-zinc-300 font-medium">PYQ Years</span>
-                  {selectedYears.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedYears([])}
-                      className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                    >
-                      Reset (All)
-                    </button>
-                  )}
+                  <span className="text-zinc-700 dark:text-zinc-300 font-medium">PYQ Era / Years</span>
+                  <span className="text-[10px] font-mono text-zinc-400">
+                    {selectedYears.length === 0
+                      ? `All (${taxonomy.availableYears[taxonomy.availableYears.length - 1]}–${taxonomy.availableYears[0]})`
+                      : `${selectedYears.length} yr${selectedYears.length > 1 ? "s" : ""} selected`}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {taxonomy.availableYears.map(yr => {
-                    const isSelected = selectedYears.includes(yr);
-                    return (
+
+                {taxonomy.availableYears.length > 3 ? (
+                  <div className="space-y-2">
+                    {/* Smart Preset Pills (Adaptive to dataset) */}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {/* Preset 1: All Years */}
                       <button
-                        key={yr}
                         type="button"
-                        onClick={() => handleToggleYear(yr)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all border cursor-pointer ${
-                          isSelected
-                            ? "bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 font-bold"
-                            : "bg-black/[0.03] dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                        onClick={() => {
+                          setYearPreset("ALL");
+                          setSelectedYears([]);
+                          setIsCustomYearOpen(false);
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-xs font-mono font-semibold transition-all border cursor-pointer ${
+                          yearPreset === "ALL" && selectedYears.length === 0
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-900 dark:border-white shadow-xs font-bold"
+                            : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.06] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
                         }`}
                       >
-                        {yr}
+                        All Years
                       </button>
-                    );
-                  })}
-                </div>
+
+                      {/* Preset 2: Last 3 Years (Fresh Pattern) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const top3 = taxonomy.availableYears.slice(0, 3);
+                          setYearPreset("LAST_3");
+                          setSelectedYears(top3);
+                          setIsCustomYearOpen(false);
+                        }}
+                        className={`py-1.5 px-2 rounded-xl text-xs font-mono font-semibold transition-all border cursor-pointer ${
+                          yearPreset === "LAST_3"
+                            ? "bg-emerald-500 text-white border-emerald-500 shadow-xs font-bold"
+                            : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.06] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        Last 3 Yrs
+                      </button>
+
+                      {/* Preset 3: Last 5 Years (Standard Revision) */}
+                      {taxonomy.availableYears.length > 5 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const top5 = taxonomy.availableYears.slice(0, 5);
+                            setYearPreset("LAST_5");
+                            setSelectedYears(top5);
+                            setIsCustomYearOpen(false);
+                          }}
+                          className={`py-1.5 px-2 rounded-xl text-xs font-mono font-semibold transition-all border cursor-pointer ${
+                            yearPreset === "LAST_5"
+                              ? "bg-emerald-500 text-white border-emerald-500 shadow-xs font-bold"
+                              : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.06] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
+                          }`}
+                        >
+                          Last 5 Yrs
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setIsCustomYearOpen(!isCustomYearOpen)}
+                          className={`py-1.5 px-2 rounded-xl text-xs font-mono font-semibold transition-all border cursor-pointer ${
+                            yearPreset === "CUSTOM" || isCustomYearOpen
+                              ? "bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 font-bold"
+                              : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.06] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
+                          }`}
+                        >
+                          Custom ▾
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Progressive Disclosure Link for specific year pick */}
+                    {taxonomy.availableYears.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomYearOpen(!isCustomYearOpen)}
+                        className="w-full flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 py-0.5 px-1 transition-colors cursor-pointer"
+                      >
+                        <span>Specific years picker</span>
+                        <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                          {yearPreset === "CUSTOM" && selectedYears.length > 0
+                            ? `${selectedYears.length} picked`
+                            : isCustomYearOpen
+                            ? "Hide"
+                            : "Customize"}
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform duration-150 ${
+                              isCustomYearOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Bounded Expandable Custom Year Tray */}
+                    {isCustomYearOpen && (
+                      <div className="p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.06] dark:border-white/[0.06] max-h-36 overflow-y-auto pr-1 space-y-1.5 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:bg-zinc-300 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-700">
+                        <div className="flex flex-wrap gap-1">
+                          {taxonomy.availableYears.map(yr => {
+                            const isSelected = selectedYears.includes(yr);
+                            return (
+                              <button
+                                key={yr}
+                                type="button"
+                                onClick={() => {
+                                  setYearPreset("CUSTOM");
+                                  handleToggleYear(yr);
+                                }}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-mono transition-all border cursor-pointer ${
+                                  isSelected
+                                    ? "bg-emerald-500 text-white border-emerald-500 font-bold shadow-xs"
+                                    : "bg-white dark:bg-[#0e0f15] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                                }`}
+                              >
+                                {yr}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* If <= 3 years, render clean chips directly */
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setYearPreset("ALL");
+                        setSelectedYears([]);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all border cursor-pointer ${
+                        selectedYears.length === 0
+                          ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-900 dark:border-white font-bold"
+                          : "bg-black/[0.03] dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400"
+                      }`}
+                    >
+                      All
+                    </button>
+                    {taxonomy.availableYears.map(yr => {
+                      const isSelected = selectedYears.includes(yr);
+                      return (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => {
+                            setYearPreset("CUSTOM");
+                            handleToggleYear(yr);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all border cursor-pointer ${
+                            isSelected
+                              ? "bg-emerald-500 text-white border-emerald-500 font-bold"
+                              : "bg-black/[0.03] dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400"
+                          }`}
+                        >
+                          {yr}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -581,6 +728,18 @@ export default function CustomPracticeBuilderPage() {
                 <span className="text-zinc-500 dark:text-zinc-400">Selected Scope:</span>
                 <span className="text-zinc-900 dark:text-white font-bold">
                   {selectedChapterIds.length === 0 ? "All Chapters" : `${selectedChapterIds.length} Chapters`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-500 dark:text-zinc-400">PYQ Era:</span>
+                <span className="text-zinc-900 dark:text-white font-bold">
+                  {selectedYears.length === 0
+                    ? "All Archives"
+                    : yearPreset === "LAST_3"
+                    ? "Last 3 Years"
+                    : yearPreset === "LAST_5"
+                    ? "Last 5 Years"
+                    : `${selectedYears.length} Specific Yrs`}
                 </span>
               </div>
               <div className="flex justify-between">
