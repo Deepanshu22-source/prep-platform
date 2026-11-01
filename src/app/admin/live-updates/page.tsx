@@ -1456,6 +1456,9 @@ export default function AdminLiveUpdatesDesk() {
             <div>
               <h1 className="text-2xl font-black tracking-tight text-gray-900 flex items-center gap-2">
                 <span>Live Exam Sentinel Desk</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">
+                  100% Manual Review
+                </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-bold">
                   SLA &lt; 5m
                 </span>
@@ -1464,7 +1467,7 @@ export default function AdminLiveUpdatesDesk() {
                 </span>
               </h1>
               <p className="text-xs text-gray-500 mt-0.5">
-                Review, approve, and inspect official exam circulars with Gemini Vision OCR.
+                Quarantine, verify, and 1-click approve official exam circulars with Gemini Vision OCR. Zero automated broadcasts.
               </p>
             </div>
           </div>
@@ -1498,7 +1501,7 @@ export default function AdminLiveUpdatesDesk() {
           <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
             <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">Awaiting Approval</div>
             <div className="text-3xl font-black text-amber-600 mt-2">{pendingNotices.length}</div>
-            <div className="text-[11px] text-gray-400 mt-1">Staged by Sentinel & Gemini AI</div>
+            <div className="text-[11px] text-gray-400 mt-1">Quarantined for manual admin approval</div>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">

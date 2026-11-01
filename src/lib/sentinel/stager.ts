@@ -71,16 +71,12 @@ export async function stageNotice(
     };
   }
 
-  // Step 3: Evaluate auto-publish eligibility
-  // Auto-publish ONLY if enabled AND confidence >= 0.98 AND importance is CRITICAL
-  const shouldAutoPublish =
-    options.allowAutoPublish === true &&
-    classified.confidenceScore >= 0.98 &&
-    classified.importance === "CRITICAL";
+  // Step 3: Strict 100% Manual Review Gate
+  // All incoming notices are quarantined in PENDING_APPROVAL for human verification.
+  // Auto-publishing is hard-disabled to eliminate hallucination risk.
+  const shouldAutoPublish = false;
 
-  const initialStatus = shouldAutoPublish
-    ? "AUTO_PUBLISHED"
-    : "PENDING_APPROVAL";
+  const initialStatus = "PENDING_APPROVAL";
 
   const now = new Date();
 
