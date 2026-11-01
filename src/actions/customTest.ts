@@ -98,11 +98,16 @@ export async function getCustomTestTaxonomyAction(
       selectedExam = allExams[0];
     }
 
-    // Fetch subjects and chapters for this exam
+    // Fetch subjects and chapters for this exam (strictly filter chapters with active questions)
     const subjects = await prisma.subject.findMany({
       where: { examPhaseId: selectedExam.id },
       include: {
         chapters: {
+          where: {
+            questions: {
+              some: {}
+            }
+          },
           include: {
             _count: {
               select: { questions: true }

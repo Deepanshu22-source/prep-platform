@@ -121,10 +121,22 @@ export async function getLibraryData(targetExam: string) {
       include: {
         subjects: {
           include: {
-            chapters: true,
+            chapters: {
+              where: {
+                questions: {
+                  some: {}
+                }
+              }
+            },
             sections: {
               include: {
-                chapters: true
+                chapters: {
+                  where: {
+                    questions: {
+                      some: {}
+                    }
+                  }
+                }
               }
             }
           }
