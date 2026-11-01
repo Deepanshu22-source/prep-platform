@@ -14,6 +14,7 @@ import {
   Compass,
   Radio,
   Calendar,
+  Flame,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
@@ -202,45 +203,41 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto py-2 font-sans">
       
-      {/* ── 1. UNIFIED APPLE HERO (COMPACT, CALM, ZERO CLUTTER) ──────────────── */}
-      <AppleCard variant="default" padding="lg" className="border border-zinc-200/90 dark:border-white/[0.08] shadow-[0_2px_8px_rgba(0,0,0,0.03)] dark:shadow-none">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl">
-            <div className="flex items-center gap-2 flex-wrap">
-              <AppleBadge variant="emerald" size="sm" dot>
-                Target: {targetExam}
-              </AppleBadge>
-              <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
-                Daily Goal: {activityStats.todayCount}/{dailyGoal} Qs
-              </span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
-              Welcome back, {userName}
-            </h1>
-            <p className="text-xs sm:text-sm text-zinc-600 dark:text-white/60 leading-relaxed">
-              Your official CBT preparation engine. Focused on authentic TCS iON shifts, NCERT syllabus, and speed pacing.
-            </p>
+      {/* ── 1. OPEN APPLE PAGE HEADER (AIRY, FOCUSED, ZERO CARD FATIGUE) ─────── */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1 pb-1">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-emerald-600 dark:text-[#30D158]">
+              Official CBT Engine
+            </span>
+            <span className="text-zinc-300 dark:text-zinc-700">•</span>
+            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
+              {activityStats.todayCount}/{dailyGoal} Qs Target
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
-            <Link
-              href="/exam?type=chapter&submode=drill"
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-white font-semibold text-xs sm:text-sm shadow-xs transition-all active:scale-[0.98] cursor-pointer"
-            >
-              <Zap className="w-4 h-4 fill-current text-emerald-400 dark:text-emerald-600" />
-              <span>Start Daily Sprint</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/library"
-              className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] text-zinc-700 dark:text-white/80 font-medium text-xs transition-all active:scale-[0.98] cursor-pointer"
-            >
-              <span>PYQ Library</span>
-            </Link>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
+            Welcome back, {userName}
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-white/60 leading-relaxed">
+            Focused on authentic TCS iON shifts, NCERT syllabus, and speed pacing.
+          </p>
         </div>
-      </AppleCard>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-semibold text-amber-600 dark:text-amber-400">
+            <Flame className="w-4 h-4 fill-current text-amber-500 dark:text-amber-400" />
+            <span>{activityStats.currentStreak} Day Streak</span>
+          </div>
+          <Link
+            href="/library"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors"
+          >
+            <span>Practice Library</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
 
       {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────────── */}
       <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3 overflow-x-auto scrollbar-none">
@@ -251,9 +248,13 @@ export default function DashboardPage() {
           size="md"
         />
 
-        <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-500 font-mono shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span>Active Stream: {targetExam}</span>
+        <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span>
+            {activityStats.totalQuestionsYear > 0
+              ? `${activityStats.totalQuestionsYear.toLocaleString()} Qs Practiced`
+              : "Calibrated to TCS iON Shifts"}
+          </span>
         </div>
       </div>
 
@@ -278,6 +279,7 @@ export default function DashboardPage() {
                 ) : (
                   <DailyGoalRing
                     stats={activityStats}
+                    activityMap={activityMap}
                     userId={user?.id}
                     onGoalChange={handleGoalChange}
                   />
@@ -294,7 +296,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Choose How You Want to Practice (4 Apple Cards) */}
+            {/* Choose How You Want to Practice (4 Apple Cards with Intentional Color Tokens) */}
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -309,98 +311,106 @@ export default function DashboardPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* Mode 1: Full Mock */}
+                {/* Mode 1: Full Mock (Blue / Indigo Accent) */}
                 <Link href="/exam?type=full" className="block h-full group">
-                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                        <Target className="w-4 h-4 text-zinc-800 dark:text-white" />
-                      </div>
-                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">01</span>
-                    </div>
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-9 h-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
+                          <Target className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                          Full CBT
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                         Full Mock Test
                       </h3>
                       <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
                         Full-length official pattern timed simulation with AI percentile ranking.
                       </p>
                     </div>
-                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <div className="pt-3 text-xs font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
                       <span>Start CBT Mock</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </AppleCard>
                 </Link>
 
-                {/* Mode 2: Subject-Wise */}
+                {/* Mode 2: Subject-Wise Drill (Emerald Accent) */}
                 <Link href="/exam?type=subject" className="block h-full group">
-                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                        <BookOpen className="w-4 h-4 text-zinc-800 dark:text-white" />
-                      </div>
-                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">02</span>
-                    </div>
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform">
+                          <BookOpen className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          Sectional
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                         Subject-Wise Drill
                       </h3>
                       <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
                         Sectional test timer to build speed and accuracy in weak subjects.
                       </p>
                     </div>
-                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <div className="pt-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                       <span>Sectional Drill</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </AppleCard>
                 </Link>
 
-                {/* Mode 3: Chapter Test */}
+                {/* Mode 3: Chapter Test (Amber Accent) */}
                 <Link href="/library" className="block h-full group">
-                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                        <Layers className="w-4 h-4 text-zinc-800 dark:text-white" />
-                      </div>
-                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">03</span>
-                    </div>
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400 group-hover:scale-105 transition-transform">
+                          <Layers className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                          Chapter
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
                         Chapter Test
                       </h3>
                       <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
                         Target specific NCERT topics to solidify foundational concepts.
                       </p>
                     </div>
-                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <span>Chapter Test</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    <div className="pt-3 text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                      <span>Topic Test</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </AppleCard>
                 </Link>
 
-                {/* Mode 4: Custom PYQ Builder */}
+                {/* Mode 4: Custom PYQ Builder (Purple Accent) */}
                 <Link href="/practice/custom" className="block h-full group">
-                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                        <Sliders className="w-4 h-4 text-zinc-800 dark:text-white" />
-                      </div>
-                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">04</span>
-                    </div>
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-9 h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform">
+                          <Sliders className="w-4 h-4" />
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                          Custom
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
                         Custom PYQ Builder
                       </h3>
                       <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
                         Filter by shift years, multiple chapters, and dual mode.
                       </p>
                     </div>
-                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <div className="pt-3 text-xs font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1">
                       <span>Build Custom Test</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </AppleCard>
                 </Link>
