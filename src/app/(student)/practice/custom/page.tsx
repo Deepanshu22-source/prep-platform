@@ -36,7 +36,6 @@ export default function CustomPracticeBuilderPage() {
   const [taxonomy, setTaxonomy] = useState<CustomTestTaxonomyResponse | null>(null);
 
   // Configuration state
-  const [selectedExamName, setSelectedExamName] = useState<string>(targetExam || "SSC CGL (Tier 1)");
   const [mode, setMode] = useState<"drill" | "exam">("drill");
   const [selectedChapterIds, setSelectedChapterIds] = useState<string[]>([]);
   const [selectedYears, setSelectedYears] = useState<number[]>([]);
@@ -48,20 +47,24 @@ export default function CustomPracticeBuilderPage() {
   const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
   const [chapterSearchQuery, setChapterSearchQuery] = useState<string>("");
 
-  // Fetch taxonomy options when exam changes
+  // Fetch taxonomy options when targetExam changes (Single Source of Truth)
   useEffect(() => {
+    if (!targetExam) return;
     async function loadTaxonomy() {
       setTaxonomyLoading(true);
       try {
-        const res = await getCustomTestTaxonomyAction(selectedExamName);
+        const res = await getCustomTestTaxonomyAction(targetExam);
         if (res.success) {
           setTaxonomy(res);
-          // Auto-select the first subject of the newly chosen exam
+          // Auto-select the first subject of the target exam
           if (res.subjects.length > 0) {
             setActiveSubjectId(res.subjects[0].id);
           } else {
             setActiveSubjectId(null);
           }
+          // Reset selections when exam changes
+          setSelectedChapterIds([]);
+          setChapterSearchQuery("");
         }
       } catch (e) {
         console.error(e);
@@ -70,18 +73,7 @@ export default function CustomPracticeBuilderPage() {
       }
     }
     loadTaxonomy();
-  }, [selectedExamName]);
-
-  // Group all available exams by their category for clean hierarchal select
-  const examsByCategory = useMemo(() => {
-    if (!taxonomy?.availableExams) return {};
-    return taxonomy.availableExams.reduce((acc, exam) => {
-      const cat = exam.category || "General Examinations";
-      if (!acc[cat]) acc[cat] = [];
-      acc[cat].push(exam);
-      return acc;
-    }, {} as Record<string, CustomTestTaxonomyResponse["availableExams"]>);
-  }, [taxonomy?.availableExams]);
+  }, [targetExam]);
 
   // Active subject object
   const activeSubject = useMemo(() => {
@@ -143,7 +135,7 @@ export default function CustomPracticeBuilderPage() {
     const params = new URLSearchParams();
     params.set("mode", "custom");
     params.set("submode", mode);
-    params.set("exam", selectedExamName);
+    params.set("exam", targetExam || "Exam Prep");
 
     if (selectedChapterIds.length > 0) {
       params.set("chapters", selectedChapterIds.join(","));
@@ -204,39 +196,16 @@ export default function CustomPracticeBuilderPage() {
           </p>
         </div>
 
-        {/* Exam Selector (Categorized A-Z) */}
-        {taxonomy?.availableExams && (
-          <div className="flex items-center gap-2 glass-panel px-3.5 py-2 rounded-xl">
-            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 uppercase font-semibold">Exam:</span>
-            <select
-              value={selectedExamName}
-              onChange={e => {
-                setSelectedExamName(e.target.value);
-                setSelectedChapterIds([]);
-                setChapterSearchQuery("");
-              }}
-              className="bg-transparent text-xs text-zinc-900 dark:text-white font-bold outline-none cursor-pointer max-w-[240px] truncate"
-            >
-              {Object.entries(examsByCategory).map(([category, exams]) => (
-                <optgroup
-                  key={category}
-                  label={category}
-                  className="bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 font-semibold text-[11px]"
-                >
-                  {exams.map(ex => (
-                    <option
-                      key={ex.id}
-                      value={ex.name}
-                      className="bg-white dark:bg-[#08090d] text-zinc-900 dark:text-white font-normal"
-                    >
-                      {ex.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        )}
+        {/* Active Target Goal Badge (Unified Single Source of Truth) */}
+        <div className="flex items-center gap-2.5 glass-panel px-4 py-2 rounded-xl">
+          <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase font-semibold">
+            Active Goal:
+          </span>
+          <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50"></span>
+            {targetExam || "Exam Prep"}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -488,10 +457,10 @@ export default function CustomPracticeBuilderPage() {
               <div className="p-8 text-center rounded-2xl border border-black/[0.08] dark:border-white/[0.08] glass-panel">
                 <BookOpen className="w-8 h-8 text-zinc-400 mx-auto mb-2 opacity-60" />
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
-                  No active questions found for {selectedExamName}
+                  No active questions found for {targetExam}
                 </h3>
                 <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                  Questions for this exam are currently being prepared. Please select another exam like JEE Main, NEET UG, SSC CGL, RRB NTPC, or CBSE Boards.
+                  Questions for this exam are currently being prepared. Switch your target exam in the top navbar to JEE Main, NEET UG, SSC CGL, RRB NTPC, or CBSE Boards.
                 </p>
               </div>
             )}
@@ -606,7 +575,7 @@ export default function CustomPracticeBuilderPage() {
             <div className="space-y-2 text-xs font-mono text-zinc-700 dark:text-zinc-300">
               <div className="flex justify-between">
                 <span className="text-zinc-500 dark:text-zinc-400">Target Exam:</span>
-                <span className="text-zinc-900 dark:text-white font-bold truncate max-w-[140px]">{selectedExamName}</span>
+                <span className="text-zinc-900 dark:text-white font-bold truncate max-w-[140px]">{targetExam}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-zinc-500 dark:text-zinc-400">Selected Scope:</span>
