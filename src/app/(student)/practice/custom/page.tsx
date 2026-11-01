@@ -23,7 +23,9 @@ import {
   CheckSquare,
   Square,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Search,
+  X
 } from "lucide-react";
 
 export default function CustomPracticeBuilderPage() {
@@ -41,7 +43,10 @@ export default function CustomPracticeBuilderPage() {
   const [selectedDifficulty, setSelectedDifficulty] = useState<"ALL" | "EASY" | "MEDIUM" | "HARD">("ALL");
   const [questionCount, setQuestionCount] = useState<number>(25);
   const [shuffle, setShuffle] = useState<boolean>(true);
-  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
+
+  // Active Subject Dock & Filter state
+  const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
+  const [chapterSearchQuery, setChapterSearchQuery] = useState<string>("");
 
   // Fetch taxonomy options when exam changes
   useEffect(() => {
@@ -51,9 +56,11 @@ export default function CustomPracticeBuilderPage() {
         const res = await getCustomTestTaxonomyAction(selectedExamName);
         if (res.success) {
           setTaxonomy(res);
-          // By default expand the first subject
+          // Auto-select the first subject of the newly chosen exam
           if (res.subjects.length > 0) {
-            setExpandedSubjects({ [res.subjects[0].id]: true });
+            setActiveSubjectId(res.subjects[0].id);
+          } else {
+            setActiveSubjectId(null);
           }
         }
       } catch (e) {
@@ -65,9 +72,40 @@ export default function CustomPracticeBuilderPage() {
     loadTaxonomy();
   }, [selectedExamName]);
 
-  const toggleSubjectExpand = (subjId: string) => {
-    setExpandedSubjects(prev => ({ ...prev, [subjId]: !prev[subjId] }));
-  };
+  // Group all available exams by their category for clean hierarchal select
+  const examsByCategory = useMemo(() => {
+    if (!taxonomy?.availableExams) return {};
+    return taxonomy.availableExams.reduce((acc, exam) => {
+      const cat = exam.category || "General Examinations";
+      if (!acc[cat]) acc[cat] = [];
+      acc[cat].push(exam);
+      return acc;
+    }, {} as Record<string, CustomTestTaxonomyResponse["availableExams"]>);
+  }, [taxonomy?.availableExams]);
+
+  // Active subject object
+  const activeSubject = useMemo(() => {
+    if (!taxonomy || taxonomy.subjects.length === 0) return null;
+    return taxonomy.subjects.find(s => s.id === activeSubjectId) || taxonomy.subjects[0];
+  }, [taxonomy, activeSubjectId]);
+
+  // Filtered chapters inside the active subject
+  const filteredChapters = useMemo(() => {
+    if (!activeSubject) return [];
+    if (!chapterSearchQuery.trim()) return activeSubject.chapters;
+    const q = chapterSearchQuery.toLowerCase().trim();
+    return activeSubject.chapters.filter(c => c.name.toLowerCase().includes(q));
+  }, [activeSubject, chapterSearchQuery]);
+
+  // Selection statistics for the currently active subject
+  const activeSubjectStats = useMemo(() => {
+    if (!activeSubject) return { total: 0, selected: 0, allSelected: false, someSelected: false };
+    const ids = activeSubject.chapters.map(c => c.id);
+    const selected = ids.filter(id => selectedChapterIds.includes(id)).length;
+    const allSelected = ids.length > 0 && selected === ids.length;
+    const someSelected = selected > 0 && !allSelected;
+    return { total: ids.length, selected, allSelected, someSelected };
+  }, [activeSubject, selectedChapterIds]);
 
   const handleToggleChapter = (chapterId: string) => {
     setSelectedChapterIds(prev =>
@@ -75,15 +113,24 @@ export default function CustomPracticeBuilderPage() {
     );
   };
 
-  const handleSelectAllInSubject = (subject: SubjectWithChapters) => {
-    const chapterIds = subject.chapters.map(c => c.id);
-    const allSelected = chapterIds.every(id => selectedChapterIds.includes(id));
-
-    if (allSelected) {
-      setSelectedChapterIds(prev => prev.filter(id => !chapterIds.includes(id)));
+  const handleToggleActiveSubjectAll = () => {
+    if (!activeSubject) return;
+    const ids = activeSubject.chapters.map(c => c.id);
+    if (activeSubjectStats.allSelected) {
+      setSelectedChapterIds(prev => prev.filter(id => !ids.includes(id)));
     } else {
-      setSelectedChapterIds(prev => Array.from(new Set([...prev, ...chapterIds])));
+      setSelectedChapterIds(prev => Array.from(new Set([...prev, ...ids])));
     }
+  };
+
+  const handleSelectAllExams = () => {
+    if (!taxonomy) return;
+    const allIds = taxonomy.subjects.flatMap(s => s.chapters.map(c => c.id));
+    setSelectedChapterIds(allIds);
+  };
+
+  const handleClearAll = () => {
+    setSelectedChapterIds([]);
   };
 
   const handleToggleYear = (year: number) => {
@@ -157,7 +204,7 @@ export default function CustomPracticeBuilderPage() {
           </p>
         </div>
 
-        {/* Exam Selector */}
+        {/* Exam Selector (Categorized A-Z) */}
         {taxonomy?.availableExams && (
           <div className="flex items-center gap-2 glass-panel px-3.5 py-2 rounded-xl">
             <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 uppercase font-semibold">Exam:</span>
@@ -166,13 +213,26 @@ export default function CustomPracticeBuilderPage() {
               onChange={e => {
                 setSelectedExamName(e.target.value);
                 setSelectedChapterIds([]);
+                setChapterSearchQuery("");
               }}
-              className="bg-transparent text-xs text-zinc-900 dark:text-white font-bold outline-none cursor-pointer max-w-[220px] truncate"
+              className="bg-transparent text-xs text-zinc-900 dark:text-white font-bold outline-none cursor-pointer max-w-[240px] truncate"
             >
-              {taxonomy.availableExams.map(ex => (
-                <option key={ex.id} value={ex.name} className="bg-white dark:bg-[#08090d] text-zinc-900 dark:text-white">
-                  {ex.name}
-                </option>
+              {Object.entries(examsByCategory).map(([category, exams]) => (
+                <optgroup
+                  key={category}
+                  label={category}
+                  className="bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 font-semibold text-[11px]"
+                >
+                  {exams.map(ex => (
+                    <option
+                      key={ex.id}
+                      value={ex.name}
+                      className="bg-white dark:bg-[#08090d] text-zinc-900 dark:text-white font-normal"
+                    >
+                      {ex.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -244,131 +304,203 @@ export default function CustomPracticeBuilderPage() {
             </div>
           </div>
 
-          {/* STEP 2: CHAPTER SELECTION ACCORDIONS */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <label className="text-xs font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
-                Step 2: Select Subjects & Chapters
-              </label>
+          {/* STEP 2: SELECT SUBJECTS & CHAPTERS (APPLE SEGMENTED DOCK) */}
+          <div className="space-y-3.5">
+            {/* Header with Step label and Global Actions */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
+                  Step 2: Select Subjects & Chapters
+                </label>
+                {selectedChapterIds.length > 0 && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
+                    {selectedChapterIds.length} Selected
+                  </span>
+                )}
+              </div>
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!taxonomy) return;
-                    const allIds = taxonomy.subjects.flatMap(s => s.chapters.map(c => c.id));
-                    setSelectedChapterIds(allIds);
-                  }}
-                  className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  onClick={handleSelectAllExams}
+                  className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   Select All
                 </button>
                 <span className="text-zinc-300 dark:text-zinc-700">•</span>
                 <button
                   type="button"
-                  onClick={() => setSelectedChapterIds([])}
-                  className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  onClick={handleClearAll}
+                  className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
                 >
-                  Clear Selection
+                  Clear All
                 </button>
               </div>
             </div>
 
-            {/* Accordion list */}
-            <div className="space-y-3">
-              {taxonomy?.subjects.map(subject => {
-                const isExpanded = expandedSubjects[subject.id];
-                const chapterIds = subject.chapters.map(c => c.id);
-                const selectedInSubject = chapterIds.filter(id => selectedChapterIds.includes(id));
-                const allSelected = chapterIds.length > 0 && selectedInSubject.length === chapterIds.length;
-                const someSelected = selectedInSubject.length > 0 && !allSelected;
+            {/* Apple Segmented Subject Dock & Chapter List */}
+            {taxonomy && taxonomy.subjects.length > 0 ? (
+              <div className="space-y-3">
+                {/* Horizontal Segmented Subject Pills */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {taxonomy.subjects.map(subject => {
+                    const isSelected = activeSubject?.id === subject.id;
+                    const chapterIds = subject.chapters.map(c => c.id);
+                    const selectedInSubject = chapterIds.filter(id => selectedChapterIds.includes(id)).length;
+                    const allInSubject = chapterIds.length > 0 && selectedInSubject === chapterIds.length;
 
-                return (
-                  <div
-                    key={subject.id}
-                    className="rounded-2xl glass-panel border border-black/[0.08] dark:border-white/[0.08] overflow-hidden"
-                  >
-                    {/* Subject Header */}
-                    <div className="flex items-center justify-between p-4 bg-black/[0.02] dark:bg-white/[0.02] cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors">
-                      <div
-                        className="flex items-center gap-3 flex-1"
-                        onClick={() => toggleSubjectExpand(subject.id)}
+                    return (
+                      <button
+                        key={subject.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveSubjectId(subject.id);
+                          setChapterSearchQuery("");
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 flex items-center gap-2 border cursor-pointer ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-900 dark:border-white shadow-sm"
+                            : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-black/[0.06] dark:border-white/[0.08]"
+                        }`}
                       >
-                        <span className="text-xs font-bold text-zinc-900 dark:text-white tracking-tight">
-                          {subject.name}
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-                          ({subject.totalQuestionCount} Qs)
+                        <span>{subject.name}</span>
+                        {selectedInSubject > 0 ? (
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md font-bold ${
+                              isSelected
+                                ? "bg-emerald-500 text-white"
+                                : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                            }`}
+                          >
+                            {allInSubject ? "ALL" : `${selectedInSubject}/${chapterIds.length}`}
+                          </span>
+                        ) : (
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                              isSelected ? "bg-white/20 dark:bg-black/20 text-inherit" : "text-zinc-400 dark:text-zinc-500"
+                            }`}
+                          >
+                            {chapterIds.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Active Subject Panel */}
+                {activeSubject && (
+                  <div className="rounded-2xl glass-panel border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-3.5">
+                    {/* Active Subject Header & Batch Action */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-black/[0.06] dark:border-white/[0.06]">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                          {activeSubject.name}
+                        </h3>
+                        <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                          ({activeSubject.chapters.length} Chapters · {activeSubject.totalQuestionCount.toLocaleString()} Qs)
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        {/* Select All in this Subject Button */}
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            handleSelectAllInSubject(subject);
-                          }}
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
-                            allSelected
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30"
-                              : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.08] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
-                          }`}
-                        >
-                          {allSelected ? "All Selected" : someSelected ? `${selectedInSubject.length} Selected` : "Select Subject"}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleSubjectExpand(subject.id)}
-                          className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-1 cursor-pointer"
-                        >
-                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggleActiveSubjectAll}
+                        className={`text-[11px] font-mono px-3 py-1.5 rounded-lg border transition-all cursor-pointer font-medium ${
+                          activeSubjectStats.allSelected
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30"
+                            : "bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.06] dark:border-white/[0.08] hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {activeSubjectStats.allSelected
+                          ? "Deselect Subject"
+                          : activeSubjectStats.someSelected
+                          ? `Select Remaining (${activeSubjectStats.total - activeSubjectStats.selected})`
+                          : `Select All ${activeSubject.name}`}
+                      </button>
                     </div>
 
-                    {/* Chapters Grid */}
-                    {isExpanded && (
-                      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-black/[0.06] dark:border-white/[0.06] bg-black/[0.02] dark:bg-black/20">
-                        {subject.chapters.map(chapter => {
-                          const isChecked = selectedChapterIds.includes(chapter.id);
-                          return (
-                            <div
-                              key={chapter.id}
-                              onClick={() => handleToggleChapter(chapter.id)}
-                              className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                                isChecked
-                                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-white font-medium"
-                                  : "bg-black/[0.02] dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-zinc-900 dark:hover:text-zinc-200"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {isChecked ? (
-                                  <CheckSquare className="w-4 h-4 text-emerald-500 dark:text-emerald-400 flex-shrink-0" />
-                                ) : (
-                                  <Square className="w-4 h-4 text-zinc-400 dark:text-zinc-600 flex-shrink-0" />
-                                )}
-                                <span className="text-xs truncate">{chapter.name}</span>
+                    {/* Real-time Chapter Search Filter */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={chapterSearchQuery}
+                        onChange={e => setChapterSearchQuery(e.target.value)}
+                        placeholder={`Filter ${activeSubject.name} chapters (e.g., Optics, Calculus)...`}
+                        className="w-full pl-8 pr-8 py-2 rounded-xl text-xs bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.06] dark:border-white/[0.08] text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:border-emerald-500 dark:focus:border-emerald-400 transition-colors"
+                      />
+                      {chapterSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setChapterSearchQuery("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Bounded Scrollable Chapter Grid */}
+                    <div className="max-h-[380px] overflow-y-auto pr-1.5 space-y-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-zinc-300 dark:[&::-webkit-scrollbar-thumb]:bg-zinc-700 [&::-webkit-scrollbar-thumb]:rounded-full">
+                      {filteredChapters.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-zinc-400">
+                          {chapterSearchQuery ? (
+                            <>No chapters match &quot;{chapterSearchQuery}&quot;</>
+                          ) : (
+                            <>No chapters available in this subject.</>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {filteredChapters.map(chapter => {
+                            const isChecked = selectedChapterIds.includes(chapter.id);
+                            return (
+                              <div
+                                key={chapter.id}
+                                onClick={() => handleToggleChapter(chapter.id)}
+                                className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
+                                  isChecked
+                                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-white font-medium shadow-xs"
+                                    : "bg-white dark:bg-[#0e0f15] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:border-black/20 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-zinc-200"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                                  {isChecked ? (
+                                    <CheckSquare className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" />
+                                  )}
+                                  <span className="text-xs truncate">{chapter.name}</span>
+                                </div>
+                                <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 shrink-0">
+                                  {chapter.questionCount} Qs
+                                </span>
                               </div>
-                              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pl-2">
-                                {chapter.questionCount}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-8 text-center rounded-2xl border border-black/[0.08] dark:border-white/[0.08] glass-panel">
+                <BookOpen className="w-8 h-8 text-zinc-400 mx-auto mb-2 opacity-60" />
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                  No active questions found for {selectedExamName}
+                </h3>
+                <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                  Questions for this exam are currently being prepared. Please select another exam like JEE Main, NEET UG, SSC CGL, RRB NTPC, or CBSE Boards.
+                </p>
+              </div>
+            )}
           </div>
 
         </div>
 
-        {/* RIGHT COLUMN: PRECISION FILTERS & LAUNCH PAD */}
-        <div className="space-y-6">
+        {/* RIGHT COLUMN: PRECISION FILTERS & LAUNCH PAD (STICKY SIDEBAR) */}
+        <div className="space-y-6 lg:sticky lg:top-24 self-start">
           
           {/* STEP 3: QUESTION FILTERS */}
           <div className="p-6 rounded-2xl glass-panel border border-black/[0.08] dark:border-white/[0.08] space-y-5">

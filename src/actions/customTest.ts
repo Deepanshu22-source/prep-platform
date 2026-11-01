@@ -152,26 +152,28 @@ export async function getCustomTestTaxonomyAction(
     });
     difficultyCounts.ALL = totalQuestions;
 
-    // Structure subjects with chapter counts
-    const structuredSubjects: SubjectWithChapters[] = subjects.map(s => {
-      let subjTotal = 0;
-      const chapters: ChapterWithCount[] = s.chapters.map(c => {
-        const count = c._count.questions;
-        subjTotal += count;
+    // Structure subjects with chapter counts (only subjects with active chapters)
+    const structuredSubjects: SubjectWithChapters[] = subjects
+      .filter(s => s.chapters.length > 0)
+      .map(s => {
+        let subjTotal = 0;
+        const chapters: ChapterWithCount[] = s.chapters.map(c => {
+          const count = c._count.questions;
+          subjTotal += count;
+          return {
+            id: c.id,
+            name: c.name,
+            questionCount: count
+          };
+        });
+
         return {
-          id: c.id,
-          name: c.name,
-          questionCount: count
+          id: s.id,
+          name: s.name,
+          chapters,
+          totalQuestionCount: subjTotal
         };
       });
-
-      return {
-        id: s.id,
-        name: s.name,
-        chapters,
-        totalQuestionCount: subjTotal
-      };
-    });
 
     return {
       success: true,
