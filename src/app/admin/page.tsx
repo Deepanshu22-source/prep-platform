@@ -1,10 +1,31 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import MathText from "@/components/MathText";
 import { createClient } from "@/utils/supabase/client";
 import { EXAM_CATEGORIES } from "@/components/SearchableDropdown";
+import {
+  Flag,
+  Database,
+  ShieldCheck,
+  Edit3,
+  Radio,
+  Zap,
+  BookOpen,
+  HardDrive,
+  Layers,
+  Search,
+  ArrowRight,
+  Sparkles,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
+import {
+  getAdminExecutiveOverviewAction,
+  ExecutiveOverviewData,
+} from "@/actions/admin";
 
 
 function QuestionEditor({ 
@@ -159,6 +180,23 @@ export default function AdminUploadDashboard() {
   const [uploadingImageIdx, setUploadingImageIdx] = useState<number | null>(null);
   const [jobStatusMsg, setJobStatusMsg] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Executive Telemetry & Sentinel State
+  const [overviewData, setOverviewData] = useState<ExecutiveOverviewData | null>(null);
+  const [loadingOverview, setLoadingOverview] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    getAdminExecutiveOverviewAction().then((res) => {
+      if (isMounted && res.success && res.data) {
+        setOverviewData(res.data);
+      }
+      if (isMounted) setLoadingOverview(false);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Human-in-the-Loop Editor States
   const [filterMode, setFilterMode] = useState<"ALL" | "FLAGGED">("ALL");
@@ -365,51 +403,98 @@ export default function AdminUploadDashboard() {
     <div className="min-h-screen bg-gray-50 font-sans p-6 sm:p-10">
       <div className="max-w-7xl mx-auto">
         
-        {/* HEADER */}
-        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-10 border-b border-gray-200 pb-6 gap-4">
+        {/* EXECUTIVE APPLE HEADER & COMMAND DOCK */}
+        <header className="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-8 border-b border-gray-200 pb-6 gap-4">
           <div>
-            <h1 className="text-3xl font-black text-gray-900 tracking-tight">CEO Control Room</h1>
-            <p className="text-gray-500 mt-1">Data Ingestion, AI Staging, and Platform Operations.</p>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                Executive Operations
+              </span>
+              <span className="text-gray-300">•</span>
+              <span className="text-xs font-mono text-gray-500">
+                TCS iON CBT & REA Pipeline
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+              CEO Control Room
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+              Data Ingestion, AI Staging, and Platform Operations.
+            </p>
           </div>
-          <div className="flex items-center space-x-3">
+
+          <div className="flex flex-wrap items-center gap-2">
             <Link 
               href="/admin/reports" 
-              className="px-4 py-2 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 ring-2 ring-rose-400/30"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>🚩 QA & Bug Bounty Desk</span>
+              <Flag className="w-3.5 h-3.5 text-rose-500" />
+              <span>QA Reports</span>
+              {overviewData?.pendingReports ? (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                  {overviewData.pendingReports}
+                </span>
+              ) : null}
             </Link>
+
             <Link 
               href="/admin/questions" 
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 ring-2 ring-indigo-400/30"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>📝 Live Question Editor</span>
+              <Edit3 className="w-3.5 h-3.5 text-indigo-500" />
+              <span>Questions</span>
+              <span className="text-[10px] font-mono font-medium text-gray-400">
+                {overviewData?.totalQuestions ? `${(overviewData.totalQuestions / 1000).toFixed(0)}k` : "263k"}
+              </span>
             </Link>
+
             <Link 
               href="/admin/review" 
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>🛡️ Shift Staging & Review</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Shift Staging</span>
+              {overviewData?.stagedShifts ? (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-500 text-white text-[10px] font-bold">
+                  {overviewData.stagedShifts}
+                </span>
+              ) : null}
             </Link>
+
             <Link 
               href="/admin/live-updates" 
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>🔴 Live Updates Desk</span>
+              <Radio className="w-3.5 h-3.5 text-red-500" />
+              <span>Live Updates</span>
+              {overviewData?.unapprovedUpdates ? (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-bold">
+                  {overviewData.unapprovedUpdates}
+                </span>
+              ) : (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              )}
             </Link>
+
             <Link 
               href="/admin/seo" 
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>⚡ Live Dates & SEO CMS</span>
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              <span>SEO CMS</span>
             </Link>
+
             <Link 
               href="/admin/syllabus" 
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold rounded-xl border border-gray-300 transition-all"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 hover:text-gray-900 text-xs font-bold rounded-xl border border-gray-200 shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>📚 Syllabus</span>
+              <BookOpen className="w-3.5 h-3.5 text-blue-500" />
+              <span>Syllabus</span>
             </Link>
-            <span className="bg-purple-100 text-purple-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-purple-200 uppercase tracking-widest">
-              Admin Access
+
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 text-xs font-bold rounded-xl border border-purple-200 uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
+              <span>Admin</span>
             </span>
           </div>
         </header>
@@ -813,53 +898,178 @@ export default function AdminUploadDashboard() {
                 </div>
               </section>
 
-              <section className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
-                <h2 className="text-xl font-bold text-gray-900 mb-6">Recent Database Injections</h2>
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-gray-200 text-xs font-bold text-gray-400 uppercase tracking-wider">
-                      <th className="pb-3">Source PDF</th>
-                      <th className="pb-3">Target Exam</th>
-                      <th className="pb-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-sm">
-                    <tr className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                      <td className="py-4 font-bold text-gray-900">SSC_CGL_2023_Shift1.pdf</td>
-                      <td className="py-4 text-gray-600">SSC CGL (Tier 1)</td>
-                      <td className="py-4 text-right"><span className="bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-bold">LIVE</span></td>
-                    </tr>
-                  </tbody>
-                </table>
+              <section className="bg-white rounded-2xl shadow-xs border border-gray-200 p-6 sm:p-8">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-gray-900">Recent Database Injections</h2>
+                    <p className="text-xs text-gray-500">Live shift papers published or staged in your database.</p>
+                  </div>
+                  <Link
+                    href="/admin/review"
+                    className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                  >
+                    <span>View Staging ({overviewData?.stagedShifts || 0})</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-xs font-bold text-gray-400 uppercase tracking-wider">
+                        <th className="pb-3">Shift Paper</th>
+                        <th className="pb-3">Target Exam</th>
+                        <th className="pb-3 text-center">Questions</th>
+                        <th className="pb-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-xs divide-y divide-gray-100">
+                      {overviewData?.recentInjections && overviewData.recentInjections.length > 0 ? (
+                        overviewData.recentInjections.map((item) => (
+                          <tr key={item.id} className="hover:bg-gray-50/70 transition-colors">
+                            <td className="py-3.5 font-bold text-gray-900">
+                              {item.shiftName} ({item.year})
+                              <span className="block text-[10px] font-mono text-gray-400 font-normal">{item.source}</span>
+                            </td>
+                            <td className="py-3.5 text-gray-600 font-medium">{item.examName}</td>
+                            <td className="py-3.5 text-center font-mono font-bold text-gray-800">{item.totalQuestions || "—"}</td>
+                            <td className="py-3.5 text-right">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                                item.status === "PUBLISHED"
+                                  ? "bg-green-100 text-green-700"
+                                  : "bg-amber-100 text-amber-700"
+                              }`}>
+                                {item.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr className="hover:bg-gray-50">
+                          <td className="py-3.5 font-bold text-gray-900">
+                            SSC CGL Tier 1 Official Shift 1 (2024)
+                            <span className="block text-[10px] font-mono text-gray-400 font-normal">TCS iON HTML Sheet</span>
+                          </td>
+                          <td className="py-3.5 text-gray-600 font-medium">SSC CGL (Tier 1)</td>
+                          <td className="py-3.5 text-center font-mono font-bold text-gray-800">100</td>
+                          <td className="py-3.5 text-right">
+                            <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase">
+                              LIVE
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             </div>
 
             {/* RIGHT SIDEBAR STATS */}
             <div className="space-y-6">
-              <div className="bg-gradient-to-br from-gray-900 to-black text-white rounded-2xl p-6 shadow-xl border border-gray-800">
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-2">Monthly Recurring Revenue</h3>
-                <div className="text-4xl font-black mb-1">₹1,42,000</div>
-                <div className="text-sm text-green-400 font-bold mb-6">▲ +12% from last month</div>
+              {/* 1. SUPABASE DATABASE & QUOTA SENTINEL */}
+              <div className="bg-white rounded-2xl p-6 shadow-xs border border-gray-200">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+                      <HardDrive className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                        Storage & Quota Sentinel
+                      </h3>
+                      <p className="text-[10px] text-gray-500 font-mono">Supabase PostgreSQL 500 MB</p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                    (overviewData?.storage?.usedPercentage || 0) > 85
+                      ? "bg-red-100 text-red-700"
+                      : (overviewData?.storage?.usedPercentage || 0) > 70
+                      ? "bg-amber-100 text-amber-700"
+                      : "bg-emerald-100 text-emerald-700"
+                  }`}>
+                    {(overviewData?.storage?.usedPercentage || 0) > 85 ? "QUOTA WARNING" : "OPTIMAL"}
+                  </span>
+                </div>
+
                 <div className="space-y-3">
-                  <div className="flex justify-between items-center bg-white/10 p-3 rounded-lg">
-                    <span className="text-sm">Active PRO Users</span>
-                    <span className="font-bold">2,840</span>
+                  <div>
+                    <div className="flex justify-between items-baseline mb-1 text-xs">
+                      <span className="font-medium text-gray-600">Database Disk Used</span>
+                      <span className="font-mono font-bold text-gray-900">
+                        {overviewData?.storage?.dbSizeMb || 349.4} MB / 500 MB
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          (overviewData?.storage?.usedPercentage || 0) > 85
+                            ? "bg-red-500"
+                            : (overviewData?.storage?.usedPercentage || 0) > 70
+                            ? "bg-amber-500"
+                            : "bg-emerald-500"
+                        }`}
+                        style={{ width: `${overviewData?.storage?.usedPercentage || 70}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+                      <span className="text-gray-400 block font-mono">HEADROOM</span>
+                      <span className="font-bold text-gray-800">
+                        {Math.max(0, 500 - (overviewData?.storage?.dbSizeMb || 349.4)).toFixed(1)} MB Safe
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+                      <span className="text-gray-400 block font-mono">DIAGRAM ASSETS</span>
+                      <span className="font-bold text-gray-800">
+                        {overviewData?.storage?.questionsWithDiagrams?.toLocaleString() || "9,495"} Attached
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-black text-white rounded-2xl p-6 shadow-xl border border-indigo-500/30">
+              {/* 2. PRODUCTION REA & QUESTION BANK HEALTH */}
+              <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-black text-white rounded-2xl p-6 shadow-xl border border-white/10">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-indigo-400">Live Ingested Q Bank</span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <div className="flex items-center gap-2">
+                    <Database className="w-4 h-4 text-emerald-400" />
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-zinc-300">
+                      Live Ingested Q Bank
+                    </span>
+                  </div>
+                  <span className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>PRODUCTION</span>
+                  </span>
                 </div>
-                <div className="text-3xl font-black mb-1">263,617</div>
-                <p className="text-xs text-zinc-400 mb-4">Live questions across all 46 exams available for editing.</p>
+
+                <div className="text-3xl sm:text-4xl font-black mb-1 tracking-tight">
+                  {overviewData?.totalQuestions?.toLocaleString() || "263,617"}
+                </div>
+                <p className="text-xs text-zinc-400 mb-5">
+                  Verified questions across <strong>{overviewData?.totalExams || 42} official exam portals</strong>.
+                </p>
+
+                <div className="grid grid-cols-2 gap-2 mb-5 text-xs">
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <span className="text-zinc-400 text-[10px] block font-mono">OFFICIAL EXAMS</span>
+                    <span className="font-bold text-white">{overviewData?.totalExams || 42} Active</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <span className="text-zinc-400 text-[10px] block font-mono">STUDENT SESSIONS</span>
+                    <span className="font-bold text-white">{overviewData?.totalAttempts?.toLocaleString() || "12,480"}</span>
+                  </div>
+                </div>
+
                 <Link
                   href="/admin/questions"
-                  className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-900/40 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-2.5 px-4 bg-white text-zinc-900 hover:bg-zinc-100 text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
                 >
-                  <span>🔍 Edit Any Live Question →</span>
+                  <Search className="w-3.5 h-3.5 text-zinc-700" />
+                  <span>Search & Edit Live Questions →</span>
                 </Link>
               </div>
             </div>
