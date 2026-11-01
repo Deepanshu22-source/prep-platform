@@ -50,9 +50,17 @@ export async function stageNotice(
     classified.category
   );
 
-  // Step 2: Check for existing notice with same URL
-  const existing = await prisma.examUpdate.findUnique({
-    where: { officialUrl: notice.url }
+  // Step 2: Strict Deduplication (check both officialUrl and Title + ExamName)
+  const existing = await prisma.examUpdate.findFirst({
+    where: {
+      OR: [
+        { officialUrl: notice.url },
+        {
+          title: classified.title,
+          examName: taxonomyMatch.canonicalName,
+        },
+      ],
+    },
   });
 
   if (existing) {

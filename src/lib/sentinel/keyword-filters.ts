@@ -121,6 +121,16 @@ const NEGATIVE_KEYWORD_LIST = [
   "conference",
   "workshop",
   "seminar",
+  "ldce",
+  "limited departmental",
+  "internal promotion",
+  "departmental competitive",
+  "deputation",
+  "assistant director",
+  "ieds",
+  "principal in education department",
+  "section officers",
+  "stenographers grade",
 ];
 
 // ============================================================================
