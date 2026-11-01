@@ -4,10 +4,10 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
-import WalletDisplay from "@/components/WalletDisplay";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import NotificationCenterBell from "@/components/NotificationCenterBell";
 import ThemeToggle from "@/components/ThemeToggle";
+import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
@@ -26,10 +26,8 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
 
   const navItems = [
     { name: "Home", href: "/dashboard", icon: LayoutDashboard },
-    { name: "Chapter PYQs", href: "/library", icon: Library },
-    { name: "Saved Questions", href: "/vault", icon: Bookmark },
+    { name: "Practice Library", href: "/library", icon: Library },
     { name: "My Mistakes", href: "/error-log", icon: FileWarning },
-    { name: "Settings", href: "/settings", icon: Settings },
   ];
 
   return (
@@ -80,7 +78,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             })}
           </nav>
 
-          {/* 3. Right: Active Goal, Theme Switcher, Notifications, Coins & User */}
+          {/* 3. Right: Active Goal, Theme Switcher, Notifications & Unified Profile Popover */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto md:ml-0">
             
             {/* Active Goal Dropdown (Cupertino Capsule) */}
@@ -103,34 +101,8 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             {/* Notification Center */}
             <NotificationCenterBell />
 
-            {/* Wallet Balance Display */}
-            <WalletDisplay />
-
-            {/* User Profile */}
-            <Link
-              href="/settings"
-              className="flex items-center gap-2 p-1 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors group"
-            >
-              <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.12] group-hover:border-black/30 dark:group-hover:border-white/30 flex items-center justify-center font-medium text-xs text-zinc-800 dark:text-white transition-colors">
-                {loading
-                  ? ".."
-                  : (
-                      user?.user_metadata?.full_name?.substring(0, 2) ||
-                      user?.email?.substring(0, 2) ||
-                      "ST"
-                    ).toUpperCase()}
-              </div>
-            </Link>
-
-            {/* Admin Control Link */}
-            <Link
-              href="/admin"
-              title="Admin Portal"
-              className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-white/70 hover:text-black dark:hover:text-white text-xs font-medium transition-colors"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Admin</span>
-            </Link>
+            {/* Unified Student Profile Popover (Coins, Saved, Settings, Admin, Sign Out) */}
+            <StudentProfileDropdown />
           </div>
 
         </div>
