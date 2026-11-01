@@ -118,6 +118,147 @@ export async function getAdminExecutiveOverviewAction(): Promise<{
   }
 }
 
+export interface ShiftCoverageItem {
+  shiftName: string;
+  cleanName: string;
+  questionsCount: number;
+  status: "LIVE" | "STAGED" | "INCOMPLETE" | "MISSING";
+  expectedQuestions?: number;
+  stageId?: string;
+}
+
+export interface ExamShiftCoverageData {
+  examName: string;
+  year: number;
+  availableYears: number[];
+  totalLiveQuestions: number;
+  liveShiftsCount: number;
+  stagedShiftsCount: number;
+  incompleteShiftsCount: number;
+  shifts: ShiftCoverageItem[];
+}
+
+export async function getExamShiftCoverageAction(
+  examName: string,
+  requestedYear?: number
+): Promise<{
+  success: boolean;
+  data?: ExamShiftCoverageData;
+  error?: string;
+}> {
+  try {
+    const auth = await verifyAdminSession();
+    if (!auth.isAdmin) {
+      return { success: false, error: auth.error || "Unauthorized" };
+    }
+
+    const examPhase = await prisma.examPhase.findUnique({
+      where: { name: examName },
+      select: { id: true, name: true },
+    });
+
+    if (!examPhase) {
+      return { success: false, error: `Exam "${examName}" not found.` };
+    }
+
+    // 1. Get available years for this exam
+    const distinctYears = await prisma.question.findMany({
+      where: { examPhaseId: examPhase.id },
+      select: { year: true },
+      distinct: ["year"],
+      orderBy: { year: "desc" },
+    });
+
+    const availableYears = distinctYears.map((y) => y.year);
+    const targetYear =
+      requestedYear && availableYears.includes(requestedYear)
+        ? requestedYear
+        : availableYears[0] || new Date().getFullYear();
+
+    // 2. Fetch live shifts & staged shifts in parallel
+    const [liveGrouped, stagedShifts] = await Promise.all([
+      prisma.question.groupBy({
+        by: ["shift"],
+        where: { examPhaseId: examPhase.id, year: targetYear, shift: { not: null } },
+        _count: { id: true },
+      }),
+      prisma.stagedShift.findMany({
+        where: { examName: examPhase.name, year: targetYear },
+        select: { id: true, shiftName: true, totalQuestions: true, status: true },
+      }),
+    ]);
+
+    // Determine expected threshold based on exam type
+    let expectedQuestions = 90;
+    const lowerName = examName.toLowerCase();
+    if (lowerName.includes("cgl") || lowerName.includes("chsl") || lowerName.includes("rrb")) {
+      expectedQuestions = 100;
+    } else if (lowerName.includes("neet")) {
+      expectedQuestions = 180;
+    } else if (lowerName.includes("jee")) {
+      expectedQuestions = targetYear >= 2020 ? 75 : 90;
+    }
+
+    // Process live shifts
+    const shiftMap = new Map<string, ShiftCoverageItem>();
+    let totalLiveQuestions = 0;
+
+    for (const g of liveGrouped) {
+      if (!g.shift) continue;
+      const count = g._count.id;
+      totalLiveQuestions += count;
+      const isIncomplete = count < Math.floor(expectedQuestions * 0.7);
+
+      shiftMap.set(g.shift, {
+        shiftName: g.shift,
+        cleanName: g.shift,
+        questionsCount: count,
+        status: isIncomplete ? "INCOMPLETE" : "LIVE",
+        expectedQuestions,
+      });
+    }
+
+    // Process staged shifts
+    for (const s of stagedShifts) {
+      if (!shiftMap.has(s.shiftName)) {
+        shiftMap.set(s.shiftName, {
+          shiftName: s.shiftName,
+          cleanName: s.shiftName,
+          questionsCount: s.totalQuestions || 0,
+          status: "STAGED",
+          expectedQuestions,
+          stageId: s.id,
+        });
+      }
+    }
+
+    const shifts = Array.from(shiftMap.values()).sort((a, b) =>
+      a.cleanName.localeCompare(b.cleanName, undefined, { numeric: true })
+    );
+
+    const liveCount = shifts.filter((s) => s.status === "LIVE").length;
+    const incompleteCount = shifts.filter((s) => s.status === "INCOMPLETE").length;
+    const stagedCount = shifts.filter((s) => s.status === "STAGED").length;
+
+    return {
+      success: true,
+      data: {
+        examName: examPhase.name,
+        year: targetYear,
+        availableYears,
+        totalLiveQuestions,
+        liveShiftsCount: liveCount,
+        stagedShiftsCount: stagedCount,
+        incompleteShiftsCount: incompleteCount,
+        shifts,
+      },
+    };
+  } catch (error: any) {
+    console.error("Shift coverage error:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 // // Fetch all existing exams to populate the smart dropdown
 export async function getExistingExams() {
   try {

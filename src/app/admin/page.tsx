@@ -26,6 +26,7 @@ import {
   getAdminExecutiveOverviewAction,
   ExecutiveOverviewData,
 } from "@/actions/admin";
+import ShiftCoverageMatrix from "@/components/admin/ShiftCoverageMatrix";
 
 
 function QuestionEditor({ 
@@ -256,6 +257,26 @@ export default function AdminUploadDashboard() {
     setSelectedCategory(cat);
     // Do not pre-fill the exam. If we pre-fill it, the HTML datalist automatically filters out all other exams!
     setSelectedExam(""); 
+  };
+
+  const handleSelectShiftForIngest = (exam: string, year: number, shiftName: string) => {
+    setSelectedExam(exam);
+    setSelectedYear(year);
+
+    // Auto-detect month and date if in shift string
+    const dateMatch = shiftName.match(/(\d{1,2})\s+([A-Za-z]{3})/);
+    if (dateMatch) {
+      setExamDate(dateMatch[1]);
+      setExamMonth(dateMatch[2]);
+    }
+    const shiftMatch = shiftName.match(/(Shift\s+\d)/i);
+    if (shiftMatch) {
+      setExamShiftLevel(shiftMatch[1]);
+    }
+
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 120, behavior: "smooth" });
+    }
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -897,6 +918,14 @@ export default function AdminUploadDashboard() {
                   )}
                 </div>
               </section>
+
+              {/* ── 2. OFFICIAL SHIFT COVERAGE & GAPS MATRIX ──────────────────────── */}
+              <ShiftCoverageMatrix
+                initialExam={selectedExam || "SSC CGL (Tier 1)"}
+                initialYear={selectedYear}
+                availableExams={Object.values(EXAM_CATEGORIES).flat()}
+                onSelectShiftForIngest={handleSelectShiftForIngest}
+              />
 
               <section className="bg-white rounded-2xl shadow-xs border border-gray-200 p-6 sm:p-8">
                 <div className="flex items-center justify-between mb-4">
