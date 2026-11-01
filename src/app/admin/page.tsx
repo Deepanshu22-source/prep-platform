@@ -1108,6 +1108,62 @@ export default function AdminUploadDashboard() {
                   <span>Search & Edit Live Questions →</span>
                 </Link>
               </div>
+
+              {/* 3. CROWDSOURCED QA & ERROR HOTLIST */}
+              <div className="bg-white rounded-2xl p-6 shadow-xs border border-gray-200">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-rose-500" />
+                    <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                      Student QA Bounty Desk
+                    </h3>
+                  </div>
+                  {overviewData?.pendingReports ? (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                      {overviewData.pendingReports} PENDING
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                      INBOX ZERO
+                    </span>
+                  )}
+                </div>
+
+                {overviewData?.urgentReports && overviewData.urgentReports.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {overviewData.urgentReports.map((report) => (
+                      <div
+                        key={report.id}
+                        className="p-3 rounded-xl bg-gray-50 border border-gray-100 space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-mono font-bold uppercase text-rose-600 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
+                            {report.issueType.replace("_", " ")}
+                          </span>
+                          <span className="text-[10px] text-gray-400 font-mono">
+                            {report.examName}
+                          </span>
+                        </div>
+                        <p className="text-gray-700 text-[11px] font-mono line-clamp-1">
+                          {report.questionSnippet}
+                        </p>
+                      </div>
+                    ))}
+                    <Link
+                      href="/admin/reports"
+                      className="block w-full py-2 text-center text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50/70 hover:bg-rose-50 rounded-xl transition-colors border border-rose-200"
+                    >
+                      Open QA Desk ({overviewData.pendingReports}) →
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="py-4 text-center">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-1.5" />
+                    <p className="text-xs font-bold text-gray-800">All student reports resolved</p>
+                    <p className="text-[11px] text-gray-500">Students earn coins when their reported corrections are verified.</p>
+                  </div>
+                )}
+              </div>
             </div>
             
           </div>

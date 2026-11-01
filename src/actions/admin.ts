@@ -29,6 +29,15 @@ export interface ExecutiveOverviewData {
     status: string;
     createdAt: string;
   }>;
+  urgentReports: Array<{
+    id: string;
+    questionId: string;
+    issueType: string;
+    description: string;
+    examName: string;
+    createdAt: string;
+    questionSnippet: string;
+  }>;
 }
 
 export async function getAdminExecutiveOverviewAction(): Promise<{
@@ -51,6 +60,7 @@ export async function getAdminExecutiveOverviewAction(): Promise<{
       stagedCount,
       updateCount,
       recentShifts,
+      pendingReportsList,
       sizeResult,
     ] = await Promise.all([
       prisma.question.count(),
@@ -72,6 +82,20 @@ export async function getAdminExecutiveOverviewAction(): Promise<{
           totalQuestions: true,
           status: true,
           createdAt: true,
+        },
+      }),
+      prisma.questionReport.findMany({
+        where: { status: "PENDING" },
+        take: 3,
+        orderBy: { createdAt: "desc" },
+        include: {
+          question: {
+            select: {
+              id: true,
+              text: true,
+              examPhase: { select: { name: true } },
+            },
+          },
         },
       }),
       prisma.$queryRaw<Array<{ size_bytes: bigint }>>`SELECT pg_database_size(current_database()) as size_bytes;`.catch(() => [{ size_bytes: BigInt(0) }]),
@@ -109,6 +133,15 @@ export async function getAdminExecutiveOverviewAction(): Promise<{
           totalQuestions: s.totalQuestions,
           status: s.status,
           createdAt: s.createdAt.toISOString(),
+        })),
+        urgentReports: pendingReportsList.map((r) => ({
+          id: r.id,
+          questionId: r.questionId,
+          issueType: r.issueType,
+          description: r.description || "Student flagged error during practice",
+          examName: r.question?.examPhase?.name || "Target Exam",
+          createdAt: r.createdAt.toISOString(),
+          questionSnippet: r.question?.text?.slice(0, 80) || "Question text unavailable",
         })),
       },
     };
