@@ -46,7 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMounted(true);
     try {
-      const saved = localStorage.getItem("prep_theme") as ThemeMode | null;
+      const saved = localStorage.getItem("prep_theme_v2") as ThemeMode | null;
       const initial = saved && ["system", "dark", "light"].includes(saved) ? saved : "light";
       setThemeState(initial);
       applyTheme(initial);
@@ -78,7 +78,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const setTheme = (mode: ThemeMode) => {
     setThemeState(mode);
     try {
-      localStorage.setItem("prep_theme", mode);
+      localStorage.setItem("prep_theme_v2", mode);
     } catch {}
     applyTheme(mode);
   };

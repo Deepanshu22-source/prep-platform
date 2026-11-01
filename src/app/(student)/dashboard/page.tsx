@@ -6,18 +6,16 @@ import {
   BookOpen,
   Layers,
   ArrowRight,
-  RotateCcw,
-  Bookmark,
   Sliders,
   Sparkles,
-  Flame,
   Brain,
-  ShieldCheck,
   Zap,
   TrendingUp,
-  Clock,
   Compass,
+  Radio,
+  Calendar,
 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -29,10 +27,10 @@ import {
 } from "@/actions/userActivity";
 import DailyGoalRing from "@/components/DailyGoalRing";
 import ActivityHeatmap from "@/components/ActivityHeatmap";
-import SpotlightCard from "@/components/motion/SpotlightCard";
 import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
 import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
+import { AppleCard, AppleBadge, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v1";
 
@@ -72,10 +70,18 @@ function ActivityHeatmapSkeleton() {
   );
 }
 
+const DASHBOARD_TABS: SegmentOption[] = [
+  { id: "practice", label: "Practice Hub", icon: <Compass className="w-3.5 h-3.5" /> },
+  { id: "mastery", label: "Subject Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
+  { id: "analytics", label: "Analytics & Habits", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+  { id: "pulse", label: "Exam Pulse", icon: <Radio className="w-3.5 h-3.5" /> },
+];
+
 export default function DashboardPage() {
   const { user, loading, targetExam } = useUser();
   const router = useRouter();
 
+  const [activeTab, setActiveTab] = useState<string>("practice");
   const [dailyGoal, setDailyGoal] = useState<number>(30);
   const [hasCachedData, setHasCachedData] = useState(false);
   const [activityStats, setActivityStats] = useState<ActivityStats>({
@@ -107,45 +113,47 @@ export default function DashboardPage() {
       }
 
       try {
-        const cached = localStorage.getItem(STATS_CACHE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed.stats) {
-            setActivityStats(parsed.stats);
-            if (parsed.activityMap) setActivityMap(parsed.activityMap);
-            if (parsed.analytics) setAnalytics(parsed.analytics);
+        const cachedRaw = localStorage.getItem(STATS_CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached && typeof cached === "object") {
+            if (cached.stats) setActivityStats(cached.stats);
+            if (cached.activityMap) setActivityMap(cached.activityMap);
+            if (cached.analytics) setAnalytics(cached.analytics);
             setHasCachedData(true);
             setStatsLoading(false);
           }
         }
-      } catch {
-        // Fallback
+      } catch (err) {
+        console.warn("Could not read dashboard cache:", err);
       }
     }
   }, []);
 
+  // 2. Fetch fresh analytics in background
   const loadData = useCallback(
     async (userId: string, currentGoal: number) => {
       try {
         const [activityRes, anly] = await Promise.all([
           getUserDailyActivityAction(userId, { dailyGoal: currentGoal }),
-          getDashboardAnalytics(userId),
+          getDashboardAnalytics(userId).catch(() => ({ success: false, stats: null })),
         ]);
 
-        if (activityRes.success) {
+        if (activityRes.success && activityRes.stats) {
           setActivityStats(activityRes.stats);
-          setActivityMap(activityRes.activityMap);
+          setActivityMap(activityRes.activityMap || {});
         }
-        if (anly.success) {
+
+        if (anly.success && anly.stats) {
           setAnalytics(anly);
         }
 
-        // Cache for 0ms subsequent renders
-        if (typeof window !== "undefined" && activityRes.success) {
+        if (typeof window !== "undefined" && activityRes.stats) {
           try {
             localStorage.setItem(
               STATS_CACHE_KEY,
               JSON.stringify({
+                timestamp: Date.now(),
                 stats: activityRes.stats,
                 activityMap: activityRes.activityMap,
                 analytics: anly.success ? anly : null,
@@ -186,269 +194,318 @@ export default function DashboardPage() {
     user?.email?.split("@")[0] ||
     "Aspirant";
 
-  // Prevent database roll numbers / IDs like 25F2006508 from appearing as a greeting name
   const isIdLike = /^[0-9a-zA-Z]{6,}$/.test(rawName) && /\d/.test(rawName);
   const userName = isIdLike
     ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")
     : rawName;
 
   return (
-    <div className="space-y-7 max-w-6xl mx-auto py-2 font-sans">
+    <div className="space-y-6 max-w-6xl mx-auto py-2 font-sans">
       
-      {/* ── 1. UNIFIED APPLE HERO ────────────────────────────────────────────── */}
-      <div className="apple-card p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
-        <div className="space-y-1.5 max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#30D158]/10 border border-[#30D158]/20 text-xs font-semibold text-[#30D158]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] animate-pulse" />
-            <span>Target: {targetExam}</span>
+      {/* ── 1. UNIFIED APPLE HERO (COMPACT, CALM, ZERO CLUTTER) ──────────────── */}
+      <AppleCard variant="default" padding="lg" className="border border-zinc-200/90 dark:border-white/[0.08] shadow-[0_2px_8px_rgba(0,0,0,0.03)] dark:shadow-none">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-xl">
+            <div className="flex items-center gap-2 flex-wrap">
+              <AppleBadge variant="emerald" size="sm" dot>
+                Target: {targetExam}
+              </AppleBadge>
+              <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
+                Daily Goal: {activityStats.todayCount}/{dailyGoal} Qs
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
+              Welcome back, {userName}
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-white/60 leading-relaxed">
+              Your official CBT preparation engine. Focused on authentic TCS iON shifts, NCERT syllabus, and speed pacing.
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
-            Welcome back, {userName}
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-600 dark:text-white/60 leading-relaxed">
-            Jump straight into your daily 25-question practice sprint or pick an authentic CBT simulation below.
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
+            <Link
+              href="/exam?type=chapter&submode=drill"
+              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-white font-semibold text-xs sm:text-sm shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Zap className="w-4 h-4 fill-current text-emerald-400 dark:text-emerald-600" />
+              <span>Start Daily Sprint</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/library"
+              className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] text-zinc-700 dark:text-white/80 font-medium text-xs transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <span>PYQ Library</span>
+            </Link>
+          </div>
         </div>
+      </AppleCard>
 
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
-          <Link
-            href="/exam?type=chapter&submode=drill"
-            className="flex-1 md:flex-initial inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-black text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-[#E5E5EA] font-semibold text-xs sm:text-sm shadow-sm transition-all active:scale-[0.97] cursor-pointer"
-          >
-            <Zap className="w-4 h-4 fill-current" />
-            <span>Start Practice Sprint</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link
-            href="/library"
-            className="inline-flex items-center justify-center px-4 py-2.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-white/80 font-medium text-xs transition-all active:scale-[0.97] cursor-pointer"
-          >
-            <span>All Chapters</span>
-          </Link>
+      {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────────── */}
+      <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3 overflow-x-auto scrollbar-none">
+        <AppleSegmentedControl
+          options={DASHBOARD_TABS}
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id)}
+          size="md"
+        />
+
+        <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-500 font-mono shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <span>Active Stream: {targetExam}</span>
         </div>
       </div>
 
-      {/* ── 2. DUAL PILLAR BENTO ROW: HABIT FORGE + EXAM READINESS ───────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      {/* ── 3. TAB CONTENT VIEWS (SMOOTH ANIMATED SWITCH) ────────────────────── */}
+      <AnimatePresence mode="wait">
         
-        {/* Pillar 1: Daily Target & Streak Ring (Cols 1-7) */}
-        <div className="lg:col-span-7 h-full">
-          {showSkeleton ? (
-            <DailyGoalRingSkeleton />
-          ) : (
-            <DailyGoalRing
-              stats={activityStats}
-              userId={user?.id}
-              onGoalChange={handleGoalChange}
-            />
-          )}
-        </div>
+        {/* TAB 1: PRACTICE HUB (DEFAULT CLEAN VIEW) */}
+        {activeTab === "practice" && (
+          <motion.div
+            key="tab-practice"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            {/* Dual Pillar Bento Row: Habit Ring + Exam Readiness */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="lg:col-span-7 h-full">
+                {showSkeleton ? (
+                  <DailyGoalRingSkeleton />
+                ) : (
+                  <DailyGoalRing
+                    stats={activityStats}
+                    userId={user?.id}
+                    onGoalChange={handleGoalChange}
+                  />
+                )}
+              </div>
 
-        {/* Pillar 2: Target Exam Readiness & Countdown (Cols 8-12) */}
-        <div className="lg:col-span-5 h-full">
-          <ExamReadinessCard
-            targetExam={targetExam}
-            totalQuestionsSolved={activityStats.totalQuestionsYear}
-            accuracy={activityStats.accuracyYear}
-            predictedPercentile={analytics?.stats?.probability}
-          />
-        </div>
+              <div className="lg:col-span-5 h-full">
+                <ExamReadinessCard
+                  targetExam={targetExam}
+                  totalQuestionsSolved={activityStats.totalQuestionsYear}
+                  accuracy={activityStats.accuracyYear}
+                  predictedPercentile={analytics?.stats?.probability}
+                />
+              </div>
+            </div>
 
-      </div>
-
-      {/* ── 2.5 EXAM PULSE: STREAM-SCOPED BULLETINS ─────────────────────────── */}
-      <ExamPulseWidget targetExam={targetExam} />
-
-      {/* ── 3. INTERACTIVE PRACTICE MODES (APPLE BENTO) ───────────────────────── */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Compass className="w-4 h-4 text-[#30D158]" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
-              Choose How You Want to Practice
-            </h2>
-          </div>
-          <span className="text-xs text-zinc-500 dark:text-white/40">
-            Official NTA & TCS Pattern
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          
-          {/* Mode 1: Full Mock */}
-          <Link href="/exam?type=full" className="block h-full group">
-            <div className="apple-card apple-card-hover p-5 sm:p-6 flex flex-col justify-between h-full min-h-[180px]">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                  <Target className="w-5 h-5 text-zinc-800 dark:text-white" />
+            {/* Choose How You Want to Practice (4 Apple Cards) */}
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-emerald-600 dark:text-[#30D158]" />
+                  <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
+                    Select Practice Mode
+                  </h2>
                 </div>
-                <span className="text-xs text-zinc-400 dark:text-white/40 font-medium">01</span>
+                <span className="text-xs text-zinc-500 dark:text-white/40">
+                  Official TCS iON & NTA Pattern
+                </span>
               </div>
-              <div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-1">
-                  Full Mock Test
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
-                  Full-length official pattern timed simulation with AI percentile ranking.
-                </p>
-              </div>
-              <div className="pt-4 text-xs font-medium text-zinc-700 dark:text-white/70 group-hover:text-black dark:group-hover:text-white flex items-center gap-1 transition-colors">
-                <span>Start CBT Mock</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Mode 1: Full Mock */}
+                <Link href="/exam?type=full" className="block h-full group">
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
+                        <Target className="w-4 h-4 text-zinc-800 dark:text-white" />
+                      </div>
+                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">01</span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                        Full Mock Test
+                      </h3>
+                      <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
+                        Full-length official pattern timed simulation with AI percentile ranking.
+                      </p>
+                    </div>
+                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <span>Start CBT Mock</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </AppleCard>
+                </Link>
+
+                {/* Mode 2: Subject-Wise */}
+                <Link href="/exam?type=subject" className="block h-full group">
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
+                        <BookOpen className="w-4 h-4 text-zinc-800 dark:text-white" />
+                      </div>
+                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">02</span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                        Subject-Wise Drill
+                      </h3>
+                      <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
+                        Sectional test timer to build speed and accuracy in weak subjects.
+                      </p>
+                    </div>
+                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <span>Sectional Drill</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </AppleCard>
+                </Link>
+
+                {/* Mode 3: Chapter Test */}
+                <Link href="/library" className="block h-full group">
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
+                        <Layers className="w-4 h-4 text-zinc-800 dark:text-white" />
+                      </div>
+                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">03</span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                        Chapter Test
+                      </h3>
+                      <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
+                        Target specific NCERT topics to solidify foundational concepts.
+                      </p>
+                    </div>
+                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <span>Chapter Test</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </AppleCard>
+                </Link>
+
+                {/* Mode 4: Custom PYQ Builder */}
+                <Link href="/practice/custom" className="block h-full group">
+                  <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[170px]">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
+                        <Sliders className="w-4 h-4 text-zinc-800 dark:text-white" />
+                      </div>
+                      <span className="text-xs text-zinc-400 dark:text-white/40 font-mono font-medium">04</span>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">
+                        Custom PYQ Builder
+                      </h3>
+                      <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
+                        Filter by shift years, multiple chapters, and dual mode.
+                      </p>
+                    </div>
+                    <div className="pt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                      <span>Build Custom Test</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </AppleCard>
+                </Link>
               </div>
             </div>
-          </Link>
-
-          {/* Mode 2: Subject-Wise */}
-          <Link href="/exam?type=subject" className="block h-full group">
-            <div className="apple-card apple-card-hover p-5 sm:p-6 flex flex-col justify-between h-full min-h-[180px]">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                  <BookOpen className="w-5 h-5 text-zinc-800 dark:text-white" />
-                </div>
-                <span className="text-xs text-zinc-400 dark:text-white/40 font-medium">02</span>
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-1">
-                  Subject-Wise Drill
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
-                  Sectional test timer to build speed and accuracy in weak subjects.
-                </p>
-              </div>
-              <div className="pt-4 text-xs font-medium text-zinc-700 dark:text-white/70 group-hover:text-black dark:group-hover:text-white flex items-center gap-1 transition-colors">
-                <span>Sectional Drill</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-          </Link>
-
-          {/* Mode 3: Chapter Test */}
-          <Link href="/exam?type=chapter" className="block h-full group">
-            <div className="apple-card apple-card-hover p-5 sm:p-6 flex flex-col justify-between h-full min-h-[180px]">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                  <Layers className="w-5 h-5 text-zinc-800 dark:text-white" />
-                </div>
-                <span className="text-xs text-zinc-400 dark:text-white/40 font-medium">03</span>
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-1">
-                  Chapter Test
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
-                  Target specific 2026 NCERT topics to solidify foundational concepts.
-                </p>
-              </div>
-              <div className="pt-4 text-xs font-medium text-zinc-700 dark:text-white/70 group-hover:text-black dark:group-hover:text-white flex items-center gap-1 transition-colors">
-                <span>Chapter Test</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-          </Link>
-
-          {/* Mode 4: Custom PYQ Builder */}
-          <Link href="/practice/custom" className="block h-full group">
-            <div className="apple-card apple-card-hover p-5 sm:p-6 flex flex-col justify-between h-full min-h-[180px]">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-10 h-10 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-zinc-800 dark:text-white group-hover:scale-105 transition-transform">
-                  <Sliders className="w-5 h-5 text-zinc-800 dark:text-white" />
-                </div>
-                <span className="text-xs text-zinc-400 dark:text-white/40 font-medium">04</span>
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-1">
-                  Custom PYQ Builder
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-white/60 leading-relaxed">
-                  Filter by shift years, multiple chapters, and Drill vs CBT dual mode.
-                </p>
-              </div>
-              <div className="pt-4 text-xs font-medium text-zinc-700 dark:text-white/70 group-hover:text-black dark:group-hover:text-white flex items-center gap-1 transition-colors">
-                <span>Build Custom Test</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── 4. SUBJECT MASTERY & WEAK-ZONE RADAR ──────────────────────────────── */}
-      <SubjectMasteryGrid targetExam={targetExam} />
-
-      {/* ── 5. PERFORMANCE & PRACTICE CONSISTENCY ─────────────────────────────── */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <TrendingUp className="w-4 h-4 text-[#30D158]" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
-              Practice Consistency & Telemetry
-            </h2>
-          </div>
-          <span className="text-xs text-zinc-500 dark:text-white/40">
-            365-Day Activity Matrix
-          </span>
-        </div>
-
-        {/* 3 Unified Apple Metrics */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="apple-card p-5">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Questions Solved
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
-                {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">questions</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              Total questions practiced in past 365 days
-            </p>
-          </div>
-
-          <div className="apple-card p-5">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Average Accuracy
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-[#30D158] tracking-tight">
-                {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">clean answers</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              High accuracy reduces negative marking risk
-            </p>
-          </div>
-
-          <div className="apple-card p-5">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Active Study Days
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-[#0A84FF] tracking-tight">
-                {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">days logged</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              Consistent daily practice builds long-term recall
-            </p>
-          </div>
-        </div>
-
-        {/* 365-Day Activity Heatmap */}
-        {showSkeleton ? (
-          <ActivityHeatmapSkeleton />
-        ) : (
-          <ActivityHeatmap
-            activityMap={activityMap}
-            stats={activityStats}
-          />
+          </motion.div>
         )}
-      </div>
+
+        {/* TAB 2: SUBJECT MASTERY & WEAK-ZONE RADAR */}
+        {activeTab === "mastery" && (
+          <motion.div
+            key="tab-mastery"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+          >
+            <SubjectMasteryGrid targetExam={targetExam} />
+          </motion.div>
+        )}
+
+        {/* TAB 3: PERFORMANCE, ACCURACY & HEATMAP */}
+        {activeTab === "analytics" && (
+          <motion.div
+            key="tab-analytics"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="space-y-6"
+          >
+            {/* 3 Unified Apple Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Questions Solved
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
+                    {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">questions</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  Total questions practiced in past 365 days
+                </p>
+              </AppleCard>
+
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Average Accuracy
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-[#30D158] tracking-tight">
+                    {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">clean answers</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  High accuracy reduces negative marking risk
+                </p>
+              </AppleCard>
+
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Active Study Days
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-[#0A84FF] tracking-tight">
+                    {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">days logged</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  Consistent daily practice builds long-term recall
+                </p>
+              </AppleCard>
+            </div>
+
+            {/* 365-Day Activity Heatmap */}
+            {showSkeleton ? (
+              <ActivityHeatmapSkeleton />
+            ) : (
+              <ActivityHeatmap
+                activityMap={activityMap}
+                stats={activityStats}
+              />
+            )}
+          </motion.div>
+        )}
+
+        {/* TAB 4: EXAM PULSE (STREAM-SCOPED BULLETINS) */}
+        {activeTab === "pulse" && (
+          <motion.div
+            key="tab-pulse"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+          >
+            <ExamPulseWidget targetExam={targetExam} />
+          </motion.div>
+        )}
+
+      </AnimatePresence>
 
     </div>
   );
