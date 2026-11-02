@@ -108,7 +108,23 @@ async function fetchQuestionsFromDB(
     resolvedSubjectId = mathSub ? mathSub.id : phase.subjects[0]?.id;
   }
 
-  let whereClause: any = { examPhaseId: phase.id };
+  let whereClause: any = { 
+    examPhaseId: phase.id,
+    NOT: [
+      { text: { contains: "carrying 2 marks each" } },
+      { text: { contains: "carrying 3 marks each" } },
+      { text: { contains: "carry 3 marks each" } },
+      { text: { contains: "Answers should be brief and to the point" } },
+      { text: { contains: "General Instructions" } },
+      { text: { contains: "{ZX}e:" } },
+      { text: { contains: "Use of calculators is not allowed" } },
+      { text: { contains: "alternatives in such questions" } },
+      { text: { startsWith: "mark each.\n" } },
+      { text: { startsWith: "marks each.\n" } },
+      { text: { equals: "mark each.\n(iii)" } },
+      { text: { contains: "Questions number 6 to 10 are short answer questions" } }
+    ]
+  };
   if (type === "chapter" && chapterId) {
     whereClause.chapterId = chapterId;
     // Auto-align examPhaseId to the chapter's actual parent examPhase if mismatched

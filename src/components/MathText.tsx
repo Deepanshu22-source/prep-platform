@@ -11,6 +11,50 @@ interface MathTextProps {
   imageUrls?: string[];
 }
 
+function formatQuestionTypography(content: string): string {
+  if (!content) return "";
+
+  // 1. Strip accidental paper instruction headers prepended to question text (e.g. "mark each. 1. ")
+  let text = content.replace(/^mark(?:s)?\s+each\.\s*(?:\d+\.\s*)?/i, '');
+
+  // 2. Separate block math and inline math so LaTeX environments are strictly preserved
+  const parts = text.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
+
+  return parts.map((part, index) => {
+    // If it is a math block (odd index), leave untouched
+    if (index % 2 === 1) return part;
+
+    let res = part;
+
+    // A. Format statement items: (i), (ii), (iii), (iv), (v), (vi), (vii), (viii), (ix), (x)
+    // When following punctuation or colons or line starts:
+    res = res.replace(/(:\s*)(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, ":\n\n$2 ");
+    res = res.replace(/([.!?])\s*(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, "$1\n\n$2 ");
+    res = res.replace(/([.:;?])\s+(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, "$1\n\n$2 ");
+    res = res.replace(/(?<!\n)\n\s*(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s*/gi, "\n\n$1 ");
+
+    // Handle statement end followed immediately by next statement:
+    // e.g. "in mature insulin. (ii) The insulin..." -> "in mature insulin.\n\n(ii) The insulin..."
+    res = res.replace(/([.!?])\s*(\((?:[ivxlcdm]+)\))\s+/gi, "$1\n\n$2 ");
+
+    // B. Format Assertion / Reason / Statement labels
+    res = res.replace(/([.:;?])\s+(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "$1\n\n$2");
+    res = res.replace(/(?<!\n)\n\s*(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "\n\n$1");
+
+    // C. Format Option lead-ins (e.g. "Options:", "Choose the correct option:")
+    res = res.replace(/([.!?])\s*(Options:|Choose the correct option:?|Select the correct (?:option|statement|answer):?)/gi, "$1\n\n$2");
+
+    // D. Break lines before Match Column labels (e.g., P. Oxytocin, Q. Relaxin)
+    res = res.replace(/([a-z0-9])\s+([P-S]\.\s+[A-Z])/g, "$1\n\n$2");
+
+    // E. Preserve existing single newlines in markdown by appending double spaces ("  \n")
+    // so Markdown does not collapse intentional line breaks into spaces!
+    res = res.replace(/([^\n])\n([^\n])/g, "$1  \n$2");
+
+    return res;
+  }).join("");
+}
+
 export default function MathText({ content, className = "", imageUrls = [] }: MathTextProps) {
   // Pre-process content:
   // 1. Unescape dollar signs that the LLM might have escaped (e.g. \$ -> $)
@@ -18,7 +62,7 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
   // 3. Convert LaTeX bracket blocks \[ \] and \( \) to \n$$\n and $
   // 4. Ensure $$ math blocks always have surrounding newlines so remark-math does not treat \begin as meta parameter
   // NOTE: Use replacer functions () => "..." to prevent JS from treating "$$" as an escape for single "$"
-  let sanitizedContent = (content || "")
+  let sanitizedContent = formatQuestionTypography(content || "")
     .replace(/\\\$/g, '$')
     .replace(/(\$|\\\()\\begin\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}/gi, (_, __, env) => `\n$$\n\\begin{${env}}`)
     .replace(/\\end\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}(\$|\\\))/gi, (_, env) => `\\end{${env}}\n$$\n`)

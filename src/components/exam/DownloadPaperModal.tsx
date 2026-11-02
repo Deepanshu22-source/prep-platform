@@ -170,7 +170,7 @@ export default function DownloadPaperModal({
             </div>
           </button>
 
-          {/* Option 2: Paper + Official Marking Scheme */}
+          {/* Option 2: Paper + Verified Solution Key */}
           <button
             onClick={() => handleOpenPrint(true)}
             className="w-full text-left p-4 rounded-2xl bg-white/[0.04] hover:bg-purple-500/10 border border-white/[0.08] hover:border-purple-500/40 transition-all group cursor-pointer shadow-sm relative overflow-hidden"
@@ -179,14 +179,14 @@ export default function DownloadPaperModal({
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-white group-hover:text-purple-300 transition-colors">
-                    📘 Paper + Official Marking Scheme
+                    📘 Paper + Verified Solution Key
                   </span>
                   <span className="text-[9px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                    With Step Points
+                    With Answers
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Includes complete official CBSE value points, step marks (½M, 1M milestones), and topper formatting coaching after every question.
+                  Includes complete verified answer keys, model answers, and official marks after every question.
                 </p>
               </div>
               <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-purple-400 shrink-0 mt-1 transition-transform group-hover:translate-x-0.5" />

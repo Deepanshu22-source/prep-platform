@@ -151,17 +151,34 @@ export async function getLibraryData(targetExam: string) {
     const isBoard = isBoardExam(phase.name || targetExam);
     const subMap = new Map(phase.subjects.map(s => [s.id, s.name]));
 
+    const invalidQuestionsFilter = {
+      NOT: [
+        { text: { contains: "carrying 2 marks each" } },
+        { text: { contains: "carrying 3 marks each" } },
+        { text: { contains: "carry 3 marks each" } },
+        { text: { contains: "Answers should be brief and to the point" } },
+        { text: { contains: "General Instructions" } },
+        { text: { contains: "{ZX}e:" } },
+        { text: { contains: "Use of calculators is not allowed" } },
+        { text: { contains: "alternatives in such questions" } },
+        { text: { startsWith: "mark each.\n" } },
+        { text: { startsWith: "marks each.\n" } },
+        { text: { equals: "mark each.\n(iii)" } },
+        { text: { contains: "Questions number 6 to 10 are short answer questions" } }
+      ]
+    };
+
     // Parallel execution: fetch grouped question counts by chapter and by shift
     const [chapterCounts, groupedQuestions] = await Promise.all([
       prisma.question.groupBy({
         by: ["chapterId"],
         _count: { id: true },
-        where: { examPhaseId: phase.id }
+        where: { examPhaseId: phase.id, ...invalidQuestionsFilter }
       }),
       isBoard
         ? prisma.question.groupBy({
             by: ["subjectId", "year", "shift"],
-            where: { examPhaseId: phase.id },
+            where: { examPhaseId: phase.id, ...invalidQuestionsFilter },
             _count: { id: true },
             orderBy: [
               { year: "desc" },
@@ -170,7 +187,7 @@ export async function getLibraryData(targetExam: string) {
           })
         : prisma.question.groupBy({
             by: ["year", "shift"],
-            where: { examPhaseId: phase.id },
+            where: { examPhaseId: phase.id, ...invalidQuestionsFilter },
             _count: { id: true },
             orderBy: [
               { year: "desc" },

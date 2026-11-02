@@ -351,15 +351,15 @@ function PrintPaperContent() {
                       </div>
                     )}
 
-                    {/* OFFICIAL SOLUTIONS & VALUE POINTS (WHEN TOGGLED) */}
+                    {/* VERIFIED SOLUTIONS & ANSWER KEY (WHEN TOGGLED) */}
                     {showSolutions && (
                       <div className="mt-3 p-3 bg-emerald-50/70 border border-emerald-300 rounded text-xs space-y-1.5 print:bg-zinc-50 print:border-zinc-400">
                         <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-emerald-800 print:text-black border-b border-emerald-200 pb-1">
                           <span className="flex items-center gap-1.5">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 print:text-black" />
-                            <span>Official Marking Scheme & Value Points</span>
+                            <span>Verified Answer Key</span>
                           </span>
-                          <span>Max: {qMarks} Marks</span>
+                          <span>[{qMarks} Mark{qMarks > 1 ? "s" : ""}]</span>
                         </div>
 
                         {/* Correct Answer Text */}
@@ -367,29 +367,12 @@ function PrintPaperContent() {
                           <MathText 
                             content={
                               rubric 
-                                ? (rubric.topperModelAnswer || "Official CBSE Marking Scheme on file.")
+                                ? (rubric.topperModelAnswer || "Official Model Answer on file.")
                                 : (q.correctAnswer ? `Option (${q.correctAnswer})` : "Answer key on official portal.")
                             } 
                             imageUrls={[]} 
                           />
                         </div>
-
-                        {/* Step Breakdown for Subjective Questions */}
-                        {rubric && rubric.valuePoints && rubric.valuePoints.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-emerald-200/60 print:border-zinc-300 space-y-1">
-                            <p className="text-[10px] font-mono uppercase font-bold text-emerald-700 print:text-black">
-                              CBSE Examiner Step-Marking Breakdown:
-                            </p>
-                            <div className="space-y-0.5">
-                              {rubric.valuePoints.map((step, sIdx: number) => (
-                                <div key={sIdx} className="flex items-start justify-between gap-2 text-[11px] font-serif">
-                                  <span>• Step {step.stepNumber || sIdx + 1}: {step.description}</span>
-                                  <span className="font-mono font-bold shrink-0">+{step.marks}M</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
                       </div>
                     )}
 
