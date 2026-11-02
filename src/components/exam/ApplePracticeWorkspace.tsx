@@ -62,8 +62,11 @@ interface ApplePracticeWorkspaceProps {
   chapterId?: string;
 }
 
-import { getQuestionHint, parseExplanation } from "@/lib/hintEngine";
-import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
+import { getQuestionHint, parseExplanation, QuestionHint } from "@/lib/hintEngine";
+import {
+  getOrGenerateQuestionExplanation,
+  getOrGenerateQuestionHint,
+} from "@/actions/autoExplanation";
 import { Loader2 } from "lucide-react";
 
 function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
@@ -281,12 +284,55 @@ export default function ApplePracticeWorkspace({
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
   const [showSprintCelebration, setShowSprintCelebration] = useState(false);
   const [hintsOpen, setHintsOpen] = useState<Record<string, boolean>>({});
+  const [dynamicHints, setDynamicHints] = useState<Record<string, QuestionHint>>({});
+  const [hintLoading, setHintLoading] = useState<Record<string, boolean>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
 
+  const loadAiHintIfNeeded = (qId: string) => {
+    if (dynamicHints[qId] || hintLoading[qId]) return;
+    const q = questions.find((item) => item.id === qId) || activeQuestion;
+    if (!q) return;
+
+    const parsed = parseExplanation(q.aiExplanation);
+    if (parsed?.hint) {
+      setDynamicHints((prev) => ({ ...prev, [qId]: parsed.hint }));
+      return;
+    }
+
+    const local = getQuestionHint(q);
+    if (
+      local &&
+      !local.title.startsWith("Governing Law for") &&
+      !local.title.startsWith("Approach Guide")
+    ) {
+      setDynamicHints((prev) => ({ ...prev, [qId]: local }));
+      return;
+    }
+
+    // Trigger Gemini self-healing on-demand
+    setHintLoading((prev) => ({ ...prev, [qId]: true }));
+    getOrGenerateQuestionHint(qId)
+      .then((res) => {
+        if (res.success && res.hint) {
+          setDynamicHints((prev) => ({ ...prev, [qId]: res.hint! }));
+        }
+      })
+      .catch((err) => console.warn("Failed to generate AI hint:", err))
+      .finally(() => {
+        setHintLoading((prev) => ({ ...prev, [qId]: false }));
+      });
+  };
+
   const toggleHint = (qId: string) => {
-    setHintsOpen((prev) => ({ ...prev, [qId]: !prev[qId] }));
+    setHintsOpen((prev) => {
+      const nextVal = !prev[qId];
+      if (nextVal) {
+        loadAiHintIfNeeded(qId);
+      }
+      return { ...prev, [qId]: nextVal };
+    });
   };
 
   const handleRevealSolution = (qId: string) => {
@@ -659,14 +705,25 @@ export default function ApplePracticeWorkspace({
 
           {/* Progressive Hint Card */}
           {hintsOpen[activeQuestion.id] && (() => {
-            const hint = getQuestionHint(activeQuestion);
-            if (!hint) return null;
+            const currentHint =
+              dynamicHints[activeQuestion.id] ||
+              parseExplanation(activeQuestion.aiExplanation)?.hint ||
+              getQuestionHint(activeQuestion);
+
+            const isLoading = hintLoading[activeQuestion.id];
+
             return (
               <div id="practice-hint-card" className="p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/20 border border-amber-300/80 dark:border-amber-500/30 text-amber-950 dark:text-amber-100 shadow-xs animate-in fade-in slide-in-from-top-1 duration-150 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 font-mono">
-                    <span>{hint.icon}</span>
-                    <span>Hint: {hint.title}</span>
+                    <span>{currentHint?.icon || "💡"}</span>
+                    <span>Hint: {currentHint?.title || "Approach Guide"}</span>
+                    {isLoading && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-normal text-amber-600 dark:text-amber-400 ml-2">
+                        <Sparkles className="w-3 h-3 animate-spin" />
+                        <span>Calibrating AI hint...</span>
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -678,7 +735,14 @@ export default function ApplePracticeWorkspace({
                   </button>
                 </div>
                 <div className="text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 font-sans">
-                  <MathText content={hint.content} className="text-zinc-900 dark:text-zinc-100" />
+                  {currentHint ? (
+                    <MathText content={currentHint.content} className="text-zinc-900 dark:text-zinc-100" />
+                  ) : (
+                    <div className="animate-pulse space-y-1.5 py-1">
+                      <div className="h-3.5 bg-amber-200/60 dark:bg-amber-800/40 rounded w-3/4" />
+                      <div className="h-3.5 bg-amber-200/40 dark:bg-amber-800/30 rounded w-1/2" />
+                    </div>
+                  )}
                 </div>
               </div>
             );
