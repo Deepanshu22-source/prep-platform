@@ -13,7 +13,7 @@ import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
 import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal";
 import ApplePracticeWorkspace from "@/components/exam/ApplePracticeWorkspace";
-import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2 } from "lucide-react";
 
 
 // Define the shape of our Telemetry tracking object
@@ -85,7 +85,12 @@ function ExamEngineContent() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedMode = localStorage.getItem("exam_paper_mode");
-      if (savedMode === "true") setPaperMode(true);
+      if (savedMode !== null) {
+        setPaperMode(savedMode === "true");
+      } else {
+        const isDark = document.documentElement.classList.contains("dark");
+        setPaperMode(!isDark);
+      }
     }
   }, []);
 
@@ -292,7 +297,7 @@ function ExamEngineContent() {
       setLoading(false);
     }
     fetchQuestions();
-  }, [targetExam, type, chapterId, subjectId, sectionId, year, shift, mode, attemptId, filter, user?.id]);
+  }, [effectiveExam, targetExam, type, chapterId, subjectId, sectionId, year, shift, mode, attemptId, filter, user?.id]);
 
 
   // 2. Global Test Timer & Question Level Timer
@@ -519,20 +524,76 @@ function ExamEngineContent() {
 
   // --- Rendering ---
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-black"><div className="animate-spin text-4xl text-blue-600">⏳</div></div>;
+    return (
+      <div className="min-h-screen bg-white dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors duration-150">
+        {/* Top Minimal Header Skeleton */}
+        <div className="h-14 border-b border-black/[0.06] dark:border-white/[0.08] px-4 sm:px-6 flex items-center justify-between bg-white/80 dark:bg-[#060813]/80 backdrop-blur-xl">
+          <div className="flex items-center gap-3">
+            <div className="w-16 h-7 rounded-full bg-zinc-100 dark:bg-white/[0.06] animate-pulse" />
+            <div className="w-36 h-4 rounded-full bg-zinc-100 dark:bg-white/[0.06] animate-pulse hidden sm:block" />
+          </div>
+          <div className="w-28 h-7 rounded-full bg-zinc-100 dark:bg-white/[0.06] animate-pulse" />
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-white/[0.06] animate-pulse" />
+            <div className="w-16 h-7 rounded-full bg-zinc-100 dark:bg-white/[0.06] animate-pulse" />
+          </div>
+        </div>
+
+        {/* Center Question Reading Skeleton */}
+        <div className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 animate-pulse">
+          {/* Question Tag / Pill Skeleton */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-24 h-5 rounded-full bg-zinc-200 dark:bg-white/[0.08]" />
+              <div className="w-32 h-5 rounded-full bg-zinc-100 dark:bg-white/[0.04]" />
+            </div>
+            <div className="w-12 h-5 rounded-full bg-zinc-100 dark:bg-white/[0.04]" />
+          </div>
+
+          {/* Question Body Lines */}
+          <div className="space-y-3.5">
+            <div className="w-full h-5 rounded-lg bg-zinc-200 dark:bg-white/[0.08]" />
+            <div className="w-11/12 h-5 rounded-lg bg-zinc-200 dark:bg-white/[0.08]" />
+            <div className="w-3/5 h-5 rounded-lg bg-zinc-200 dark:bg-white/[0.08]" />
+          </div>
+
+          {/* 4 Options Shimmer Cards */}
+          <div className="space-y-3 pt-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="h-14 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] flex items-center px-4 gap-3.5"
+              >
+                <div className="w-7 h-7 rounded-xl bg-zinc-200 dark:bg-white/[0.08] shrink-0" />
+                <div
+                  className="h-4 rounded-lg bg-zinc-200 dark:bg-white/[0.06]"
+                  style={{ width: `${40 + i * 15}%` }}
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Calibrating Status */}
+          <div className="flex items-center justify-center gap-2 pt-6 text-xs text-zinc-500 font-medium">
+            <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+            <span>Calibrating authentic practice questions...</span>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (questions.length === 0) {
     return (
-      <div className="min-h-screen bg-[#060813] flex flex-col items-center justify-center p-6 text-center">
-        <div className="glass-panel p-8 rounded-3xl max-w-md shadow-2xl border border-white/[0.08]">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4 text-emerald-400 text-xl">
+      <div className="min-h-screen bg-white dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 flex flex-col items-center justify-center p-6 text-center">
+        <div className="p-8 rounded-3xl max-w-md shadow-sm border border-black/[0.08] dark:border-white/[0.08] bg-[#F9FAFB] dark:bg-[#12131A]">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-4 text-emerald-500 text-xl">
             🎉
           </div>
-          <h2 className="text-xl font-bold text-white mb-2">
+          <h2 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">
             {mode === "reattempt" ? "Zero Mistakes to Re-attempt!" : mode === "revision" ? "No Bookmarks in this Vault Category" : "No Questions Available"}
           </h2>
-          <p className="text-xs text-zinc-400 mb-6 leading-relaxed">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-6 leading-relaxed">
             {mode === "reattempt" 
               ? "All questions in this test were solved correctly or no failed attempts were recorded."
               : mode === "revision"
@@ -541,7 +602,7 @@ function ExamEngineContent() {
           </p>
           <button
             onClick={() => router.push(mode === "reattempt" ? "/results" : mode === "revision" ? "/vault" : "/library")}
-            className="px-6 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-bold transition-all shadow-md cursor-pointer"
+            className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-bold transition-all shadow-sm cursor-pointer"
           >
             {mode === "reattempt" ? "Back to Results" : mode === "revision" ? "Go to Revision Vault" : "Go to Library"}
           </button>
@@ -784,17 +845,17 @@ function ExamEngineContent() {
 
               {/* MARKS App Style Year & Shift Tag */}
               {activeQuestion.year && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono text-xs font-bold shadow-[0_0_12px_rgba(245,158,11,0.15)]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300 font-mono text-xs font-bold shadow-xs">
                   <span>📅 {activeQuestion.year}</span>
                   {activeQuestion.shift && activeQuestion.shift !== "null" && (
-                    <span className="text-amber-200">• {activeQuestion.shift}</span>
+                    <span className="text-amber-800 dark:text-amber-200">• {activeQuestion.shift}</span>
                   )}
                 </span>
               )}
 
               {/* Chapter & Subject Pill */}
               {(activeQuestion.chapter?.name || activeQuestion.chapter) && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-sans text-xs font-semibold max-w-[280px] sm:max-w-none truncate">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-950 border border-indigo-300 dark:bg-indigo-500/15 dark:border-indigo-500/30 dark:text-indigo-300 font-sans text-xs font-bold max-w-[280px] sm:max-w-none truncate shadow-xs">
                   <span>📖 {activeQuestion.chapter?.name || (typeof activeQuestion.chapter === 'string' ? activeQuestion.chapter : 'Chapter Practice')}</span>
                 </span>
               )}
@@ -931,17 +992,16 @@ function ExamEngineContent() {
                 />
               ) : activeQuestion.type === 'NUMERICAL' ? (
                 <div className="max-w-sm mt-4">
-                  <label className={`block text-xs font-mono uppercase tracking-wider mb-2 font-semibold ${
-                    paperMode ? "text-zinc-600" : "text-zinc-400"
-                  }`}>
+                  <label className="block text-xs font-mono uppercase tracking-wider mb-2 font-bold text-zinc-800 dark:text-zinc-200">
                     Enter Numerical Value
                   </label>
                   <input 
                     type="text" 
-                    className={`w-full rounded-xl p-4 text-lg font-mono outline-none transition-all ${
+                    inputMode="decimal"
+                    className={`w-full rounded-xl p-4 text-lg font-mono font-bold outline-none border-2 transition-all shadow-xs ${
                       paperMode
-                        ? "bg-zinc-50 border border-zinc-300 text-zinc-900 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-                        : "bg-white/[0.03] border border-white/[0.12] text-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder:text-zinc-600"
+                        ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                        : "bg-white dark:bg-[#12131A] border-zinc-300 dark:border-white/[0.18] text-zinc-950 dark:text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
                     }`}
                     placeholder="e.g. 14, 0.5, 28"
                     value={activeStats.selectedOption || ""}
@@ -1027,8 +1087,21 @@ function ExamEngineContent() {
                       <span className="text-base font-bold">
                         {activeStats.isCorrect ? "✓ Correct Answer!" : "✗ Incorrect Answer"}
                       </span>
-                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/40 text-white border border-white/10">
-                        Official Key: Option {activeQuestion.correctAnswer}
+                      <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-black/40 text-white border border-white/10">
+                        Official Key: {(() => {
+                          const raw = String(activeQuestion.correctAnswer || "").trim();
+                          if (/^[A-E]$/i.test(raw)) return `Option ${raw.toUpperCase()}`;
+                          if (/^[1-5]$/.test(raw)) return `Option ${["A", "B", "C", "D", "E"][parseInt(raw, 10) - 1]}`;
+                          const cleanRaw = raw.replace(/<[^>]*>/g, '').replace(/[\$\\ ]/g, '').trim();
+                          for (let i = 0; i < options.length; i++) {
+                            const opt = options[i] || "";
+                            const cleanOpt = opt.replace(/<[^>]*>/g, '').replace(/[\$\\ ]/g, '').trim();
+                            if (opt === raw || (cleanOpt && cleanOpt === cleanRaw)) {
+                              return `Option ${["A", "B", "C", "D", "E"][i]}`;
+                            }
+                          }
+                          return raw.replace(/<[^>]*>/g, '').replace(/[\$]/g, '').trim() || raw;
+                        })()}
                       </span>
                     </div>
 
@@ -1045,19 +1118,32 @@ function ExamEngineContent() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-emerald-400">Step-by-Step Explanation</span>
                         {activeQuestion.year && (
-                          <span className="font-mono text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md font-bold">
+                          <span className="font-mono text-[10px] text-amber-950 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/20 px-2 py-0.5 rounded-md font-bold">
                             📅 {activeQuestion.year}{activeQuestion.shift && activeQuestion.shift !== "null" ? ` • ${activeQuestion.shift}` : ""}
                           </span>
                         )}
                         {(activeQuestion.chapter?.name || activeQuestion.chapter) && (
-                          <span className="font-mono text-[10px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-md font-semibold">
+                          <span className="font-mono text-[10px] text-indigo-950 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-500/10 border border-indigo-300 dark:border-indigo-500/20 px-2 py-0.5 rounded-md font-bold">
                             📖 {activeQuestion.chapter?.name || (typeof activeQuestion.chapter === 'string' ? activeQuestion.chapter : 'Chapter Practice')}
                           </span>
                         )}
                       </div>
-                      <p className="text-zinc-300">
-                        The official correct answer for this question is <strong>Option {activeQuestion.correctAnswer}</strong>. Ideal solve time: {activeQuestion.idealTime || 60} seconds. Target Exam: {targetExam}.
-                      </p>
+                      {(() => {
+                        const parsed = typeof activeQuestion.aiExplanation === "object" ? activeQuestion.aiExplanation : null;
+                        const sol = parsed?.solutionHtml || parsed?.stepByStep || parsed?.text || activeQuestion.explanation;
+                        if (sol) {
+                          return (
+                            <div className="text-zinc-200 mt-2">
+                              <MathText content={sol} className="text-zinc-200" />
+                            </div>
+                          );
+                        }
+                        return (
+                          <p className="text-zinc-300">
+                            The official correct answer for this question is calibrated specifically against the syllabus for <strong>{targetExam}</strong>. Ideal solve time: {activeQuestion.idealTime || 60} seconds.
+                          </p>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1215,8 +1301,9 @@ export default function ExamEnginePage() {
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#060813]">
-          <div className="animate-spin text-4xl text-blue-600">⏳</div>
+        <div className="min-h-screen bg-white dark:bg-[#060813] flex flex-col items-center justify-center p-6 text-zinc-500">
+          <Loader2 className="w-6 h-6 animate-spin text-emerald-500 mb-3" />
+          <span className="text-xs font-medium">Preparing practice session...</span>
         </div>
       }
     >

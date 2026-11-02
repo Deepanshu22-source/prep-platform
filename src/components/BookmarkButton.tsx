@@ -35,37 +35,37 @@ export const TAG_METADATA: Record<
   CALCULATION_TRAP: {
     label: "Calculation Trap",
     icon: Calculator,
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/30"
+    color: "text-amber-900 dark:text-amber-300",
+    bg: "bg-amber-100 dark:bg-amber-500/10",
+    border: "border-amber-300 dark:border-amber-500/30"
   },
   FORMULA_TO_MEMORIZE: {
     label: "Key Formula",
     icon: Zap,
-    color: "text-blue-400",
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/30"
+    color: "text-blue-900 dark:text-blue-300",
+    bg: "bg-blue-100 dark:bg-blue-500/10",
+    border: "border-blue-300 dark:border-blue-500/30"
   },
   CONCEPT_DOUBT: {
     label: "Concept Doubt",
     icon: HelpCircle,
-    color: "text-purple-400",
-    bg: "bg-purple-500/10",
-    border: "border-purple-500/30"
+    color: "text-purple-900 dark:text-purple-300",
+    bg: "bg-purple-100 dark:bg-purple-500/10",
+    border: "border-purple-300 dark:border-purple-500/30"
   },
   REVISE_BEFORE_EXAM: {
     label: "Pre-Exam Priority",
     icon: AlertOctagon,
-    color: "text-rose-400",
-    bg: "bg-rose-500/10",
-    border: "border-rose-500/30"
+    color: "text-rose-900 dark:text-rose-300",
+    bg: "bg-rose-100 dark:bg-rose-500/10",
+    border: "border-rose-300 dark:border-rose-500/30"
   },
   GENERAL: {
     label: "General Revision",
     icon: Bookmark,
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/30"
+    color: "text-emerald-900 dark:text-emerald-300",
+    bg: "bg-emerald-100 dark:bg-emerald-500/10",
+    border: "border-emerald-300 dark:border-emerald-500/30"
   }
 };
 
@@ -182,7 +182,7 @@ export default function BookmarkButton({
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono transition-all ${
             isBookmarked
               ? `${currentMeta.bg} ${currentMeta.color} border ${currentMeta.border} font-bold`
-              : "bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+              : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 hover:text-black border border-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white dark:border-zinc-800 font-medium"
           }`}
         >
           <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? "fill-current" : ""}`} />

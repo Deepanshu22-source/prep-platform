@@ -369,10 +369,12 @@ html.light .btn-apple-secondary:hover {
 
 /* Math & Formula Typography (Clean High-Contrast) */
 .math-content {
+  color: inherit;
   line-height: 2 !important;
   overflow-wrap: break-word;
 }
 .math-content p {
+  color: inherit;
   margin-bottom: 0.75rem;
 }
 .math-content .katex-display {
@@ -382,7 +384,11 @@ html.light .btn-apple-secondary:hover {
   padding: 0.5rem 0;
 }
 .math-content .katex {
+  color: inherit !important;
   font-size: 1.05em;
+}
+.math-content .katex-html {
+  color: inherit !important;
 }
 
 /* Apple Hairline Utility */

@@ -132,9 +132,9 @@ export default function ReportQuestionModal({
           type="button"
           onClick={handleOpen}
           title="Report question error (+50 coins bounty)"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-all shadow-sm"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 dark:text-rose-400 dark:hover:text-rose-300 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:border-rose-500/25 transition-all shadow-xs"
         >
-          <Flag className="w-3.5 h-3.5 text-rose-400" />
+          <Flag className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
           <span className="hidden sm:inline">Report</span>
         </button>
       )}

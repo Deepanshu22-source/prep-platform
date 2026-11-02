@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Download, X, Smartphone } from "lucide-react";
 
 export default function PwaInstallPrompt() {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -67,7 +69,7 @@ export default function PwaInstallPrompt() {
     localStorage.setItem("pwa_prompt_dismissed", Date.now().toString());
   };
 
-  if (!isVisible || isInstalled) {
+  if (!isVisible || isInstalled || pathname?.startsWith("/exam")) {
     return null;
   }
 

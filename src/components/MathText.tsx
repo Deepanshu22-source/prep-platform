@@ -14,13 +14,20 @@ interface MathTextProps {
 export default function MathText({ content, className = "", imageUrls = [] }: MathTextProps) {
   // Pre-process content:
   // 1. Unescape dollar signs that the LLM might have escaped (e.g. \$ -> $)
-  // 2. Convert LaTeX bracket blocks \[ \] and \( \) to $$ and $
+  // 2. Ensure multi-line environments (\begin{aligned}, etc.) are always block math ($$)
+  // 3. Convert LaTeX bracket blocks \[ \] and \( \) to \n$$\n and $
+  // 4. Ensure $$ math blocks always have surrounding newlines so remark-math does not treat \begin as meta parameter
+  // NOTE: Use replacer functions () => "..." to prevent JS from treating "$$" as an escape for single "$"
   let sanitizedContent = (content || "")
     .replace(/\\\$/g, '$')
+    .replace(/(\$|\\\()\\begin\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}/gi, (_, __, env) => `\n$$\n\\begin{${env}}`)
+    .replace(/\\end\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}(\$|\\\))/gi, (_, env) => `\\end{${env}}\n$$\n`)
     .replace(/\\\(/g, '$')
     .replace(/\\\)/g, '$')
-    .replace(/\\\[/g, '$$$$') // Double $$
-    .replace(/\\\]/g, '$$$$');
+    .replace(/\\\[/g, () => '\n$$\n')
+    .replace(/\\\]/g, () => '\n$$\n')
+    .replace(/\$\$(?!\n)/g, () => '$$\n')
+    .replace(/(?<!\n)\$\$/g, () => '\n$$');
 
   // 3. Process [IMAGE_1], [IMAGE_2] placeholders
   if (imageUrls && imageUrls.length > 0) {
@@ -34,10 +41,10 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
   sanitizedContent = sanitizedContent.replace(/\[IMAGE_\d+\]/g, '');
 
   const hasTextColor = /\btext-(zinc|gray|slate|neutral|white|black|emerald|amber|rose|blue|indigo)-\d+\b/.test(className) || className.includes('text-black') || className.includes('text-white');
-  const baseTextColor = hasTextColor ? "" : "text-zinc-100";
+  const baseTextColor = hasTextColor ? "" : "text-zinc-900 dark:text-zinc-100";
 
   return (
-    <div className={`math-content font-sans text-[1.05rem] leading-relaxed ${baseTextColor} ${className}`}>
+    <div className={`math-content font-sans text-[1.05rem] leading-relaxed break-words [overflow-wrap:anywhere] ${baseTextColor} ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkMath]}
         rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: false }]]}

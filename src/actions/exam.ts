@@ -109,6 +109,17 @@ async function fetchQuestionsFromDB(
   }
 
   let whereClause: any = { examPhaseId: phase.id };
+  if (type === "chapter" && chapterId) {
+    whereClause.chapterId = chapterId;
+    // Auto-align examPhaseId to the chapter's actual parent examPhase if mismatched
+    const ch = await prisma.chapter.findUnique({
+      where: { id: chapterId },
+      include: { subject: { select: { examPhaseId: true } } }
+    });
+    if (ch?.subject?.examPhaseId) {
+      whereClause.examPhaseId = ch.subject.examPhaseId;
+    }
+  }
   if (resolvedSubjectId) {
     whereClause.subjectId = resolvedSubjectId;
   }
@@ -118,7 +129,6 @@ async function fetchQuestionsFromDB(
       { chapter: { sectionId: sectionId } }
     ];
   }
-  else if (type === "chapter" && chapterId) whereClause.chapterId = chapterId;
   
   // Filter by year and shift if taking a full PYQ paper
   const parsedYear = year ? (typeof year === "string" ? parseInt(year, 10) : Number(year)) : undefined;

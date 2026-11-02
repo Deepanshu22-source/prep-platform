@@ -47,3 +47,5 @@ scripts/archive/
 
 # raw question PDFs and dumps (stored in cloud storage / GCS)
 raw_data/
+data/
+public/diagrams/

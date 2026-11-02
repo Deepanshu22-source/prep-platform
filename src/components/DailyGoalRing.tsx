@@ -314,7 +314,7 @@ export default function DailyGoalRing({
           )}
 
           <Link
-            href="/exam?type=chapter&submode=drill"
+            href="/library"
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-[#E5E5EA] transition-all active:scale-[0.97] shadow-sm cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5 fill-current text-emerald-400 dark:text-emerald-600" />
