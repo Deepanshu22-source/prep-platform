@@ -2,6 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 
+export interface SubjectMasteryStat {
+  totalAttempted: number;
+  correct: number;
+  accuracy: number;
+}
+
 export async function getDashboardAnalytics(userId: string) {
   try {
     // 1. Fetch all attempts and telemetry for the user (optimized light selection)
@@ -79,6 +85,28 @@ export async function getDashboardAnalytics(userId: string) {
     // Base: Pure Accuracy Percentage
     const rawAccuracy = (totalCorrect / totalQuestions) * 100;
     
+    // 5. Aggregate Real Subject Mastery Telemetry
+    const subjectStats: Record<string, SubjectMasteryStat> = {};
+    attempts.forEach(attempt => {
+      attempt.telemetry.forEach(log => {
+        const subjName = log.question?.subject?.name;
+        if (subjName) {
+          if (!subjectStats[subjName]) {
+            subjectStats[subjName] = { totalAttempted: 0, correct: 0, accuracy: 0 };
+          }
+          subjectStats[subjName].totalAttempted++;
+          if (log.isCorrect) {
+            subjectStats[subjName].correct++;
+          }
+        }
+      });
+    });
+
+    for (const key of Object.keys(subjectStats)) {
+      const s = subjectStats[key];
+      s.accuracy = s.totalAttempted > 0 ? Math.round((s.correct / s.totalAttempted) * 100) : 0;
+    }
+    
     // Penalties: 
     // Wasted Time indicates poor exam strategy (-0.5% per wasted question)
     // Blind Guesses indicate lack of knowledge (-1% per blind guess)
@@ -129,7 +157,8 @@ export async function getDashboardAnalytics(userId: string) {
           normalIncorrect
         },
         recentScores: attempts.slice(0, 5).map(a => a.totalScore).reverse(),
-        upNext
+        upNext,
+        subjectStats
       }
     };
 

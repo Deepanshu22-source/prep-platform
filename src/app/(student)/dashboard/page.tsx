@@ -428,7 +428,11 @@ export default function DashboardPage() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
           >
-            <SubjectMasteryGrid targetExam={targetExam} />
+            <SubjectMasteryGrid
+              targetExam={targetExam}
+              subjectStats={analytics?.stats?.subjectStats}
+              isLoading={statsLoading}
+            />
           </motion.div>
         )}
 
