@@ -22,7 +22,11 @@ import {
   X,
   Target,
   Trophy,
-  Loader2
+  Loader2,
+  ChevronRight,
+  Flame,
+  Lightbulb,
+  Compass
 } from "lucide-react";
 import { generateCognitivePacingReport } from "@/lib/analytics/pacing";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
@@ -153,6 +157,47 @@ export default function ResultsPage() {
     });
   }, [attempt?.telemetry, activeSubject, statusFilter]);
 
+  // Find index of next mistake in filteredTelemetry relative to activeIndex
+  const nextMistakeIndex = useMemo(() => {
+    if (!filteredTelemetry.length) return -1;
+    const forward = filteredTelemetry.findIndex(
+      (t: any, i: number) => i > activeIndex && !t.isCorrect && t.studentAnswer !== null && t.studentAnswer !== undefined
+    );
+    if (forward !== -1) return forward;
+    return filteredTelemetry.findIndex(
+      (t: any) => !t.isCorrect && t.studentAnswer !== null && t.studentAnswer !== undefined
+    );
+  }, [filteredTelemetry, activeIndex]);
+
+  const handleJumpNextMistake = () => {
+    if (nextMistakeIndex !== -1) {
+      setActiveIndex(nextMistakeIndex);
+    }
+  };
+
+  // Keyboard navigation listener (← / K, → / J, M for Next Mistake)
+  useEffect(() => {
+    if (!filteredTelemetry.length) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) {
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        setActiveIndex((prev) => Math.max(0, prev - 1));
+      } else if (e.key === "ArrowRight" || e.key === "j" || e.key === "J") {
+        e.preventDefault();
+        setActiveIndex((prev) => Math.min(filteredTelemetry.length - 1, prev + 1));
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        handleJumpNextMistake();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [filteredTelemetry.length, activeIndex, nextMistakeIndex]);
+
   if (loading) {
     return (
       <div className="min-h-full flex flex-col items-center justify-center pt-32 space-y-3 font-sans">
@@ -190,6 +235,17 @@ export default function ResultsPage() {
   const unattemptedCount = attempt.telemetry.filter((t: any) => t.studentAnswer === null || t.studentAnswer === undefined).length;
   const totalFailedCount = attempt.telemetry.filter((t: any) => !t.isCorrect).length;
   const accuracy = Math.round((correctQs / Math.max(1, totalQs - unattemptedCount)) * 100) || 0;
+
+  // Attempt & Pacing Calculations
+  const attemptedCount = totalQs - unattemptedCount;
+  const avgPacePerQ = attemptedCount > 0 ? Math.round(attempt.totalTime / attemptedCount) : 0;
+  const maxPossibleScore = totalQs * 4;
+
+  // SVG Circular Accuracy Gauge Calculations
+  const gaugeRadius = 38;
+  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
+  const gaugeOffset = gaugeCircumference - (accuracy / 100) * gaugeCircumference;
+  const gaugeColor = accuracy >= 75 ? "#10b981" : accuracy >= 50 ? "#f59e0b" : "#f43f5e";
 
   // Subject distribution
   const subjectTimes: Record<string, { time: number; total: number; correct: number }> = {};
@@ -252,45 +308,166 @@ export default function ResultsPage() {
         </div>
       </div>
 
-      {/* 2. REFINED BENTO KPI STRIP */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 mb-6">
-        <AppleCard variant="default" padding="sm" className="space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">Total Score</p>
-          <p className="text-2xl font-black font-mono text-zinc-900 dark:text-white">{attempt.totalScore}</p>
+      {/* 2. REFINED HERO & BENTO KPI GRID */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 mb-6">
+        
+        {/* HERO CARD: SVG Accuracy Ring & Score Attribution (Col Span 5) */}
+        <AppleCard variant="default" padding="lg" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-zinc-50/50 to-zinc-100/30 dark:from-[#12131A] dark:via-[#161822] dark:to-[#1a1c28]">
+          <div className="flex items-center justify-between pb-3 border-b border-zinc-200/60 dark:border-white/[0.06]">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-amber-500" /> Exam Scorecard
+            </span>
+            <AppleBadge variant={accuracy >= 75 ? "emerald" : accuracy >= 50 ? "amber" : "rose"}>
+              {accuracy >= 75 ? "Tier 1 Mastery" : accuracy >= 50 ? "Strong Baseline" : "Revision Required"}
+            </AppleBadge>
+          </div>
+
+          <div className="flex items-center gap-5 my-3">
+            {/* Circular SVG Accuracy Gauge */}
+            <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
+                <circle
+                  cx="48"
+                  cy="48"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="8"
+                  className="text-zinc-200/80 dark:text-white/[0.08]"
+                />
+                <circle
+                  cx="48"
+                  cy="48"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke={gaugeColor}
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={gaugeCircumference}
+                  strokeDashoffset={gaugeOffset}
+                  className="transition-all duration-1000 ease-out"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xl font-black font-mono tracking-tight text-zinc-900 dark:text-white">
+                  {accuracy}%
+                </span>
+                <span className="text-[9px] font-mono uppercase text-zinc-500 font-bold">Accuracy</span>
+              </div>
+            </div>
+
+            {/* Score & Attribution */}
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
+                  {attempt.totalScore}
+                </span>
+                <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium">
+                  / {maxPossibleScore} Marks
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{correctQs * 4} pts</span>
+                <span className="text-zinc-300 dark:text-zinc-600">•</span>
+                <span className="text-rose-600 dark:text-rose-400 font-bold">-{incorrectOnlyCount * 1} pts</span>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight pt-1">
+                {accuracy >= 75
+                  ? "🎯 High precision concept execution."
+                  : accuracy >= 50
+                  ? "⚡ Review incorrect questions to eliminate negative marks."
+                  : "💡 Prioritize core formulas before attempting speed drills."}
+              </p>
+            </div>
+          </div>
         </AppleCard>
 
-        <AppleCard variant="default" padding="sm" className="space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">Accuracy</p>
-          <p className={`text-2xl font-black font-mono ${accuracy >= 80 ? "text-emerald-600 dark:text-emerald-400" : accuracy >= 50 ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400"}`}>
-            {accuracy}%
-          </p>
-        </AppleCard>
+        {/* 3 BENTO CARDS: Speed, Question Split, and Immediate Action (Col Span 7) */}
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          
+          {/* Card 1: Pacing Radar Tile */}
+          <AppleCard variant="default" padding="sm" className="flex flex-col justify-between space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
+                <Clock className="w-3 h-3 text-sky-500" /> Total Time
+              </span>
+              <AppleBadge variant="neutral">
+                {avgPacePerQ}s / Q
+              </AppleBadge>
+            </div>
+            <div>
+              <p className="text-2xl font-black font-mono text-zinc-900 dark:text-white">
+                {Math.floor(attempt.totalTime / 60)}m {attempt.totalTime % 60}s
+              </p>
+              <p className="text-[11px] text-zinc-500 font-medium pt-0.5">
+                {avgPacePerQ > 0 && avgPacePerQ <= 45 ? "⚡ Lightning fast pacing" : "⏱️ Methodical pacing"}
+              </p>
+            </div>
+            <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04]">
+              Attempted: {attemptedCount} of {totalQs} ({Math.round((attemptedCount / Math.max(1, totalQs)) * 100)}%)
+            </div>
+          </AppleCard>
 
-        <AppleCard variant="default" padding="sm" className="space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">Time Spent</p>
-          <p className="text-2xl font-black font-mono text-zinc-900 dark:text-white">
-            {Math.floor(attempt.totalTime / 60)}m {attempt.totalTime % 60}s
-          </p>
-        </AppleCard>
+          {/* Card 2: Question Distribution */}
+          <AppleCard variant="default" padding="sm" className="flex flex-col justify-between space-y-2">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
+              <Target className="w-3 h-3 text-emerald-500" /> Split
+            </span>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
+                  <Check className="w-3 h-3" /> {correctQs} Correct
+                </span>
+                <span className="text-rose-700 dark:text-rose-400 font-bold flex items-center gap-1">
+                  <X className="w-3 h-3" /> {incorrectOnlyCount} Wrong
+                </span>
+              </div>
+              {/* Segmented Micro Progress Bar */}
+              <div className="w-full h-2 rounded-full bg-zinc-200/70 dark:bg-white/10 flex overflow-hidden">
+                <div style={{ width: `${(correctQs / Math.max(1, totalQs)) * 100}%` }} className="bg-emerald-500 transition-all duration-700" />
+                <div style={{ width: `${(incorrectOnlyCount / Math.max(1, totalQs)) * 100}%` }} className="bg-rose-500 transition-all duration-700" />
+                <div style={{ width: `${(unattemptedCount / Math.max(1, totalQs)) * 100}%` }} className="bg-zinc-300 dark:bg-zinc-600 transition-all duration-700" />
+              </div>
+            </div>
+            <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04] flex items-center justify-between">
+              <span>Skipped: {unattemptedCount}</span>
+              <span>Total: {totalQs}</span>
+            </div>
+          </AppleCard>
 
-        <AppleCard variant="default" padding="sm" className="space-y-1 bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-200/60 dark:border-emerald-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
-            <CheckCircle2 className="w-2.5 h-2.5" /> Correct
-          </p>
-          <p className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400">{correctQs}</p>
-        </AppleCard>
+          {/* Card 3: Actionable Recovery CTA */}
+          <AppleCard variant="default" padding="sm" className={`flex flex-col justify-between space-y-2 ${incorrectOnlyCount > 0 ? "bg-rose-50/40 dark:bg-rose-950/10 border-rose-200/60 dark:border-rose-500/20" : "bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-200/60 dark:border-emerald-500/20"}`}>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
+              <Flame className={`w-3 h-3 ${incorrectOnlyCount > 0 ? "text-rose-500" : "text-emerald-500"}`} /> Focus Area
+            </span>
+            <div>
+              <p className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
+                {incorrectOnlyCount > 0 ? `${incorrectOnlyCount} Errors Found` : "Clean Exam Run!"}
+              </p>
+              <p className="text-[11px] text-zinc-500 leading-tight pt-0.5">
+                {incorrectOnlyCount > 0 ? "Review step derivations below to eliminate recurrence." : "All attempted questions answered accurately."}
+              </p>
+            </div>
+            {incorrectOnlyCount > 0 ? (
+              <Link
+                href={`/exam?mode=reattempt&attemptId=${attempt.id}&filter=incorrect`}
+                className="block pt-1"
+              >
+                <AppleButton variant="danger" size="sm" className="w-full text-xs font-bold justify-center">
+                  <RotateCcw className="w-3 h-3 mr-1" /> Re-attempt Errors
+                </AppleButton>
+              </Link>
+            ) : (
+              <Link href="/library" className="block pt-1">
+                <AppleButton variant="secondary" size="sm" className="w-full text-xs font-bold justify-center">
+                  Next Chapter
+                </AppleButton>
+              </Link>
+            )}
+          </AppleCard>
 
-        <AppleCard variant="default" padding="sm" className="space-y-1 bg-rose-50/40 dark:bg-rose-950/10 border-rose-200/60 dark:border-rose-500/20">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-rose-700 dark:text-rose-400 font-bold flex items-center gap-1">
-            <XCircle className="w-2.5 h-2.5" /> Incorrect
-          </p>
-          <p className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400">{incorrectOnlyCount}</p>
-        </AppleCard>
+        </div>
 
-        <AppleCard variant="default" padding="sm" className="space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">Skipped</p>
-          <p className="text-2xl font-black font-mono text-zinc-500 dark:text-zinc-400">{unattemptedCount}</p>
-        </AppleCard>
       </div>
 
       {/* 3. UNIFIED PRIMARY VIEW SWITCHER */}
@@ -302,71 +479,15 @@ export default function ResultsPage() {
           size="md"
         />
 
-        {/* Clean Status Filter (Integrated into the same bar in Question Review) */}
-        {activeTab === "REVIEW" && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {subjects.length > 2 && (
-              <div className="flex items-center gap-1 mr-2 bg-zinc-100 dark:bg-white/[0.04] p-1 rounded-xl border border-zinc-200/70 dark:border-white/[0.06]">
-                {subjects.map((subj) => (
-                  <button
-                    key={subj}
-                    onClick={() => setActiveSubject(subj)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      activeSubject === subj
-                        ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white shadow-2xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    {subj}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="inline-flex items-center gap-1 bg-zinc-100 dark:bg-white/[0.04] p-1 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] text-xs">
-              <button
-                onClick={() => setStatusFilter("ALL")}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                  statusFilter === "ALL"
-                    ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white font-bold shadow-2xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                }`}
-              >
-                All ({totalQs})
-              </button>
-              <button
-                onClick={() => setStatusFilter("INCORRECT")}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                  statusFilter === "INCORRECT"
-                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold border border-rose-300 dark:border-rose-500/30"
-                    : "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                }`}
-              >
-                Incorrect ({incorrectOnlyCount})
-              </button>
-              <button
-                onClick={() => setStatusFilter("SKIPPED")}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                  statusFilter === "SKIPPED"
-                    ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white font-bold shadow-2xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                }`}
-              >
-                Skipped ({unattemptedCount})
-              </button>
-              <button
-                onClick={() => setStatusFilter("CORRECT")}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer ${
-                  statusFilter === "CORRECT"
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-500/30"
-                    : "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
-                }`}
-              >
-                Correct ({correctQs})
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Keyboard navigation helper pill */}
+        <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-zinc-400 bg-zinc-100 dark:bg-white/[0.04] px-2.5 py-1 rounded-lg border border-zinc-200/60 dark:border-white/[0.06]">
+          <span>Shortcuts:</span>
+          <span><kbd className="bg-white dark:bg-white/10 px-1 py-0.5 rounded text-zinc-600 dark:text-zinc-300 font-bold">K</kbd> Prev</span>
+          <span><kbd className="bg-white dark:bg-white/10 px-1 py-0.5 rounded text-zinc-600 dark:text-zinc-300 font-bold">J</kbd> Next</span>
+          {incorrectOnlyCount > 0 && (
+            <span><kbd className="bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 px-1 py-0.5 rounded font-bold">M</kbd> Next Error</span>
+          )}
+        </div>
       </div>
 
       {/* 4. TAB CONTENT */}
@@ -389,41 +510,114 @@ export default function ResultsPage() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               
-              {/* LEFT: Compact Question Palette */}
-              <div className="lg:col-span-4 xl:col-span-3 sticky top-6">
+              {/* LEFT: Smart Interactive Question Palette with Jump to Mistake */}
+              <div className="lg:col-span-4 xl:col-span-3 sticky top-6 space-y-3">
                 <AppleCard variant="default" padding="sm" className="space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-zinc-200/80 dark:border-white/[0.08]">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 font-bold">
-                      Palette ({filteredTelemetry.length})
-                    </span>
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500">
-                      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Correct</span>
-                      <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Wrong</span>
+                  
+                  {/* Jump to Next Mistake Fast Action */}
+                  {incorrectOnlyCount > 0 && (
+                    <button
+                      onClick={handleJumpNextMistake}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/20 text-xs font-semibold transition-all cursor-pointer shadow-2xs group"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5 text-rose-500 group-hover:scale-110 transition-transform" />
+                        <span>Jump to Next Error</span>
+                      </span>
+                      <span className="text-[10px] font-mono bg-rose-200/80 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 px-1.5 py-0.5 rounded">
+                        M
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Palette Header with Live Filter Strip */}
+                  <div className="space-y-2 pb-2 border-b border-zinc-200/80 dark:border-white/[0.08]">
+                    <div className="flex items-center justify-between text-[11px] font-mono">
+                      <span className="uppercase tracking-wider text-zinc-500 font-bold">
+                        Questions ({filteredTelemetry.length})
+                      </span>
+                      <div className="flex items-center gap-2 text-[10px] text-zinc-500">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> {correctQs}</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> {incorrectOnlyCount}</span>
+                      </div>
                     </div>
+
+                    {/* Compact Filter Tabs */}
+                    <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.04] text-[11px] font-medium">
+                      <button
+                        onClick={() => setStatusFilter("ALL")}
+                        className={`py-1 rounded-md text-center transition-all cursor-pointer ${statusFilter === "ALL" ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white font-bold shadow-2xs" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"}`}
+                      >
+                        All
+                      </button>
+                      <button
+                        onClick={() => setStatusFilter("INCORRECT")}
+                        className={`py-1 rounded-md text-center transition-all cursor-pointer ${statusFilter === "INCORRECT" ? "bg-rose-500 text-white font-bold shadow-2xs" : "text-rose-600 dark:text-rose-400 hover:text-rose-700"}`}
+                      >
+                        Wrong
+                      </button>
+                      <button
+                        onClick={() => setStatusFilter("SKIPPED")}
+                        className={`py-1 rounded-md text-center transition-all cursor-pointer ${statusFilter === "SKIPPED" ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white font-bold shadow-2xs" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"}`}
+                      >
+                        Skip
+                      </button>
+                      <button
+                        onClick={() => setStatusFilter("CORRECT")}
+                        className={`py-1 rounded-md text-center transition-all cursor-pointer ${statusFilter === "CORRECT" ? "bg-emerald-500 text-white font-bold shadow-2xs" : "text-emerald-600 dark:text-emerald-400 hover:text-emerald-700"}`}
+                      >
+                        Right
+                      </button>
+                    </div>
+
+                    {/* Subject Pill Filter (if multiple subjects) */}
+                    {subjects.length > 2 && (
+                      <div className="flex items-center gap-1 overflow-x-auto pt-1">
+                        {subjects.map((subj) => (
+                          <button
+                            key={subj}
+                            onClick={() => setActiveSubject(subj)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                              activeSubject === subj
+                                ? "bg-zinc-800 dark:bg-white text-white dark:text-zinc-900 shadow-2xs"
+                                : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                            }`}
+                          >
+                            {subj}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-5 gap-1.5 max-h-[360px] overflow-y-auto pr-1">
+                  {/* 5-Column Question Number Tiles */}
+                  <div className="grid grid-cols-5 gap-1.5 max-h-[360px] overflow-y-auto pr-0.5">
                     {filteredTelemetry.map((t: any, idx: number) => {
                       const isUnattempted = t.studentAnswer === null || t.studentAnswer === undefined;
                       const isSelected = activeIndex === idx;
 
                       let badgeClass = "bg-zinc-100 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/20";
+                      let indicatorDot = null;
+
                       if (t.isCorrect) {
                         badgeClass = "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300/80 dark:border-emerald-500/40 font-bold";
+                        indicatorDot = <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />;
                       } else if (!isUnattempted) {
                         badgeClass = "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-300/80 dark:border-rose-500/40 font-bold";
+                        indicatorDot = <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />;
                       }
 
                       return (
                         <button
                           key={t.id || idx}
                           onClick={() => setActiveIndex(idx)}
-                          className={`h-8 rounded-lg flex items-center justify-center text-xs font-mono transition-all border cursor-pointer ${badgeClass} ${
-                            isSelected ? "ring-2 ring-emerald-500 dark:ring-white scale-105 shadow-sm font-black" : ""
+                          className={`relative h-9 rounded-xl flex items-center justify-center text-xs font-mono transition-all border cursor-pointer ${badgeClass} ${
+                            isSelected ? "ring-2 ring-emerald-500 dark:ring-white scale-105 shadow-sm font-black z-10" : ""
                           }`}
                           title={`Question ${idx + 1}`}
                         >
-                          {idx + 1}
+                          {indicatorDot}
+                          <span>{idx + 1}</span>
                         </button>
                       );
                     })}
@@ -442,6 +636,14 @@ export default function ResultsPage() {
                   const isSlower = t.timeSpent > topperTime;
                   const isUnattempted = t.studentAnswer === null || t.studentAnswer === undefined;
                   const parsedExpl = healedExplanations[q.id] || parseExplanation(q.aiExplanation);
+                  const aiExpl = explanations[q.id];
+
+                  // Synthesized Pedagogical Derivation Fields
+                  const concept = aiExpl?.concept || parsedExpl?.concept;
+                  const formula = aiExpl?.formula || parsedExpl?.formula;
+                  const derivation = parsedExpl?.solutionHtml || aiExpl?.stepByStep || parsedExpl?.stepByStep || parsedExpl?.text;
+                  const examTrick = aiExpl?.examTrick || parsedExpl?.examTrick;
+                  const hasAnySolution = Boolean(concept || formula || derivation || examTrick);
 
                   // Extract all present options
                   const optionList: { key: string; label: string; text: string }[] = [
@@ -639,16 +841,16 @@ export default function ResultsPage() {
                             </div>
                           )}
 
-                          {/* Official Step-by-Step Derivation Card */}
-                          <div className="mt-4 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-3">
+                          {/* UNIFIED MASTERY SOLUTION & DERIVATION SHEET */}
+                          <div className="mt-5 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-3.5">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 font-mono">
                                 <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                <span>Official Step Derivation</span>
+                                <span>Mastery Solution & Derivation</span>
                               </div>
 
-                              {/* Optional Gemini AI Deep Dive */}
-                              {!explanations[q.id] ? (
+                              {/* Optional Gemini AI Deep Dive (if not already fetched) */}
+                              {!explanations[q.id] && !parsedExpl?.concept ? (
                                 <button
                                   onClick={() => handleExplain(t)}
                                   disabled={isCurrentlyExplaining}
@@ -660,30 +862,58 @@ export default function ResultsPage() {
                               ) : null}
                             </div>
 
-                            {/* Render Database Solution Derivation */}
-                            {parsedExpl ? (
-                              <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-3">
-                                {parsedExpl.concept && (
-                                  <div>
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold block mb-0.5">Core Concept</span>
-                                    <MathText content={parsedExpl.concept} />
+                            {/* Unified Solution Content */}
+                            {hasAnySolution ? (
+                              <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-3.5">
+                                
+                                {/* 1. Core Concept */}
+                                {concept && (
+                                  <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-500/20 space-y-1">
+                                    <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-400 font-bold flex items-center gap-1.5">
+                                      <Lightbulb className="w-3.5 h-3.5 text-indigo-500" /> Core Scientific Principle
+                                    </span>
+                                    <div className="text-indigo-950 dark:text-indigo-100">
+                                      <MathText content={concept} />
+                                    </div>
                                   </div>
                                 )}
-                                {parsedExpl.formula && (
-                                  <div>
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold block mb-0.5">Governing Formula</span>
-                                    <MathText content={parsedExpl.formula} />
+
+                                {/* 2. Governing Formula */}
+                                {formula && (
+                                  <div className="p-3.5 rounded-xl bg-zinc-100/70 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] space-y-1">
+                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold flex items-center gap-1.5">
+                                      <Compass className="w-3.5 h-3.5 text-zinc-500" /> Governing Formula / Equation
+                                    </span>
+                                    <div className="font-mono text-zinc-900 dark:text-zinc-100">
+                                      <MathText content={formula} />
+                                    </div>
                                   </div>
                                 )}
-                                <div>
-                                  <MathText content={parsedExpl.solutionHtml || parsedExpl.stepByStep || parsedExpl.text || ""} />
-                                </div>
-                                {parsedExpl.examTrick && (
-                                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs">
-                                    <strong className="font-mono uppercase text-[10px] block mb-0.5">⚡ Topper Shortcut:</strong>
-                                    <MathText content={parsedExpl.examTrick} />
+
+                                {/* 3. Derivation Breakdown */}
+                                {derivation && (
+                                  <div className="space-y-1.5">
+                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold block">
+                                      Step-by-Step Derivation
+                                    </span>
+                                    <div className="overflow-x-auto">
+                                      <MathText content={derivation} />
+                                    </div>
                                   </div>
                                 )}
+
+                                {/* 4. Topper's Exam Shortcut */}
+                                {examTrick && (
+                                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-300 space-y-1">
+                                    <span className="text-[10px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-400 font-bold flex items-center gap-1.5">
+                                      <Zap className="w-3.5 h-3.5 text-amber-500" /> Topper Speed Shortcut (&lt; 15s)
+                                    </span>
+                                    <div>
+                                      <MathText content={examTrick} />
+                                    </div>
+                                  </div>
+                                )}
+
                               </div>
                             ) : healingLoading[q.id] ? (
                               <div className="flex items-center gap-2.5 p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.04] text-xs font-mono text-zinc-600 dark:text-zinc-400 animate-pulse border border-zinc-200 dark:border-white/10">
@@ -703,46 +933,11 @@ export default function ResultsPage() {
                               </div>
                             )}
 
-                            {/* Gemini AI Deep Dive Card (When active) */}
-                            {explanations[q.id] && (
-                              <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-500/30 space-y-3 animate-in fade-in duration-200">
-                                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-300">
-                                  <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                                  <span>Gemini AI Pedagogical Diagnostic</span>
-                                </div>
-                                <div className="text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-2.5">
-                                  {explanations[q.id].concept && (
-                                    <div>
-                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Why This Approach</span>
-                                      <MathText content={explanations[q.id].concept} />
-                                    </div>
-                                  )}
-                                  {explanations[q.id].formula && (
-                                    <div>
-                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Core Formula</span>
-                                      <MathText content={explanations[q.id].formula} />
-                                    </div>
-                                  )}
-                                  {explanations[q.id].stepByStep && (
-                                    <div>
-                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Derivation Breakdown</span>
-                                      <MathText content={explanations[q.id].stepByStep} />
-                                    </div>
-                                  )}
-                                  {explanations[q.id].examTrick && (
-                                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs">
-                                      <strong className="font-mono uppercase text-[10px] block mb-0.5">⚡ Exam Shortcut:</strong>
-                                      <MathText content={explanations[q.id].examTrick} />
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
                           </div>
                         </div>
                       )}
 
-                      {/* Ergonomic Navigation Footer */}
+                      {/* Ergonomic Navigation Footer with Keyboard Shortcuts */}
                       <div className="flex items-center justify-between pt-5 border-t border-zinc-200/80 dark:border-white/[0.08]">
                         <AppleButton
                           variant="secondary"
@@ -751,12 +946,22 @@ export default function ResultsPage() {
                           disabled={activeIndex === 0}
                           icon={<ArrowLeft className="w-3.5 h-3.5" />}
                         >
-                          Previous
+                          <span>Previous</span>
+                          <kbd className="hidden sm:inline-block ml-1 text-[10px] font-mono text-zinc-400 bg-black/5 dark:bg-white/10 px-1 rounded">K</kbd>
                         </AppleButton>
 
-                        <span className="text-xs font-mono text-zinc-500">
-                          {activeIndex + 1} / {filteredTelemetry.length}
-                        </span>
+                        <div className="flex items-center gap-2 text-xs font-mono text-zinc-500">
+                          <span>{activeIndex + 1} / {filteredTelemetry.length}</span>
+                          {nextMistakeIndex !== -1 && (
+                            <button
+                              onClick={handleJumpNextMistake}
+                              className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                            >
+                              <span>Next Error (Q{nextMistakeIndex + 1})</span>
+                              <kbd className="text-[9px] font-mono bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 px-1 rounded">M</kbd>
+                            </button>
+                          )}
+                        </div>
 
                         <AppleButton
                           variant="primary"
@@ -765,7 +970,8 @@ export default function ResultsPage() {
                           disabled={activeIndex === filteredTelemetry.length - 1}
                           iconRight={<ArrowRight className="w-3.5 h-3.5" />}
                         >
-                          Next
+                          <span>Next</span>
+                          <kbd className="hidden sm:inline-block ml-1 text-[10px] font-mono text-white/70 bg-white/20 px-1 rounded">J</kbd>
                         </AppleButton>
                       </div>
 
