@@ -26,17 +26,24 @@ function PrintPaperContent() {
 
   const exam = searchParams.get("exam") || "Official Examination";
   const title = searchParams.get("title") || exam;
-  const type = searchParams.get("type") || "full";
+  const rawType = searchParams.get("type");
   const chapterId = searchParams.get("chapterId") || undefined;
   const subjectId = searchParams.get("subjectId") || undefined;
   const sectionId = searchParams.get("sectionId") || undefined;
+  const type = rawType || (chapterId ? "chapter" : (sectionId ? "section" : (subjectId ? "subject" : "full")));
   const yearParam = searchParams.get("year");
   const year = yearParam && yearParam !== "null" ? parseInt(yearParam, 10) : undefined;
   const shift = searchParams.get("shift") || undefined;
   const solutionsParam = searchParams.get("solutions");
+  const initialCountParam = searchParams.get("count");
+
+  // In print view: if not explicitly specified, default to "all" for chapters/sections/subjects so the full bank prints!
+  const defaultCount = (type === "chapter" || chapterId || type === "section" || type === "subject") ? "all" : (initialCountParam || "all");
+  const [selectedCount, setSelectedCount] = useState<string>(initialCountParam || defaultCount);
 
   const [loading, setLoading] = useState(true);
   const [questions, setQuestions] = useState<any[]>([]);
+  const [totalAvailable, setTotalAvailable] = useState<number>(0);
   const [showSolutions, setShowSolutions] = useState(solutionsParam === "1");
   const [isCompact, setIsCompact] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -64,6 +71,7 @@ function PrintPaperContent() {
     async function fetchPaper() {
       setLoading(true);
       try {
+        const countArg = selectedCount === "all" ? "all" : (parseInt(selectedCount, 10) || "all");
         const res = await getExamQuestions(
           exam, 
           type, 
@@ -71,10 +79,12 @@ function PrintPaperContent() {
           subjectId, 
           sectionId, 
           year, 
-          shift && shift !== "null" ? shift : undefined
+          shift && shift !== "null" ? shift : undefined,
+          countArg
         );
         if (res.questions) {
           setQuestions(res.questions);
+          setTotalAvailable(res.totalCount || res.questions.length);
         }
       } catch (err) {
         console.error("Print fetch error:", err);
@@ -83,14 +93,13 @@ function PrintPaperContent() {
       }
     }
     fetchPaper();
-  }, [exam, type, chapterId, subjectId, sectionId, year, shift]);
+  }, [exam, type, chapterId, subjectId, sectionId, year, shift, selectedCount]);
 
   const isBoard = isBoardExam(exam);
   const totalMarks = questions.reduce((acc, q, idx) => {
     const qm = Number(
-      q.marks ??
       (q.aiExplanation as any)?.marks ??
-      (isBoard ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : 4)
+      (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
     );
     return acc + qm;
   }, 0);
@@ -115,12 +124,39 @@ function PrintPaperContent() {
             <div>
               <h1 className="text-sm font-bold text-white line-clamp-1">{title}</h1>
               <p className="text-[11px] font-mono text-zinc-400">
-                {questions.length} Questions • {totalMarks} Total Marks
+                {questions.length} {totalAvailable > 0 && totalAvailable !== questions.length ? `of ${totalAvailable} Questions` : "Questions"} • {totalMarks} Total Marks
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
+            {/* Quick Question Count Switcher (For large sets like chapters) */}
+            {totalAvailable > 25 && (
+              <div className="flex items-center gap-1 bg-white/[0.06] p-1 rounded-xl border border-white/[0.08]">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 px-2 font-bold hidden md:inline">
+                  Export:
+                </span>
+                {[
+                  { label: `All (${totalAvailable})`, value: "all" },
+                  { label: "25 Qs", value: "25" },
+                  ...(totalAvailable >= 50 ? [{ label: "50 Qs", value: "50" }] : []),
+                  ...(totalAvailable >= 100 ? [{ label: "100 Qs", value: "100" }] : []),
+                ].map(opt => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setSelectedCount(opt.value)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold font-mono transition-all cursor-pointer ${
+                      selectedCount === opt.value
+                        ? "bg-emerald-500 text-black font-bold shadow-sm"
+                        : "text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Toggle Solutions */}
             <button
               onClick={() => setShowSolutions(prev => !prev)}
@@ -198,7 +234,7 @@ function PrintPaperContent() {
               </h2>
 
               <div className="flex items-center justify-between text-xs font-bold pt-2 border-t border-zinc-200">
-                <span>Time Allowed: {isBoard ? "3 Hours" : "3 Hours 20 Mins"}</span>
+                <span>Time Allowed: {type === "chapter" ? "Self-Paced / Comprehensive Practice" : (isBoard ? "3 Hours" : "3 Hours 20 Mins")}</span>
                 <span>Maximum Marks: {totalMarks > 0 ? totalMarks : isBoard ? 70 : 300}</span>
               </div>
             </div>
@@ -209,16 +245,16 @@ function PrintPaperContent() {
               <ol className="list-decimal list-inside space-y-0.5 text-zinc-700">
                 <li>Immediately check that this question paper contains <strong>{questions.length} questions</strong>.</li>
                 <li>Please write down the <strong>Serial Number of the question</strong> before attempting it in your answer booklet.</li>
-                <li>{isBoard ? "15 minutes reading time has been allotted. Students should not write any answer during this period." : "Each correct response carries marks as per official NTA scoring scheme."}</li>
+                <li>{isBoard ? "15 minutes reading time has been allotted. Students should not write any answer during this period." : "Each correct response carries marks as per official scoring scheme."}</li>
                 <li>Use of electronic calculators or unauthorized mathematical aids is strictly prohibited.</li>
               </ol>
             </div>
 
             {/* SECTION DIVIDER */}
-            {!isBoard && (
+            {(!isBoard || type !== "full") && (
               <div className="text-center my-4 border-t-2 border-b-2 border-black py-1">
                 <span className="font-serif font-black uppercase tracking-widest text-xs">
-                  EXAMINATION QUESTIONS
+                  {type === "chapter" ? "CHAPTER PRACTICE QUESTIONS ARCHIVE" : "EXAMINATION QUESTIONS"}
                 </span>
               </div>
             )}
@@ -227,15 +263,14 @@ function PrintPaperContent() {
             <div className="space-y-6 print:space-y-5">
               {questions.map((q, idx) => {
                 const qMarks = Number(
-                  q.marks ??
                   (q.aiExplanation as any)?.marks ??
-                  (isBoard ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : 4)
+                  (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
                 );
                 const rubric = isBoard && q.type === "SUBJECTIVE" ? parseBoardRubric(q.correctAnswer, qMarks) : null;
                 const isMcq = q.type !== "SUBJECTIVE" && (q.optA || q.optB);
 
-                // Section Headers for Board Exams (Sections A to E)
-                const showSectionHeader = isBoard && (
+                // Section Headers for Board Exams (Sections A to E) ONLY for full mocks
+                const showSectionHeader = isBoard && type === "full" && (
                   idx === 0 || idx === 16 || idx === 21 || idx === 28 || idx === 30
                 );
                 const sectionTitle = 

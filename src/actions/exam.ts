@@ -14,7 +14,7 @@ async function fetchQuestionsFromDB(
   sectionId?: string,
   year?: number | string,
   shift?: string,
-  count?: number,
+  count?: number | string,
   offset?: number,
   filter?: string
 ) {
@@ -166,7 +166,13 @@ async function fetchQuestionsFromDB(
   // Count total questions available in this chapter/module for mastery tracking
   const totalCount = await prisma.question.count({ where: whereClause });
 
-  const takeCount = count && count > 0 ? count : (type === "full" ? 200 : 25);
+  const takeCount = count === "all"
+    ? undefined
+    : (typeof count === "number" && count > 0 
+        ? count 
+        : (typeof count === "string" && !isNaN(parseInt(count, 10)) && parseInt(count, 10) > 0
+            ? parseInt(count, 10)
+            : (type === "full" ? 200 : 25)));
   const skipCount = offset && offset > 0 ? offset : 0;
 
   const questions = await prisma.question.findMany({
@@ -228,7 +234,7 @@ export async function getExamQuestions(
   sectionId?: string,
   year?: number | string,
   shift?: string,
-  count?: number,
+  count?: number | string,
   offset?: number,
   filter?: string
 ) {

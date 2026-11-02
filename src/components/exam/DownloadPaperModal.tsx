@@ -24,6 +24,8 @@ export default function DownloadPaperModal({
   testUrl,
   questionCount,
 }: DownloadPaperModalProps) {
+  const [selectedCount, setSelectedCount] = useState<string>("all");
+
   if (!isOpen) return null;
 
   // Extract query parameters from testUrl to construct print link
@@ -38,6 +40,7 @@ export default function DownloadPaperModal({
     if (year) params.set("year", String(year));
     if (shift) params.set("shift", shift);
     params.set("solutions", withSolutions ? "1" : "0");
+    params.set("count", selectedCount);
     
     return `${printUrl}?${params.toString()}`;
   };
@@ -80,7 +83,7 @@ export default function DownloadPaperModal({
         </div>
 
         {/* Test details pill */}
-        <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] mb-5">
+        <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] mb-4">
           <p className="text-xs font-semibold text-zinc-200 line-clamp-1">{testTitle}</p>
           <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-zinc-400">
             <span>{examName}</span>
@@ -89,6 +92,55 @@ export default function DownloadPaperModal({
             {questionCount && <span>• 📝 {questionCount} Questions</span>}
           </div>
         </div>
+
+        {/* Question Scope Picker (for large chapters / subjects) */}
+        {questionCount && questionCount > 25 && (
+          <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] mb-4">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-zinc-300">
+                Questions to Include:
+              </span>
+              <span className="text-[11px] font-mono text-emerald-400 font-semibold">
+                {selectedCount === "all" ? `All ${questionCount} Questions` : `${selectedCount} Questions`}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedCount("all")}
+                className={`py-2 px-2.5 rounded-xl text-xs font-semibold font-mono text-center transition-all cursor-pointer border ${
+                  selectedCount === "all"
+                    ? "bg-emerald-500 text-black font-bold border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.25)]"
+                    : "bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]"
+                }`}
+              >
+                All ({questionCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCount("25")}
+                className={`py-2 px-2.5 rounded-xl text-xs font-semibold font-mono text-center transition-all cursor-pointer border ${
+                  selectedCount === "25"
+                    ? "bg-emerald-500 text-black font-bold border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.25)]"
+                    : "bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]"
+                }`}
+              >
+                Sprint (25 Qs)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCount(questionCount >= 50 ? "50" : String(questionCount))}
+                className={`py-2 px-2.5 rounded-xl text-xs font-semibold font-mono text-center transition-all cursor-pointer border ${
+                  selectedCount === "50"
+                    ? "bg-emerald-500 text-black font-bold border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.25)]"
+                    : "bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]"
+                }`}
+              >
+                {questionCount >= 50 ? "Half (50 Qs)" : `${questionCount} Qs`}
+              </button>
+            </div>
+          </div>
+        )}
 
         <p className="text-xs font-medium text-zinc-400 mb-4">
           Choose how you would like to format your printable question paper:
