@@ -31,16 +31,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Question text is required" }, { status: 400 });
     }
 
-    // 1. CHECK CACHE: See if the explanation already exists in the database
+    // 1. CHECK CACHE: Only return if the cache already contains a rich AI diagnostic breakdown
+    let existingExplanation: any = null;
     if (questionId) {
       const dbQuestion = await prisma.question.findUnique({
         where: { id: questionId },
         select: { aiExplanation: true }
       });
+      existingExplanation = dbQuestion?.aiExplanation;
       
-      if (dbQuestion?.aiExplanation) {
-        console.log("Returned explanation from CACHE (Cost: $0.00)");
-        return NextResponse.json({ success: true, data: dbQuestion.aiExplanation });
+      let parsed: any = null;
+      if (typeof existingExplanation === "object") {
+        parsed = existingExplanation;
+      } else if (typeof existingExplanation === "string") {
+        try { parsed = JSON.parse(existingExplanation); } catch {}
+      }
+
+      if (parsed && parsed.concept && (parsed.stepByStep || parsed.formula)) {
+        console.log("Returned rich AI explanation from CACHE (Cost: $0.00)");
+        return NextResponse.json({ success: true, data: parsed });
       }
     }
 
@@ -75,7 +84,7 @@ export async function POST(req: Request) {
     `;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+      model: "gemini-3.8-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: {
         responseMimeType: "application/json", 
@@ -97,13 +106,21 @@ export async function POST(req: Request) {
       }
     }
 
-    // 2. SAVE TO CACHE: Permanently save this explanation so future students don't trigger the API
+    // 2. SAVE TO CACHE: Merge with existing solutionHtml so official solutions are preserved
     if (questionId) {
+      let currentObj: any = {};
+      if (existingExplanation && typeof existingExplanation === "object") {
+        currentObj = existingExplanation;
+      } else if (existingExplanation && typeof existingExplanation === "string") {
+        try { currentObj = JSON.parse(existingExplanation); } catch {}
+      }
+      const merged = { ...currentObj, ...explanation };
+
       await prisma.question.update({
         where: { id: questionId },
-        data: { aiExplanation: explanation }
+        data: { aiExplanation: merged }
       });
-      console.log("Saved new explanation to CACHE");
+      console.log("Saved new rich AI explanation to CACHE");
     }
 
     return NextResponse.json({ success: true, data: explanation });

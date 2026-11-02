@@ -679,10 +679,28 @@ export default function ResultsPage() {
                                   <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                                   <span>Gemini AI Pedagogical Diagnostic</span>
                                 </div>
-                                <div className="text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-2">
-                                  <p><strong className="text-zinc-900 dark:text-white">Why this approach:</strong> {explanations[q.id].concept}</p>
-                                  {explanations[q.id].formula && <MathText content={explanations[q.id].formula} />}
-                                  {explanations[q.id].stepByStep && <MathText content={explanations[q.id].stepByStep} />}
+                                <div className="text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-2.5">
+                                  {explanations[q.id].concept && (
+                                    <p><strong className="text-zinc-900 dark:text-white">Why this approach:</strong> {explanations[q.id].concept}</p>
+                                  )}
+                                  {explanations[q.id].formula && (
+                                    <div>
+                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Core Formula</span>
+                                      <MathText content={explanations[q.id].formula} />
+                                    </div>
+                                  )}
+                                  {explanations[q.id].stepByStep && (
+                                    <div>
+                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Derivation Breakdown</span>
+                                      <MathText content={explanations[q.id].stepByStep} />
+                                    </div>
+                                  )}
+                                  {explanations[q.id].examTrick && (
+                                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs">
+                                      <strong className="font-mono uppercase text-[10px] block mb-0.5">⚡ Exam Shortcut:</strong>
+                                      <MathText content={explanations[q.id].examTrick} />
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             )}
