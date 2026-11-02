@@ -28,6 +28,50 @@ export function parseExplanation(raw: any) {
   return null;
 }
 
+/**
+ * Robust MathML to LaTeX parser for official NTA/CBSE/Testbook solutionHtml strings
+ */
+function mathmlToLatex(mathTag: string): string {
+  // First, parse <mfrac> tags cleanly
+  let s = mathTag.replace(/<mfrac[^>]*>([\s\S]*?)<\/mfrac>/gi, (_, inner) => {
+    const mrowMatch = inner.match(/^\s*<mrow>([\s\S]*?)<\/mrow>\s*<mrow>([\s\S]*?)<\/mrow>\s*$/i);
+    if (mrowMatch) return `\\frac{${mrowMatch[1]}}{${mrowMatch[2]}}`;
+    const twoTags = inner.match(/^\s*<([a-zA-Z]+)[^>]*>([\s\S]*?)<\/\1>\s*<([a-zA-Z]+)[^>]*>([\s\S]*?)<\/\3>\s*$/i);
+    if (twoTags) return `\\frac{${twoTags[2]}}{${twoTags[4]}}`;
+    const mixed1 = inner.match(/^\s*<mrow>([\s\S]*?)<\/mrow>\s*<([a-zA-Z]+)[^>]*>([\s\S]*?)<\/\2>\s*$/i);
+    if (mixed1) return `\\frac{${mixed1[1]}}{${mixed1[3]}}`;
+    const mixed2 = inner.match(/^\s*<([a-zA-Z]+)[^>]*>([\s\S]*?)<\/\1>\s*<mrow>([\s\S]*?)<\/mrow>\s*$/i);
+    if (mixed2) return `\\frac{${mixed2[2]}}{${mixed2[3]}}`;
+    return inner;
+  });
+
+  return s
+    .replace(/<msup>\s*<mrow>([\s\S]*?)<\/mrow>\s*<mrow>([\s\S]*?)<\/mrow>\s*<\/msup>/gi, "{$1}^{$2}")
+    .replace(/<msup>\s*([^\s<]+)\s*([^\s<]+)\s*<\/msup>/gi, "{$1}^{$2}")
+    .replace(/<msub>\s*<mrow>([\s\S]*?)<\/mrow>\s*<mrow>([\s\S]*?)<\/mrow>\s*<\/msub>/gi, "{$1}_{$2}")
+    .replace(/<msub>\s*([^\s<]+)\s*([^\s<]+)\s*<\/msub>/gi, "{$1}_{$2}")
+    .replace(/<mi[^>]*>ρ<\/mi>|<mi[^>]*>&#961;<\/mi>/gi, "\\rho")
+    .replace(/<mi[^>]*>γ<\/mi>/gi, "\\gamma")
+    .replace(/<mi[^>]*>σ<\/mi>/gi, "\\sigma")
+    .replace(/<mi[^>]*>η<\/mi>/gi, "\\eta")
+    .replace(/<mi[^>]*>θ<\/mi>/gi, "\\theta")
+    .replace(/<mi[^>]*>ω<\/mi>/gi, "\\omega")
+    .replace(/<mi[^>]*>λ<\/mi>/gi, "\\lambda")
+    .replace(/<mi[^>]*>μ<\/mi>/gi, "\\mu")
+    .replace(/<mo[^>]*>∆<\/mo>|<mo[^>]*>&#8710;<\/mo>|<mo[^>]*>&#916;<\/mo>|<mi[^>]*>&#916;<\/mi>/gi, "\\Delta ")
+    .replace(/<mo[^>]*>&#215;<\/mo>/gi, " \\times ")
+    .replace(/<mo[^>]*>&#8658;<\/mo>/gi, " \\implies ")
+    .replace(/<mi[^>]*>&#8757;<\/mi>|<mo[^>]*>&#8757;<\/mo>/gi, " \\because ")
+    .replace(/<mi[^>]*>([a-zA-Z0-9]+)<\/mi>/gi, "$1")
+    .replace(/<mn[^>]*>([0-9\.]+)<\/mn>/gi, "$1")
+    .replace(/<mo[^>]*>([^<]+)<\/mo>/gi, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#160;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function getQuestionHint(activeQuestion: any): QuestionHint | null {
   if (!activeQuestion) return null;
 
@@ -49,6 +93,10 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     // Common derivation/solution indicators
     if (/\\Rightarrow|\\implies|\\therefore|\\approx/i.test(str)) return true;
     if (/therefore|hence|thus|correct\s*(option|answer)|ans\s*=|answer\s*is/i.test(str)) return true;
+    // Rejection of dangling arithmetic results e.g. "= 4 mm" or "= 0.02" or "= 2:1"
+    if (/^\s*=\s*[0-9\.\-]/i.test(str)) return true;
+    if (/=\s*[0-9\.\-]+\s*(mm|cm|m|N|J|K|s|kg|Pa|g)?\s*$/i.test(str)) return true;
+
     // Check if the string matches or closely contains the official answer string
     if (rawAns && rawAns.length > 2) {
       const cleanAns = rawAns.replace(/[\$\\\{\}\s]/g, "");
@@ -58,7 +106,7 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     // Check if the string directly equates or states one of the option choices
     for (const opt of options) {
       const cleanOpt = opt.replace(/[\$\\\{\}\s]/g, "");
-      if (cleanOpt.length > 4 && str.replace(/[\$\\\{\}\s]/g, "").includes(cleanOpt)) {
+      if (cleanOpt.length > 3 && str.replace(/[\$\\\{\}\s]/g, "").includes(cleanOpt)) {
         return true;
       }
     }
@@ -67,20 +115,13 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     return false;
   };
 
-  // Helper: clean a single LaTeX equation line
-  const cleanEquation = (eq: string): string => {
-    return eq
-      .replace(/^[\s&]+/, "")
-      .replace(/[\s&]+$/, "")
-      .replace(/&/g, "")
-      .replace(/\\text\s*\{\s*Here,\s*\}|\bHere,\s*/gi, "")
-      .trim();
-  };
-
   const parsed = parseExplanation(activeQuestion?.aiExplanation);
   let rawHtml = typeof parsed === "string" ? parsed : (parsed?.solutionHtml || parsed?.text || "");
+  if (rawHtml) {
+    rawHtml = String(rawHtml).replace(/<meta[^>]*>/gi, "").trim();
+  }
 
-  // 1. Structured fields if explicitly provided
+  // 1. Structured fields if explicitly provided by AI Deep Dive
   if (parsed?.formula && !leaksAnswer(parsed.formula)) {
     return { title: "Governing Formula", content: parsed.formula, icon: "📐" };
   }
@@ -91,51 +132,187 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     return { title: "Solving Strategy", content: parsed.examTrick, icon: "⚡" };
   }
 
-  // 2. High-Yield Domain & Topic Taxonomy (Zero Answer Leak, Guaranteed Clean KaTeX)
-  // ── 2A. PHYSICS TAXONOMY ──
-  if (subName.includes("phys") || /motion|kinematic|force|gravity|velocity|acceleration|projectile|work|energy|power|friction|momentum|rotation|oscillation|wave|electro|current|magnetic|optics|thermal|thermo/i.test(chName)) {
+  // 2. High-Precision Extraction from Official Explanation Derivation
+  if (rawHtml) {
+    // 2A. Check for standalone LaTeX blocks $$...$$ or $...$
+    const latexMatches = rawHtml.match(/\$\$([\s\S]*?)\$\$|\$([^\$]{4,120})\$/g);
+    if (latexMatches) {
+      for (const match of latexMatches) {
+        let clean = match.replace(/^\$\$?|\$\$?$/g, "").trim();
+        if ((clean.includes("=") || clean.includes("\\propto")) && !leaksAnswer(clean)) {
+          if (!/^\s*[=&]/.test(clean)) {
+            const eqParts = clean.split("=");
+            if (eqParts.length > 2 && /[0-9]{2,}/.test(eqParts[2])) {
+              clean = eqParts[0].trim() + " = " + eqParts[1].trim();
+            }
+            if (clean.length > 3 && clean.length < 85 && /[a-zA-Z\\Delta]/.test(clean)) {
+              if (!/^[0-9\s\\times\-\+\^\.m~]+$/.test(clean.split("=")[1] || "")) {
+                return {
+                  title: "Governing Formula",
+                  content: `$$\n${clean}\n$$`,
+                  icon: "📐"
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2B. Check LaTeX aligned blocks \begin{aligned}
+    const alignedMatch = rawHtml.match(/\\begin\{aligned\}([\s\S]*?)\\end\{aligned\}/i);
+    if (alignedMatch) {
+      const lines = alignedMatch[1].split(/\\\\/).map((l: string) => l.replace(/&/g, "").trim()).filter(Boolean);
+      for (const line of lines) {
+        // Discard continuation lines starting with = (e.g. "= 4 mm")
+        if (/^\s*[=&]/.test(line)) continue;
+        if (line.includes("=") || line.includes("\\propto")) {
+          const eqParts = line.split("=");
+          if (eqParts.length >= 2) {
+            const firstEq = eqParts[0].trim() + " = " + eqParts[1].trim();
+            if (!leaksAnswer(firstEq) && firstEq.length > 3 && firstEq.length < 85) {
+              if (!/^[0-9\s\\times\-\+\^\.m~]+$/.test(eqParts[1])) {
+                return {
+                  title: "Governing Formula",
+                  content: `$$\n${firstEq}\n$$`,
+                  icon: "📐"
+                };
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2C. Check MathML blocks <math>...</math>
+    const mathMatches = rawHtml.match(/<math[^>]*>([\s\S]*?)<\/math>/gi);
+    if (mathMatches) {
+      for (const mTag of mathMatches) {
+        const converted = mathmlToLatex(mTag);
+        if ((converted.includes("=") || converted.includes("\\propto")) && !leaksAnswer(converted)) {
+          if (!/^\s*[=&]/.test(converted) && converted.length > 3 && converted.length < 80) {
+            const parts = converted.split("=");
+            if (parts.length < 2 || !/^[0-9\s\.\-]+$/.test(parts[1])) {
+              return {
+                title: "Governing Formula",
+                content: `$$\n${converted}\n$$`,
+                icon: "📐"
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // 2D. Check for introductory definition paragraph in HTML
+    const pMatches = rawHtml.match(/<p>([\s\S]*?)<\/p>/gi);
+    if (pMatches) {
+      for (const pTag of pMatches) {
+        const inner = pTag.replace(/<\/?p>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (inner.length > 20 && inner.length < 180 && !leaksAnswer(inner) && !/img/i.test(pTag)) {
+          return {
+            title: "Guiding Principle",
+            content: inner,
+            icon: "💡"
+          };
+        }
+      }
+    }
+  }
+
+  // 3. High-Yield Domain & Topic Taxonomy (Zero Answer Leak, Guaranteed Clean KaTeX)
+  // ── 3A. PHYSICS TAXONOMY ──
+  if (subName.includes("phys") || /motion|kinematic|force|gravity|velocity|acceleration|projectile|work|energy|power|friction|momentum|rotation|oscillation|wave|electro|current|magnetic|optics|thermal|thermo|solid|elastic|fluid|matter/i.test(chName)) {
+    
+    // Elasticity & Mechanical Properties of Solids
+    if (/solid|elastic|young|modulus|bulk modulus|shear|stress|strain|elongation|stretch|wire/i.test(chName) || /young's modulus|elastic limit|extension|elongation|wire of.*length|two wires.*material|cross-sectional area/i.test(text)) {
+      if (/same volume|fixed volume|volume of a wire/i.test(text)) {
+        return {
+          title: "Constant Volume Extension",
+          content: "For a wire of fixed volume $V = A L$, length is $L = \\frac{V}{A}$.\nSubstituting into elongation:\n$$\n\\Delta L = \\frac{F L}{A Y} = \\frac{F V}{A^2 Y} \\implies F \\propto A^2 \\quad (\\text{for equal } \\Delta L)\n$$\nThus, the required force scales with $A^2$.",
+          icon: "📐"
+        };
+      }
+      if (/largest extension|maximum extension|longest extension/i.test(text)) {
+        return {
+          title: "Extension Proportionality",
+          content: "Elongation under tension is governed by Hooke's Law:\n$$\n\\Delta L = \\frac{F L}{A Y} = \\frac{4 F L}{\\pi d^2 Y} \\propto \\frac{L}{d^2}\n$$\nFor wires of identical material ($Y$) under equal tension ($F$), evaluate the ratio $\\frac{L}{d^2}$ for each option.",
+          icon: "⚡"
+        };
+      }
+      if (/potential energy|elastic energy|strain energy/i.test(text)) {
+        return {
+          title: "Elastic Potential Energy Density",
+          content: "The elastic potential energy per unit volume (energy density) stored in a stretched wire is:\n$$\nu = \\frac{1}{2} \\times \\text{Stress} \\times \\text{Strain} = \\frac{1}{2} Y (\\text{Strain})^2 = \\frac{1}{2Y}(\\text{Stress})^2\n$$",
+          icon: "💡"
+        };
+      }
+      if (/maximum elongation|elastic limit/i.test(text)) {
+        return {
+          title: "Maximum Elongation at Elastic Limit",
+          content: "Maximum safe elongation occurs when tensile stress reaches the elastic limit $\\sigma_{\\text{elastic}}$:\n$$\n\\Delta L_{\\max} = \\frac{\\sigma_{\\text{elastic}} \\times L}{Y}\n$$\nSubstitute the given elastic limit, initial length $L$, and Young's modulus $Y$.",
+          icon: "📐"
+        };
+      }
+      if (/ratio of diameters|ratio of lengths|ratio of weights/i.test(text)) {
+        return {
+          title: "Young’s Modulus Ratio",
+          content: "Equate or compare the elongation expressions for the two wires:\n$$\n\\Delta L = \\frac{W L}{A Y} = \\frac{4 W L}{\\pi d^2 Y} \\implies \\frac{\\Delta L_1}{\\Delta L_2} = \\left(\\frac{W_1}{W_2}\\right) \\left(\\frac{L_1}{L_2}\\right) \\left(\\frac{d_2}{d_1}\\right)^2 \\left(\\frac{Y_2}{Y_1}\\right)\n$$",
+          icon: "⚖️"
+        };
+      }
+      return {
+        title: "Hooke’s Law & Young’s Modulus",
+        content: "Apply the fundamental definition of Young’s modulus:\n$$\nY = \\frac{\\text{Stress}}{\\text{Strain}} = \\frac{F/A}{\\Delta L / L} \\implies \\Delta L = \\frac{F L}{A Y}\n$$\nIsolate the required variable and substitute the given parameters.",
+        icon: "📐"
+      };
+    }
+
+    // Thermal Properties of Matter & Thermal Expansion
+    if (/thermal|heat|expansion|calorimetry|temperature|glycerin|density/i.test(chName) || /coefficient of.*expansion|fractional change in.*density|rise of.*temperature/i.test(text)) {
+      if (/fractional change in.*density|density.*temperature|coefficient of volume expansion/i.test(text)) {
+        return {
+          title: "Density Variation with Temperature",
+          content: "Because mass is conserved ($m = \\rho V$), density varies inversely with thermal expansion:\n$$\n\\rho = \\frac{\\rho_0}{1 + \\gamma \\Delta T} \\approx \\rho_0(1 - \\gamma \\Delta T) \\implies \\frac{\\Delta \\rho}{\\rho_0} = \\gamma \\Delta T\n$$\nMultiply the coefficient of volume expansion $\\gamma$ by the temperature change $\\Delta T$.",
+          icon: "🌡️"
+        };
+      }
+      return {
+        title: "Thermal Expansion Principles",
+        content: "Recall the thermal expansion equations:\n$$\n\\Delta L = L_0 \\alpha \\Delta T, \\quad \\Delta A = A_0 \\beta \\Delta T, \\quad \\Delta V = V_0 \\gamma \\Delta T\n$$\nFor isotropic materials, $\\alpha : \\beta : \\gamma = 1 : 2 : 3$.",
+        icon: "🔥"
+      };
+    }
+
+    // Mechanical Properties of Fluids
+    if (/fluid|viscosity|bernoulli|surface tension|capillary|terminal velocity|poiseuille/i.test(chName) || /terminal velocity|viscosity|stokes|surface tension|excess pressure/i.test(text)) {
+      if (/terminal velocity/i.test(text)) {
+        return {
+          title: "Stokes’ Law & Terminal Velocity",
+          content: "Terminal velocity of a spherical body falling through a viscous fluid is given by Stokes’ relation:\n$$\nv_t = \\frac{2}{9} \\frac{r^2 (\\rho - \\sigma) g}{\\eta}\n$$\nNotice that $v_t \\propto r^2$.",
+          icon: "💧"
+        };
+      }
+      if (/excess pressure|bubble|drop/i.test(text)) {
+        return {
+          title: "Excess Pressure in Curved Surfaces",
+          content: "Apply Laplace’s law for curved fluid surfaces:\n$$\n\\Delta P_{\\text{liquid drop/air cavity}} = \\frac{2T}{R}, \\quad \\Delta P_{\\text{soap bubble}} = \\frac{4T}{R}\n$$",
+          icon: "🫧"
+        };
+      }
+      return {
+        title: "Bernoulli’s & Continuity Equations",
+        content: "For streamline flow of an incompressible, non-viscous fluid:\n$$\nA_1 v_1 = A_2 v_2, \\quad P + \\frac{1}{2}\\rho v^2 + \\rho gh = \\text{constant}\n$$",
+        icon: "🌊"
+      };
+    }
+
     // Kinematics: Velocity as a function of position v(x)
     if (/v\s*\(\s*x\s*\)|function of x|velocity varies according to/i.test(text)) {
       return {
         title: "Chain Rule for Acceleration",
         content: "When velocity is expressed as a function of position $x$, acceleration is obtained via the chain rule:\n$$\na = v \\frac{dv}{dx}\n$$\nDifferentiate $v(x)$ with respect to $x$ and multiply by $v(x)$.",
         icon: "⚡"
-      };
-    }
-
-    // Kinematics: Position vector r(t)
-    if (/\\vec\{r\}|position of a particle is given by/i.test(text)) {
-      return {
-        title: "Vector Differentiation",
-        content: "Instantaneous velocity is the time derivative of the position vector:\n$$\n\\vec{v}(t) = \\frac{d\\vec{r}}{dt}\n$$\nDifferentiate each component ($\\hat{i}, \\hat{j}, \\hat{k}$) with respect to $t$. Then find the magnitude $|\\vec{v}| = \\sqrt{v_x^2 + v_y^2}$ and direction $\\tan\\phi = \\frac{v_y}{v_x}$.",
-        icon: "📐"
-      };
-    }
-
-    // Kinematics: Variable velocity - integration
-    if (/distance travelled by it between|between.*1\s*s\s*and\s*2\s*s|velocity of a particle is.*t/i.test(text) && !/constant force/i.test(text)) {
-      return {
-        title: "Kinematic Integration",
-        content: "Displacement is the definite integral of velocity with respect to time:\n$$\ns = \\int_{t_1}^{t_2} v(t) \\, dt\n$$\nIntegrate the velocity function term by term and evaluate between the given time limits.",
-        icon: "∫"
-      };
-    }
-
-    // Kinematics: Force vector F(t) and mass m
-    if (/force\s*F\s*=|force.*\\hat\{i\}|mass.*at rest/i.test(text) && /\\hat\{/i.test(text)) {
-      return {
-        title: "Newton’s Second Law & Momentum",
-        content: "First find the acceleration vector from Newton’s Second Law:\n$$\n\\vec{a}(t) = \\frac{\\vec{F}(t)}{m}\n$$\nThen integrate acceleration with respect to time to obtain velocity: $\\vec{v} = \\int \\vec{a} \\, dt$.",
-        icon: "⚡"
-      };
-    }
-
-    // Kinematics: Average speed / harmonic mean
-    if (/average (speed|velocity)|half of its total distance|for certain distance/i.test(text)) {
-      return {
-        title: "Average Velocity Definition",
-        content: "Average speed is defined as total distance divided by total time:\n$$\nv_{\\mathrm{avg}} = \\frac{s_{\\mathrm{total}}}{t_{\\mathrm{total}}} = \\frac{s_1 + s_2}{\\frac{s_1}{v_1} + \\frac{s_2}{v_2}}\n$$\nFor equal distance segments ($s_1 = s_2 = x$), express total time in terms of $v_1$ and $v_2$.",
-        icon: "💡"
       };
     }
 
@@ -148,59 +325,14 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
           icon: "📐"
         };
       }
-      if (/drops.*height|standing at the top of a tower|drops a stone/i.test(text)) {
-        return {
-          title: "Free Fall Kinematics",
-          content: "For an object released from rest ($u = 0$) from height $h$, velocity upon reaching the ground is given by Torricelli’s relation:\n$$\nv = \\sqrt{2gh}\n$$",
-          icon: "⚡"
-        };
-      }
-      if (/dropped out of a window|car starts from rest and accelerates/i.test(text)) {
-        return {
-          title: "Superposition of Motions",
-          content: "At the instant of release, the object retains the horizontal velocity of the vehicle ($v_x = at_1$).\nIn the vertical direction, it accelerates downward freely under gravity ($v_y = gt_2$).\nResultant speed is $v = \\sqrt{v_x^2 + v_y^2}$.",
-          icon: "💡"
-        };
-      }
-    }
-
-    // Kinematics: Constant force from rest - distance ratios (s ~ t^2)
-    if (/starts its motion from rest|constant force|covered in first \d+/i.test(text)) {
       return {
-        title: "Distance Proportionality",
-        content: "Starting from rest ($u = 0$) under constant acceleration $a$, distance covered is proportional to the square of time:\n$$\ns = \\frac{1}{2}at^2 \\implies \\frac{s_2}{s_1} = \\left(\\frac{t_2}{t_1}\\right)^2\n$$\nSubstitute the two time intervals to find the ratio without calculating $a$.",
-        icon: "📐"
-      };
-    }
-
-    // Kinematics: Vector equation of motion v = u + at
-    if (/initial velocity.*\\hat\{i\}|acceleration.*\\hat\{i\}/i.test(text) || /\(2\s*\\mathbf\{i\}|\(2\s*i\s*\+/i.test(text)) {
-      return {
-        title: "Vector Equation of Motion",
-        content: "Apply the first equation of motion in vector form:\n$$\n\\vec{v} = \\vec{u} + \\vec{a}t\n$$\nCompute $v_x = u_x + a_x t$ and $v_y = u_y + a_y t$, then evaluate the magnitude $|\\vec{v}| = \\sqrt{v_x^2 + v_y^2}$.",
+        title: "Free Fall Kinematics",
+        content: "For an object released from rest ($u = 0$) from height $h$, velocity upon reaching the ground is given by Torricelli’s relation:\n$$\nv = \\sqrt{2gh}\n$$",
         icon: "⚡"
       };
     }
 
-    // Kinematics: Graphs (x-t and v-t)
-    if (/distance-time|displacement-time|v-t|slope|curve as given/i.test(text)) {
-      return {
-        title: "Slope of Kinematic Curves",
-        content: "The instantaneous velocity is equal to the slope of the displacement-time graph:\n$$\nv = \\frac{dx}{dt} = \\tan\\theta\n$$\nA steeper slope corresponds to higher velocity. Maximum slope corresponds to maximum speed.",
-        icon: "📈"
-      };
-    }
-
-    // Direction of Force / Momentum vector
-    if (/football player|turns eastward|southward|direction of.*force/i.test(text)) {
-      return {
-        title: "Direction of Net Force",
-        content: "By Newton’s Second Law, the force is in the direction of the change in velocity vector:\n$$\n\\vec{F} \\propto \\Delta\\vec{v} = \\vec{v}_f - \\vec{v}_i\n$$\nDraw the initial velocity vector $\\vec{v}_i$ and final velocity vector $\\vec{v}_f$ on a coordinate plane and compute $\\vec{v}_f + (-\\vec{v}_i)$.",
-        icon: "🧭"
-      };
-    }
-
-    // Work, Energy & Power (Physics only, not Arithmetic "Time and Work")
+    // Work, Energy & Power
     if ((subName.includes("phys") && /work|kinetic energy|potential energy|power/i.test(chName) && !/time and work/i.test(chName)) || /kinetic energy|potential energy|power consumed/i.test(text)) {
       return {
         title: "Work-Energy Theorem",
@@ -246,7 +378,7 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     }
   }
 
-  // ── 2B. CHEMISTRY TAXONOMY ──
+  // ── 3B. CHEMISTRY TAXONOMY ──
   if (subName.includes("chem") || /organic|inorganic|equilibrium|thermodynamics|electrochemistry|kinetics|coordination|bonding|periodic/i.test(chName)) {
     if (/equilibrium|le chatelier/i.test(chName) || /equilibrium/i.test(text)) {
       return {
@@ -278,7 +410,7 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     }
   }
 
-  // ── 2C. MATHEMATICS & QUANTITATIVE TAXONOMY ──
+  // ── 3C. MATHEMATICS & QUANTITATIVE TAXONOMY ──
   if (subName.includes("math") || subName.includes("quant") || /calculus|derivative|integral|differential|algebra|coordinate|conic|trigonometry|matrix|vector|probability|interest|ratio|average|work|mensuration/i.test(chName)) {
     if (/time and work|work and time/i.test(chName) || /time and work/i.test(text)) {
       return {
@@ -329,69 +461,68 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
         icon: "∫"
       };
     }
-    if (/quadratic|roots/i.test(text) || /quadratic/i.test(chName)) {
-      return {
-        title: "Quadratic Relations",
-        content: "For quadratic equation $ax^2 + bx + c = 0$, the roots and discriminant are:\n$$\nx = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}, \\quad \\text{Sum} = -\\frac{b}{a}, \\quad \\text{Product} = \\frac{c}{a}\n$$",
-        icon: "📐"
-      };
-    }
   }
 
-  // ── 2D. BIOLOGY TAXONOMY ──
+  // ── 3D. BIOLOGY TAXONOMY ──
   if (subName.includes("bio") || subName.includes("botan") || subName.includes("zool") || /living world|plant|animal|cell|genetics|evolution|human physiology|biotechnology/i.test(chName)) {
+    if (/cell|mitosis|meiosis|chromosome/i.test(chName) || /mitosis|meiosis|prophase|metaphase/i.test(text)) {
+      return {
+        title: "Cell Cycle Checkpoint",
+        content: "Identify the phase of cell division based on chromosome alignment: homologous chromosomes pair in Meiosis I (pachytene crossing over); sister chromatids separate in Anaphase.",
+        icon: "🔬"
+      };
+    }
+    if (/genetics|mendel|allele|cross|inheritance/i.test(chName) || /heterozygous|homozygous|phenotype|genotype/i.test(text)) {
+      return {
+        title: "Genetic Cross Proportionality",
+        content: "Set up the Punnett square for the cross. Monohybrid cross yields a $3:1$ phenotypic and $1:2:1$ genotypic ratio; dihybrid cross yields $9:3:3:1$.",
+        icon: "🧬"
+      };
+    }
     return {
       title: "Biological Key",
-      content: "Recall the governing NCERT classification, physiological mechanism, or genetic pathway applicable to **" + chName + "**.",
+      content: "Recall the governing NCERT classification, physiological mechanism, or anatomical structure for **" + chName + "**.",
       icon: "🧬"
     };
   }
 
-  // 3. Intelligent extraction from official explanation derivation (if present and clean)
-  if (rawHtml) {
-    rawHtml = String(rawHtml).replace(/<meta[^>]*>/gi, "").trim();
-
-    // 3A. Check for a single clean definition formula in LaTeX aligned block
-    const alignedMatch = rawHtml.match(/\\begin\{aligned\}([\s\S]*?)\\end\{aligned\}/i);
-    if (alignedMatch) {
-      const lines = alignedMatch[1]
-        .split(/\\\\/)
-        .map((l: string) => cleanEquation(l))
-        .filter(Boolean);
-
-      for (const line of lines) {
-        // If line is a pure setup formula (e.g. s = 1/2 a t^2 or v = u + at or v = \sqrt{2gh}) and does not leak answer
-        if (!leaksAnswer(line) && line.includes("=") && line.length > 3 && line.length < 80) {
-          return {
-            title: "Governing Formula",
-            content: `$$\n${line}\n$$`,
-            icon: "📐"
-          };
-        }
-      }
-    }
-
-    // 3B. Check for an introductory concept statement in HTML/prose
-    const pMatches = rawHtml.match(/<p>([\s\S]*?)<\/p>/gi);
-    if (pMatches && pMatches.length > 0) {
-      for (const pTag of pMatches) {
-        const inner = pTag.replace(/<\/?p>/gi, "").trim();
-        // Discard if contains answer or is too long/short
-        if (inner.length > 15 && inner.length < 180 && !leaksAnswer(inner) && !/<img/i.test(inner)) {
-          return {
-            title: "Guiding Principle",
-            content: inner,
-            icon: "💡"
-          };
-        }
-      }
-    }
+  // 4. Context-Aware Archetype Fallback (No generic boilerplate!)
+  if (/assertion|reason|given below are two statements|statement i.*statement ii/i.test(text)) {
+    return {
+      title: "Statement & Conceptual Validity",
+      content: "Evaluate each statement independently for scientific validity first, then verify if Statement II directly provides the causal mechanism for Statement I.",
+      icon: "💡"
+    };
   }
 
-  // 4. Default graceful pedagogical guidance
+  if (/match list|match the following/i.test(text)) {
+    return {
+      title: "List Matching Strategy",
+      content: "Identify the single most unambiguous dimensional unit, definition, or reaction in List I first to eliminate incorrect option choices quickly.",
+      icon: "📋"
+    };
+  }
+
+  if (/ratio of/i.test(text)) {
+    return {
+      title: "Proportionality Setup",
+      content: "Express the required quantity as a proportionality equation, cancel all common material and geometric constants, and compute the ratio of the varying terms.",
+      icon: "⚖️"
+    };
+  }
+
+  if (/maximum|minimum|greatest|least/i.test(text)) {
+    return {
+      title: "Extreme Value Analysis",
+      content: "Identify the critical physical constraint or differentiate with respect to the independent variable and set the derivative to zero ($f'(x) = 0$).",
+      icon: "⚡"
+    };
+  }
+
+  // 5. Ultimate Topic-Grounded Fallback
   return {
-    title: "Approach Guide",
-    content: `Identify the known quantities and apply the fundamental definitions and governing laws for **${chName}**.`,
+    title: "Governing Law for " + chName,
+    content: "Recall the foundational principle and governing equation for **" + chName + "**. Identify the given values, check unit conversions (SI units), and relate the unknown variable.",
     icon: "💡"
   };
 }
