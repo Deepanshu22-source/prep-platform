@@ -189,7 +189,7 @@ async function runReattemptEngineTests() {
       timeSpent: 35,
       swaps: 0,
       visits: 1,
-      selectedOption: "optB",
+      selectedOption: qIncorrect.correctAnswer,
       isCorrect: true, // Mastered on re-attempt!
       isMarkedReview: false
     }
