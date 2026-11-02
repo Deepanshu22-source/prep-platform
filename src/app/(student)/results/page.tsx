@@ -269,51 +269,53 @@ export default function ResultsPage() {
   ];
 
   return (
-    <div className="min-h-full pb-32 max-w-5xl mx-auto px-4 sm:px-6 pt-6 font-sans">
+    <div className="min-h-full pb-36 sm:pb-32 max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 font-sans">
       
       {/* 1. ELEGANT HEADER STRIP */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-1.5 sm:mb-2">
             <AppleBadge variant="emerald" dot>
               {attempt.examName || attempt.examTitle || "Official Mock Exam"} • Completed
             </AppleBadge>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
             Performance Diagnostics
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {totalFailedCount > 0 && (
             <Link
               href={`/exam?mode=reattempt&attemptId=${attempt.id}&filter=${incorrectOnlyCount > 0 ? "incorrect" : "all_failed"}`}
               title="Re-attempt Weak Questions"
               aria-label="Re-attempt Weak Questions"
+              className="flex-1 sm:flex-none"
             >
               <AppleButton
                 variant="danger"
                 size="md"
+                className="w-full sm:w-auto text-xs sm:text-sm font-bold"
                 icon={<RotateCcw className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />}
               >
                 Re-attempt {incorrectOnlyCount > 0 ? `${incorrectOnlyCount} Errors` : `${totalFailedCount} Questions`}
               </AppleButton>
             </Link>
           )}
-          <Link href="/library">
-            <AppleButton variant="secondary" size="md">
+          <Link href="/library" className="shrink-0">
+            <AppleButton variant="secondary" size="md" className="text-xs sm:text-sm">
               Library
             </AppleButton>
           </Link>
         </div>
       </div>
 
-      {/* 2. REFINED HERO & BENTO KPI GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 mb-6">
+      {/* 2. REFINED HERO & BENTO KPI GRID (Optimized for Mobile 2x2 & Desktop 12-col) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-6">
         
         {/* HERO CARD: SVG Accuracy Ring & Score Attribution (Col Span 5) */}
-        <AppleCard variant="default" padding="lg" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-zinc-50/50 to-zinc-100/30 dark:from-[#12131A] dark:via-[#161822] dark:to-[#1a1c28]">
-          <div className="flex items-center justify-between pb-3 border-b border-zinc-200/60 dark:border-white/[0.06]">
+        <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-zinc-50/50 to-zinc-100/30 dark:from-[#12131A] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5">
+          <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
             <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold flex items-center gap-1.5">
               <Trophy className="w-3.5 h-3.5 text-amber-500" /> Exam Scorecard
             </span>
@@ -322,9 +324,9 @@ export default function ResultsPage() {
             </AppleBadge>
           </div>
 
-          <div className="flex items-center gap-5 my-3">
+          <div className="flex items-center gap-4 sm:gap-5 my-2.5 sm:my-3">
             {/* Circular SVG Accuracy Gauge */}
-            <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+            <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
                 <circle
                   cx="48"
@@ -349,17 +351,17 @@ export default function ResultsPage() {
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-xl font-black font-mono tracking-tight text-zinc-900 dark:text-white">
+                <span className="text-lg sm:text-xl font-black font-mono tracking-tight text-zinc-900 dark:text-white">
                   {accuracy}%
                 </span>
-                <span className="text-[9px] font-mono uppercase text-zinc-500 font-bold">Accuracy</span>
+                <span className="text-[8px] sm:text-[9px] font-mono uppercase text-zinc-500 font-bold">Accuracy</span>
               </div>
             </div>
 
             {/* Score & Attribution */}
-            <div className="space-y-1 min-w-0">
+            <div className="space-y-0.5 sm:space-y-1 min-w-0">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
+                <span className="text-2xl sm:text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
                   {attempt.totalScore}
                 </span>
                 <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium">
@@ -371,7 +373,7 @@ export default function ResultsPage() {
                 <span className="text-zinc-300 dark:text-zinc-600">•</span>
                 <span className="text-rose-600 dark:text-rose-400 font-bold">-{incorrectOnlyCount * 1} pts</span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight pt-1">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight pt-0.5 hidden xs:block">
                 {accuracy >= 75
                   ? "🎯 High precision concept execution."
                   : accuracy >= 50
@@ -382,84 +384,87 @@ export default function ResultsPage() {
           </div>
         </AppleCard>
 
-        {/* 3 BENTO CARDS: Speed, Question Split, and Immediate Action (Col Span 7) */}
-        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* 3 BENTO CARDS: Mobile 2x2 Grid / Desktop 3-Col (Col Span 7) */}
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
           
           {/* Card 1: Pacing Radar Tile */}
-          <AppleCard variant="default" padding="sm" className="flex flex-col justify-between space-y-2">
+          <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
-                <Clock className="w-3 h-3 text-sky-500" /> Total Time
+                <Clock className="w-3 h-3 text-sky-500" /> Time
               </span>
               <AppleBadge variant="neutral">
-                {avgPacePerQ}s / Q
+                {avgPacePerQ}s/Q
               </AppleBadge>
             </div>
             <div>
-              <p className="text-2xl font-black font-mono text-zinc-900 dark:text-white">
+              <p className="text-xl sm:text-2xl font-black font-mono text-zinc-900 dark:text-white">
                 {Math.floor(attempt.totalTime / 60)}m {attempt.totalTime % 60}s
               </p>
-              <p className="text-[11px] text-zinc-500 font-medium pt-0.5">
-                {avgPacePerQ > 0 && avgPacePerQ <= 45 ? "⚡ Lightning fast pacing" : "⏱️ Methodical pacing"}
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium pt-0.5 truncate">
+                {avgPacePerQ > 0 && avgPacePerQ <= 45 ? "⚡ Lightning fast" : "⏱️ Methodical"}
               </p>
             </div>
             <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04]">
-              Attempted: {attemptedCount} of {totalQs} ({Math.round((attemptedCount / Math.max(1, totalQs)) * 100)}%)
+              Done: {attemptedCount}/{totalQs}
             </div>
           </AppleCard>
 
           {/* Card 2: Question Distribution */}
-          <AppleCard variant="default" padding="sm" className="flex flex-col justify-between space-y-2">
+          <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
               <Target className="w-3 h-3 text-emerald-500" /> Split
             </span>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
-                  <Check className="w-3 h-3" /> {correctQs} Correct
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono">
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-0.5">
+                  <Check className="w-3 h-3" /> {correctQs}
                 </span>
-                <span className="text-rose-700 dark:text-rose-400 font-bold flex items-center gap-1">
-                  <X className="w-3 h-3" /> {incorrectOnlyCount} Wrong
+                <span className="text-rose-700 dark:text-rose-400 font-bold flex items-center gap-0.5">
+                  <X className="w-3 h-3" /> {incorrectOnlyCount}
+                </span>
+                <span className="text-zinc-500 font-medium">
+                  {unattemptedCount} Skip
                 </span>
               </div>
               {/* Segmented Micro Progress Bar */}
-              <div className="w-full h-2 rounded-full bg-zinc-200/70 dark:bg-white/10 flex overflow-hidden">
+              <div className="w-full h-1.5 sm:h-2 rounded-full bg-zinc-200/70 dark:bg-white/10 flex overflow-hidden">
                 <div style={{ width: `${(correctQs / Math.max(1, totalQs)) * 100}%` }} className="bg-emerald-500 transition-all duration-700" />
                 <div style={{ width: `${(incorrectOnlyCount / Math.max(1, totalQs)) * 100}%` }} className="bg-rose-500 transition-all duration-700" />
                 <div style={{ width: `${(unattemptedCount / Math.max(1, totalQs)) * 100}%` }} className="bg-zinc-300 dark:bg-zinc-600 transition-all duration-700" />
               </div>
             </div>
             <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04] flex items-center justify-between">
-              <span>Skipped: {unattemptedCount}</span>
+              <span>{Math.round((correctQs / Math.max(1, totalQs)) * 100)}% Pass</span>
               <span>Total: {totalQs}</span>
             </div>
           </AppleCard>
 
-          {/* Card 3: Actionable Recovery CTA */}
-          <AppleCard variant="default" padding="sm" className={`flex flex-col justify-between space-y-2 ${incorrectOnlyCount > 0 ? "bg-rose-50/40 dark:bg-rose-950/10 border-rose-200/60 dark:border-rose-500/20" : "bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-200/60 dark:border-emerald-500/20"}`}>
+          {/* Card 3: Actionable Recovery CTA (Full width on mobile, 1 col on sm+) */}
+          <AppleCard variant="default" padding="sm" className={`col-span-2 sm:col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4 ${incorrectOnlyCount > 0 ? "bg-rose-50/40 dark:bg-rose-950/10 border-rose-200/60 dark:border-rose-500/20" : "bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-200/60 dark:border-emerald-500/20"}`}>
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
-              <Flame className={`w-3 h-3 ${incorrectOnlyCount > 0 ? "text-rose-500" : "text-emerald-500"}`} /> Focus Area
+              <Flame className={`w-3 h-3 ${incorrectOnlyCount > 0 ? "text-rose-500" : "text-emerald-500"}`} /> Immediate Focus
             </span>
             <div>
-              <p className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
-                {incorrectOnlyCount > 0 ? `${incorrectOnlyCount} Errors Found` : "Clean Exam Run!"}
+              <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white leading-tight">
+                {incorrectOnlyCount > 0 ? `${incorrectOnlyCount} Errors Found` : "Zero Errors!"}
               </p>
-              <p className="text-[11px] text-zinc-500 leading-tight pt-0.5">
-                {incorrectOnlyCount > 0 ? "Review step derivations below to eliminate recurrence." : "All attempted questions answered accurately."}
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 leading-tight pt-0.5">
+                {incorrectOnlyCount > 0 ? "Fix mistakes right now while questions are fresh." : "Flawless accuracy on attempted questions."}
               </p>
             </div>
             {incorrectOnlyCount > 0 ? (
               <Link
                 href={`/exam?mode=reattempt&attemptId=${attempt.id}&filter=incorrect`}
-                className="block pt-1"
+                className="block pt-0.5"
               >
-                <AppleButton variant="danger" size="sm" className="w-full text-xs font-bold justify-center">
+                <AppleButton variant="danger" size="sm" className="w-full text-xs font-bold justify-center py-1.5">
                   <RotateCcw className="w-3 h-3 mr-1" /> Re-attempt Errors
                 </AppleButton>
               </Link>
             ) : (
-              <Link href="/library" className="block pt-1">
-                <AppleButton variant="secondary" size="sm" className="w-full text-xs font-bold justify-center">
+              <Link href="/library" className="block pt-0.5">
+                <AppleButton variant="secondary" size="sm" className="w-full text-xs font-bold justify-center py-1.5">
                   Next Chapter
                 </AppleButton>
               </Link>
@@ -508,10 +513,76 @@ export default function ResultsPage() {
               </button>
             </AppleCard>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
               
-              {/* LEFT: Smart Interactive Question Palette with Jump to Mistake */}
-              <div className="lg:col-span-4 xl:col-span-3 sticky top-6 space-y-3">
+              {/* MOBILE ONLY (Visible below lg): Compact Horizontal Question Swiper & Quick Filters */}
+              <div className="lg:hidden col-span-1 space-y-2 mb-1">
+                <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                  {/* Status Pills */}
+                  <div className="flex items-center gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.04] text-[11px] font-medium overflow-x-auto">
+                    <button
+                      onClick={() => setStatusFilter("ALL")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${statusFilter === "ALL" ? "bg-white dark:bg-white/20 text-zinc-950 dark:text-white font-bold shadow-2xs" : "text-zinc-600 dark:text-zinc-400"}`}
+                    >
+                      All ({totalQs})
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter("INCORRECT")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${statusFilter === "INCORRECT" ? "bg-rose-500 text-white font-bold shadow-2xs" : "text-rose-600 dark:text-rose-400"}`}
+                    >
+                      Wrong ({incorrectOnlyCount})
+                    </button>
+                    <button
+                      onClick={() => setStatusFilter("CORRECT")}
+                      className={`px-2 py-0.5 rounded-md transition-all ${statusFilter === "CORRECT" ? "bg-emerald-500 text-white font-bold shadow-2xs" : "text-emerald-600 dark:text-emerald-400"}`}
+                    >
+                      Right ({correctQs})
+                    </button>
+                  </div>
+
+                  {/* Jump to Next Error Button on Mobile */}
+                  {incorrectOnlyCount > 0 && (
+                    <button
+                      onClick={handleJumpNextMistake}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-[11px] font-bold shrink-0 transition-all cursor-pointer"
+                    >
+                      <Flame className="w-3 h-3 text-rose-500" />
+                      <span>Next Error</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Horizontal Swipeable Number Track */}
+                <div className="flex items-center gap-1.5 overflow-x-auto py-1 px-0.5 no-scrollbar touch-pan-x">
+                  {filteredTelemetry.map((t: any, idx: number) => {
+                    const isUnattempted = t.studentAnswer === null || t.studentAnswer === undefined;
+                    const isSelected = activeIndex === idx;
+
+                    let badgeClass = "bg-zinc-100 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/[0.08]";
+                    if (t.isCorrect) {
+                      badgeClass = "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40 font-bold";
+                    } else if (!isUnattempted) {
+                      badgeClass = "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/40 font-bold";
+                    }
+
+                    return (
+                      <button
+                        key={t.id || idx}
+                        onClick={() => setActiveIndex(idx)}
+                        className={`h-9 w-9 shrink-0 rounded-xl flex items-center justify-center text-xs font-mono transition-all border cursor-pointer ${badgeClass} ${
+                          isSelected ? "ring-2 ring-emerald-500 dark:ring-white scale-105 shadow-sm font-black z-10" : ""
+                        }`}
+                        title={`Question ${idx + 1}`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* DESKTOP ONLY: Smart Sticky Question Palette with Jump to Mistake (Hidden on Mobile) */}
+              <div className="hidden lg:block lg:col-span-4 xl:col-span-3 sticky top-6 space-y-3">
                 <AppleCard variant="default" padding="sm" className="space-y-3">
                   
                   {/* Jump to Next Mistake Fast Action */}
@@ -780,26 +851,30 @@ export default function ResultsPage() {
                                 return (
                                   <div
                                     key={opt.key}
-                                    className={`p-3.5 sm:p-4 rounded-xl border transition-all flex items-start justify-between gap-3 ${cardClass}`}
+                                    className={`p-3 sm:p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${cardClass}`}
                                   >
                                     <div className="flex items-start gap-3 flex-1 min-w-0">
                                       <div className={`w-6 h-6 rounded-lg border flex items-center justify-center font-mono text-xs shrink-0 mt-0.5 ${pillClass}`}>
                                         {opt.key}
                                       </div>
-                                      <div className="text-sm font-medium leading-relaxed pt-0.5 min-w-0">
+                                      <div className="text-sm font-medium leading-relaxed pt-0.5 min-w-0 overflow-x-auto">
                                         <MathText content={opt.text} />
                                       </div>
                                     </div>
 
-                                    <div className="shrink-0 pt-0.5">
+                                    <div className="shrink-0 self-end sm:self-center">
                                       {isSelected && isCorrect && (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-500/30">
-                                          <Check className="w-3 h-3 stroke-[3]" /> Your Answer (Correct)
+                                          <Check className="w-3 h-3 stroke-[3]" />
+                                          <span className="hidden sm:inline">Your Answer (Correct)</span>
+                                          <span className="sm:hidden inline">Correct</span>
                                         </span>
                                       )}
                                       {isSelected && !isCorrect && (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-500/20 px-2 py-0.5 rounded-md border border-rose-300 dark:border-rose-500/30">
-                                          <X className="w-3 h-3 stroke-[3]" /> Your Choice (Incorrect)
+                                          <X className="w-3 h-3 stroke-[3]" />
+                                          <span className="hidden sm:inline">Your Choice (Incorrect)</span>
+                                          <span className="sm:hidden inline">Incorrect</span>
                                         </span>
                                       )}
                                       {!isSelected && isCorrect && (
@@ -1035,6 +1110,44 @@ export default function ResultsPage() {
             })}
           </div>
         </AppleCard>
+      )}
+
+      {/* 5. FLOATING MOBILE THUMB DOCK (Visible on mobile/tablet screens below lg) */}
+      {activeTab === "REVIEW" && filteredTelemetry.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0b0c10]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-white/10 px-4 py-2.5 flex items-center justify-between shadow-2xl safe-area-inset-bottom">
+          <AppleButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setActiveIndex(prev => Math.max(0, prev - 1))}
+            disabled={activeIndex === 0}
+            icon={<ArrowLeft className="w-3.5 h-3.5" />}
+          >
+            Prev
+          </AppleButton>
+
+          <div className="flex items-center gap-2 font-mono text-xs font-bold text-zinc-800 dark:text-zinc-200">
+            <span>Q {activeIndex + 1} / {filteredTelemetry.length}</span>
+            {nextMistakeIndex !== -1 && (
+              <button
+                onClick={handleJumpNextMistake}
+                className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-transform"
+              >
+                <Flame className="w-2.5 h-2.5 text-rose-500" />
+                <span>Fix Next</span>
+              </button>
+            )}
+          </div>
+
+          <AppleButton
+            variant="primary"
+            size="sm"
+            onClick={() => setActiveIndex(prev => Math.min(filteredTelemetry.length - 1, prev + 1))}
+            disabled={activeIndex === filteredTelemetry.length - 1}
+            iconRight={<ArrowRight className="w-3.5 h-3.5" />}
+          >
+            Next
+          </AppleButton>
+        </div>
       )}
 
     </div>
