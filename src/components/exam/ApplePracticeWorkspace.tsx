@@ -63,6 +63,8 @@ interface ApplePracticeWorkspaceProps {
 }
 
 import { getQuestionHint, parseExplanation } from "@/lib/hintEngine";
+import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
+import { Loader2 } from "lucide-react";
 
 function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
   if (!activeQuestion) return { label: "", letter: null, detail: null };
@@ -126,8 +128,23 @@ function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
   };
 }
 
-const renderExplanationContent = (activeQuestion: any, options: string[], targetExam: string) => {
-  const parsed = parseExplanation(activeQuestion?.aiExplanation);
+const renderExplanationContent = (
+  activeQuestion: any,
+  options: string[],
+  targetExam: string,
+  healed?: any,
+  isHealing?: boolean
+) => {
+  if (isHealing) {
+    return (
+      <div className="flex items-center gap-2.5 p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.04] text-xs font-mono text-zinc-600 dark:text-zinc-400 animate-pulse border border-zinc-200 dark:border-white/10 font-sans">
+        <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
+        <span>Generating step-by-step mathematical derivation & saving to database...</span>
+      </div>
+    );
+  }
+
+  const parsed = healed || parseExplanation(activeQuestion?.aiExplanation);
 
   // 1. If solutionHtml exists (e.g. from official JEE/NEET source)
   if (parsed?.solutionHtml) {
@@ -265,6 +282,8 @@ export default function ApplePracticeWorkspace({
   const [showSprintCelebration, setShowSprintCelebration] = useState(false);
   const [hintsOpen, setHintsOpen] = useState<Record<string, boolean>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
+  const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
+  const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
 
   const toggleHint = (qId: string) => {
     setHintsOpen((prev) => ({ ...prev, [qId]: !prev[qId] }));
@@ -276,12 +295,58 @@ export default function ApplePracticeWorkspace({
       toggleDrillExplanation(qId);
     }
   };
+
   const activeQuestion = questions[currentIndex];
   const activeStats = telemetry[activeQuestion?.id] || {
     selectedOption: null,
     isCorrect: false,
     status: "UNATTEMPTED",
   };
+
+  // Auto-heal solution if absent when revealed/expanded
+  useEffect(() => {
+    if (!activeQuestion?.id) return;
+    const isExpanded =
+      (activeStats.isCorrect || revealedSolutions[activeQuestion.id]) &&
+      drillExplanations[activeQuestion.id];
+    if (!isExpanded) return;
+
+    const parsed =
+      healedExplanations[activeQuestion.id] ||
+      parseExplanation(activeQuestion.aiExplanation);
+    const hasSolution =
+      parsed &&
+      (parsed.solutionHtml ||
+        parsed.stepByStep ||
+        parsed.concept ||
+        (parsed.text && parsed.text.length > 20));
+
+    if (!hasSolution && !healingLoading[activeQuestion.id]) {
+      setHealingLoading((prev) => ({ ...prev, [activeQuestion.id]: true }));
+      getOrGenerateQuestionExplanation(activeQuestion.id)
+        .then((res) => {
+          if (res.success && res.explanation) {
+            setHealedExplanations((prev) => ({
+              ...prev,
+              [activeQuestion.id]: res.explanation,
+            }));
+          }
+        })
+        .finally(() => {
+          setHealingLoading((prev) => ({
+            ...prev,
+            [activeQuestion.id]: false,
+          }));
+        });
+    }
+  }, [
+    activeQuestion?.id,
+    drillExplanations,
+    revealedSolutions,
+    activeStats.isCorrect,
+    healedExplanations,
+    healingLoading,
+  ]);
 
   const options = [
     activeQuestion?.optA,
@@ -873,7 +938,13 @@ export default function ApplePracticeWorkspace({
               {/* Step Derivation details if revealed/expanded */}
               {(activeStats.isCorrect || revealedSolutions[activeQuestion.id]) && drillExplanations[activeQuestion.id] && (
                 <div className="pt-4 border-t border-zinc-200/80 dark:border-white/10">
-                  {renderExplanationContent(activeQuestion, options, targetExam)}
+                  {renderExplanationContent(
+                    activeQuestion,
+                    options,
+                    targetExam,
+                    healedExplanations[activeQuestion.id],
+                    healingLoading[activeQuestion.id]
+                  )}
                 </div>
               )}
             </div>

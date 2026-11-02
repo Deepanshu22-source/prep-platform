@@ -21,7 +21,8 @@ import {
   Check,
   X,
   Target,
-  Trophy
+  Trophy,
+  Loader2
 } from "lucide-react";
 import { generateCognitivePacingReport } from "@/lib/analytics/pacing";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
@@ -31,6 +32,7 @@ import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveReviewCard from "@/components/results/BoardSubjectiveReviewCard";
 import { parseExplanation } from "@/lib/hintEngine";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
+import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
 import AppleButton from "@/components/ui/AppleButton";
 import AppleCard from "@/components/ui/AppleCard";
 import AppleBadge from "@/components/ui/AppleBadge";
@@ -47,9 +49,26 @@ export default function ResultsPage() {
   const [activeSubject, setActiveSubject] = useState<string>("All");
   const [activeIndex, setActiveIndex] = useState<number>(0);
 
-  // State for AI Explanations
+  // State for AI Explanations & Autonomous Healing
   const [explainingId, setExplainingId] = useState<string | null>(null);
   const [explanations, setExplanations] = useState<Record<string, any>>({});
+  const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
+  const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
+
+  const handleAutoHeal = async (qId: string) => {
+    if (healingLoading[qId]) return;
+    setHealingLoading(prev => ({ ...prev, [qId]: true }));
+    try {
+      const res = await getOrGenerateQuestionExplanation(qId);
+      if (res.success && res.explanation) {
+        setHealedExplanations(prev => ({ ...prev, [qId]: res.explanation }));
+      }
+    } catch (e) {
+      console.error("Auto heal error:", e);
+    } finally {
+      setHealingLoading(prev => ({ ...prev, [qId]: false }));
+    }
+  };
 
   useEffect(() => {
     async function loadResults() {
@@ -422,7 +441,7 @@ export default function ResultsPage() {
                   const topperTime = Math.round((q.idealTime || 60) * 0.6);
                   const isSlower = t.timeSpent > topperTime;
                   const isUnattempted = t.studentAnswer === null || t.studentAnswer === undefined;
-                  const parsedExpl = parseExplanation(q.aiExplanation);
+                  const parsedExpl = healedExplanations[q.id] || parseExplanation(q.aiExplanation);
 
                   // Extract all present options
                   const optionList: { key: string; label: string; text: string }[] = [
@@ -666,9 +685,21 @@ export default function ResultsPage() {
                                   </div>
                                 )}
                               </div>
+                            ) : healingLoading[q.id] ? (
+                              <div className="flex items-center gap-2.5 p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.04] text-xs font-mono text-zinc-600 dark:text-zinc-400 animate-pulse border border-zinc-200 dark:border-white/10">
+                                <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
+                                <span>Generating step-by-step mathematical derivation & saving to database...</span>
+                              </div>
                             ) : (
-                              <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-                                Official answer key verified as <strong className="text-zinc-900 dark:text-white font-mono">{q.correctAnswer}</strong>.
+                              <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between gap-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
+                                <span>Official answer key verified as <strong className="text-zinc-900 dark:text-white font-mono">{q.correctAnswer}</strong>.</span>
+                                <button
+                                  onClick={() => handleAutoHeal(q.id)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors shrink-0 cursor-pointer shadow-sm"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>Generate Step Solution</span>
+                                </button>
                               </div>
                             )}
 
@@ -681,7 +712,10 @@ export default function ResultsPage() {
                                 </div>
                                 <div className="text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-2.5">
                                   {explanations[q.id].concept && (
-                                    <p><strong className="text-zinc-900 dark:text-white">Why this approach:</strong> {explanations[q.id].concept}</p>
+                                    <div>
+                                      <span className="text-[10px] font-mono uppercase text-indigo-700 dark:text-indigo-300 font-bold block mb-0.5">Why This Approach</span>
+                                      <MathText content={explanations[q.id].concept} />
+                                    </div>
                                   )}
                                   {explanations[q.id].formula && (
                                     <div>
