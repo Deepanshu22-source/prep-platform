@@ -7,10 +7,22 @@
  * 3. Trapped multiple-choice options in question body -> extracted to optA..optD
  * 4. Broken match-the-following text layouts -> converted to clean Markdown tables
  * 5. Stray original question numbers (e.g. "6\n\nDraw...", "(a) (c) 5 (a) (a) How does...")
- * 6. Fragmented pseudo-questions that lack question prompts
+ * 6. Fragmented pseudo-questions that lack question prompts (cover sheets, answer keys, instructions)
+ * 7. Leaked OR clauses and page headers inside option choices
  */
 
 export const INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER = [
+  // Question Paper Cover Sheets & Booklets
+  { text: { contains: "Candidates must write the Code" } },
+  { text: { contains: "Time allowed: 3 hours Maximum Marks" } },
+  { text: { contains: "Series BVM/C" } },
+  { text: { contains: "Series SSO" } },
+  { text: { contains: "BIOLOGY (Theory)" } },
+  { text: { contains: "PHYSICS (Theory)" } },
+  { text: { contains: "CHEMISTRY (Theory)" } },
+  { text: { contains: "MATHEMATICS (Theory)" } },
+
+  // General Instructions Boilerplate
   { text: { contains: "carrying 2 marks each" } },
   { text: { contains: "carrying 3 marks each" } },
   { text: { contains: "carry 3 marks each" } },
@@ -23,39 +35,87 @@ export const INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER = [
   { text: { startsWith: "marks each.\n" } },
   { text: { equals: "mark each.\n(iii)" } },
   { text: { contains: "Questions number 6 to 10 are short answer questions" } },
+
+  // Stray Answer Key Lines (Scraped from Marking Scheme)
   { text: { startsWith: "(a) / " } },
   { text: { startsWith: "(b) / " } },
   { text: { startsWith: "(c) / " } },
   { text: { startsWith: "(d) / " } },
+  { text: { startsWith: "(e) / " } },
+  { text: { startsWith: "(A) / " } },
+  { text: { startsWith: "(B) / " } },
+  { text: { startsWith: "(C) / " } },
+  { text: { startsWith: "(D) / " } },
+  { text: { startsWith: "(E) / " } },
   { text: { startsWith: "(i) / " } },
+  { text: { startsWith: "(ii) / " } },
+  { text: { startsWith: "(iii) / " } },
+  { text: { startsWith: "(iv) / " } },
+  { text: { startsWith: "(v) / " } },
+
+  // Corrupted KrutiDev OCR Font Multi-Question Blobs
+  { text: { contains: "IÊS> A" } },
+  { text: { contains: "IÊS> B" } },
+  { text: { contains: "IÊS> C" } },
+  { text: { contains: "IÊS> D" } },
+  { text: { contains: "IÊS> J" } },
+  { text: { contains: "na Adí`" } },
+  { text: { contains: "H$m gwPmd" } },
+  { text: { contains: "ZrMo Xem©E" } },
+
+  // Broken Scrape Fragments
   { text: { contains: "\n//\n" } },
   { text: { startsWith: "//\n(d) / " } },
-  { text: { contains: "//\n\n12 MS-19" } }
+  { text: { contains: "//\n\n12 MS-19" } },
+  { text: { startsWith: "57/" } }
 ];
 
 /**
- * Remove page-margin barcode noise (e.g. 01111111111111111111111111112)
+ * Check if a question text is an invalid pseudo-question / scrap fragment
+ */
+export function isPseudoQuestion(text: string | null | undefined): boolean {
+  if (!text || typeof text !== "string") return true;
+  const t = text.trim();
+  if (t.length < 20) return true;
+  if (/Candidates must write the Code on the title page|Time allowed: 3 hours|Series BVM|Series SSO|BIOLOGY \(Theory\)|PHYSICS \(Theory\)|CHEMISTRY \(Theory\)|MATHEMATICS \(Theory\)/i.test(t)) return true;
+  if (/carrying [23] marks each|Answers should be brief and to the point|General Instructions|Use of calculators is not allowed/i.test(t)) return true;
+  if (/^\([a-eA-E]\)\s*\/\s*/.test(t)) return true;
+  if (/^\([ivxIVX]+\)\s*\/\s*/.test(t)) return true;
+  if (/IÊS>\s*[A-Z]|na Adí`|H\$m gwPmd|ZrMo Xem©E/i.test(t)) return true;
+  if (/^57\/\d+/i.test(t)) return true;
+  return false;
+}
+
+/**
+ * Clean option text: strips barcode noise, leaked OR clauses, and page header artifacts
+ * strictly preserving legitimate words, numbers (16, 23, 32), and math.
  */
 export function cleanBarcodeNoise(str: string | null | undefined): string {
   if (!str || typeof str !== "string") return "";
   return str
     .replace(/\s*0?1{8,}\d*\s*$/g, "")
     .replace(/\b0?1{10,}\d*\b/g, "")
+    .replace(/\s*JJJJ\s*Page\s*\d+\s*$/i, "")
+    .replace(/\s*Page\s*\d+\s*$/i, "")
+    .replace(/\.\s*(?:OR|\*\*OR\*\*)\s+[A-Z].*$/i, "")
     .trim();
 }
 
 /**
- * Strips leading question numbering, repeated scrap fragments, and question labels:
+ * Strips leading question numbering and repeated scrap fragments:
  * e.g. "6\n\nDraw...", "(a) (c) 5 (a) (a) How does...", "24. State...", "Q14. "
+ * CRITICAL: NEVER strips bare numbers (e.g. "16", "23", "325")!
  */
 export function stripLeadingQuestionNumber(text: string): string {
   if (!text) return "";
   let res = text.trim();
-  // Strip clusters of repeated subsection labels like "(a) (c) 5 (a) (a) "
-  res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\d{1,2})\s*){2,}/gi, "");
-  // Strip stray leading original question number on standalone line like "6\n\n"
+  // Strip leading leaked marks like "=16\n" or "4 + 1 = 5\n\n"
+  res = res.replace(/^(?:=\s*\d+|\d+\s*\+\s*\d+\s*=\s*\d+)\s*\n+/g, "");
+  // Strip clusters of repeated subsection labels like "(a) (c) (e) 8\n\n"
+  res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\bQ?\d{1,2}[\.\:\-\)])\s*){2,}/gi, "");
+  // Strip stray leading original question number on standalone line like "6\n\n" or "8\n\n"
   res = res.replace(/^(\d{1,2})\n+/g, "");
-  // Strip "Q14. ", "Question 6: ", "24. "
+  // Strip "Q14. ", "Question 6: ", "24. ", "1. "
   res = res.replace(/^(?:Q\.?|Question)?\s*\d{1,2}(?:\([a-z]\))?[\.\:\-\)]\s+/gi, "");
   res = res.replace(/^Q\d{1,2}\s+/gi, "");
   res = res.replace(/^mark(?:s)?\s+each\.\s*(?:\d+\.\s*)?/i, "");
@@ -128,7 +188,6 @@ export function formatMatchColumns(text: string): string {
     const table = `\n\n| Column I | Column II |\n| :--- | :--- |\n| **P.** ${pMatch[1].trim()} | **i.** ${pMatch[2].trim()} |\n| **Q.** ${pMatch[3].trim()} | **ii.** ${pMatch[4].trim()} |\n| **R.** ${pMatch[5].trim()} | **iii.** ${pMatch[6].trim()} |\n| **S.** ${pMatch[7].trim()} | **iv.** ${pMatch[8].trim()} |\n\n`;
 
     let before = text.slice(0, pMatch.index).trim();
-    // Only strip the column title headers immediately preceding the table, preserving prompt sentences
     before = before.replace(/(?:\n|^)(?:Name of the (?:Hormone|Compound|Substance|Structure|Organism)[\s\S]*?Site of Production|Column\s*I[\s\S]*?Column\s*II|List\s*I[\s\S]*?List\s*II)\s*$/i, "").trim();
     const after = text.slice((pMatch.index || 0) + pMatch[0].length).trim();
 

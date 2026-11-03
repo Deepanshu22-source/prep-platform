@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { isBoardExam } from "@/lib/boardExam";
-import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 
 // Query logic separated so it works both under Next.js incremental cache and direct DB contexts
 async function fetchQuestionsFromDB(
@@ -194,15 +194,33 @@ async function fetchQuestionsFromDB(
     },
   });
 
-  // Sort questions in authentic exam sequence and hoist marks to top-level
-  const sorted = questions.sort((a, b) => {
+  // 1. Filter out pseudo questions and cover page remnants
+  const validQuestions = questions.filter(rawQ => !isPseudoQuestion(rawQ.text));
+
+  // 2. Sort questions in authentic exam sequence
+  const sorted = validQuestions.sort((a, b) => {
     const qNumA = (a.aiExplanation as any)?.qNum ?? (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
     const qNumB = (b.aiExplanation as any)?.qNum ?? (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
     if (qNumA !== qNumB) return qNumA - qNumB;
     return a.id.localeCompare(b.id);
   });
 
-  const mapped = sorted.map((rawQ, idx) => {
+  // 3. For Chapter and Subject practice archives, deduplicate identical questions across paper sets
+  let deduplicated = sorted;
+  if (type === "chapter" || type === "subject") {
+    const seen = new Set<string>();
+    const uniqueList: typeof sorted = [];
+    for (const q of sorted) {
+      const normKey = q.text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 150);
+      if (!seen.has(normKey)) {
+        seen.add(normKey);
+        uniqueList.push(q);
+      }
+    }
+    deduplicated = uniqueList;
+  }
+
+  const mapped = deduplicated.map((rawQ, idx) => {
     const q = sanitizeQuestionRecord(rawQ);
     let m = Number((q.aiExplanation as any)?.marks);
     if (isNaN(m) || m <= 0) {
@@ -220,7 +238,7 @@ async function fetchQuestionsFromDB(
     };
   });
 
-  return { questions: mapped, totalCount };
+  return { questions: mapped, totalCount: mapped.length };
 }
 
 // Wrap in unstable_cache for production Next.js runtime scaling

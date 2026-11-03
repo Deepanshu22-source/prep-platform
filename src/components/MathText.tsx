@@ -6,7 +6,6 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { 
   cleanBarcodeNoise, 
-  stripLeadingQuestionNumber, 
   cleanMarkingSchemeFromText, 
   formatMatchColumns 
 } from '@/lib/questionSanitizer';
@@ -20,10 +19,9 @@ interface MathTextProps {
 function formatQuestionTypography(content: string): string {
   if (!content) return "";
 
-  // 1. Clean barcode noise, leaked marking schemes, stray numbers, and format match columns
+  // 1. Clean barcode noise, leaked marking schemes, and format match columns
   let text = cleanBarcodeNoise(content);
   text = cleanMarkingSchemeFromText(text);
-  text = stripLeadingQuestionNumber(text);
   text = formatMatchColumns(text);
 
   // 2. Separate block math and inline math so LaTeX environments are strictly preserved
