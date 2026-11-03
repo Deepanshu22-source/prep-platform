@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { isBoardExam } from "@/lib/boardExam";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer";
 
 // 5-minute in-memory cache for library taxonomy
 const libraryCache = new Map<string, { timestamp: number; data: any }>();
@@ -152,20 +153,7 @@ export async function getLibraryData(targetExam: string) {
     const subMap = new Map(phase.subjects.map(s => [s.id, s.name]));
 
     const invalidQuestionsFilter = {
-      NOT: [
-        { text: { contains: "carrying 2 marks each" } },
-        { text: { contains: "carrying 3 marks each" } },
-        { text: { contains: "carry 3 marks each" } },
-        { text: { contains: "Answers should be brief and to the point" } },
-        { text: { contains: "General Instructions" } },
-        { text: { contains: "{ZX}e:" } },
-        { text: { contains: "Use of calculators is not allowed" } },
-        { text: { contains: "alternatives in such questions" } },
-        { text: { startsWith: "mark each.\n" } },
-        { text: { startsWith: "marks each.\n" } },
-        { text: { equals: "mark each.\n(iii)" } },
-        { text: { contains: "Questions number 6 to 10 are short answer questions" } }
-      ]
+      NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER
     };
 
     // Parallel execution: fetch grouped question counts by chapter and by shift

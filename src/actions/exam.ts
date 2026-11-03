@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { isBoardExam } from "@/lib/boardExam";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 
 // Query logic separated so it works both under Next.js incremental cache and direct DB contexts
 async function fetchQuestionsFromDB(
@@ -110,20 +111,7 @@ async function fetchQuestionsFromDB(
 
   let whereClause: any = { 
     examPhaseId: phase.id,
-    NOT: [
-      { text: { contains: "carrying 2 marks each" } },
-      { text: { contains: "carrying 3 marks each" } },
-      { text: { contains: "carry 3 marks each" } },
-      { text: { contains: "Answers should be brief and to the point" } },
-      { text: { contains: "General Instructions" } },
-      { text: { contains: "{ZX}e:" } },
-      { text: { contains: "Use of calculators is not allowed" } },
-      { text: { contains: "alternatives in such questions" } },
-      { text: { startsWith: "mark each.\n" } },
-      { text: { startsWith: "marks each.\n" } },
-      { text: { equals: "mark each.\n(iii)" } },
-      { text: { contains: "Questions number 6 to 10 are short answer questions" } }
-    ]
+    NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER
   };
   if (type === "chapter" && chapterId) {
     whereClause.chapterId = chapterId;
@@ -214,7 +202,8 @@ async function fetchQuestionsFromDB(
     return a.id.localeCompare(b.id);
   });
 
-  const mapped = sorted.map((q, idx) => {
+  const mapped = sorted.map((rawQ, idx) => {
+    const q = sanitizeQuestionRecord(rawQ);
     let m = Number((q.aiExplanation as any)?.marks);
     if (isNaN(m) || m <= 0) {
       if (isBoard) {

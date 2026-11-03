@@ -352,6 +352,8 @@ export default function ApplePracticeWorkspace({
   // Auto-heal solution if absent when revealed/expanded
   useEffect(() => {
     if (!activeQuestion?.id) return;
+    loadAiHintIfNeeded(activeQuestion.id);
+
     const isExpanded =
       (activeStats.isCorrect || revealedSolutions[activeQuestion.id]) &&
       drillExplanations[activeQuestion.id];
@@ -705,23 +707,22 @@ export default function ApplePracticeWorkspace({
 
           {/* Progressive Hint Card */}
           {hintsOpen[activeQuestion.id] && (() => {
+            const isLoading = hintLoading[activeQuestion.id];
             const currentHint =
               dynamicHints[activeQuestion.id] ||
               parseExplanation(activeQuestion.aiExplanation)?.hint ||
-              getQuestionHint(activeQuestion);
-
-            const isLoading = hintLoading[activeQuestion.id];
+              (!isLoading ? getQuestionHint(activeQuestion) : null);
 
             return (
               <div id="practice-hint-card" className="p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/20 border border-amber-300/80 dark:border-amber-500/30 text-amber-950 dark:text-amber-100 shadow-xs animate-in fade-in slide-in-from-top-1 duration-150 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 font-mono">
                     <span>{currentHint?.icon || "💡"}</span>
-                    <span>Hint: {currentHint?.title || "Approach Guide"}</span>
+                    <span>Hint: {currentHint?.title || (isLoading ? "Calibrating..." : "Approach Guide")}</span>
                     {isLoading && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-normal text-amber-600 dark:text-amber-400 ml-2">
-                        <Sparkles className="w-3 h-3 animate-spin" />
-                        <span>Calibrating AI hint...</span>
+                        <Sparkles className="w-3 h-3 animate-spin text-amber-500" />
+                        <span>Formulating AI hint...</span>
                       </span>
                     )}
                   </div>
@@ -735,7 +736,16 @@ export default function ApplePracticeWorkspace({
                   </button>
                 </div>
                 <div className="text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 font-sans">
-                  {currentHint ? (
+                  {isLoading ? (
+                    <div className="animate-pulse space-y-2 py-1">
+                      <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
+                        <Sparkles className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                        <span>Formulating pedagogical clue for this specific question...</span>
+                      </div>
+                      <div className="h-3.5 bg-amber-200/60 dark:bg-amber-800/40 rounded w-3/4" />
+                      <div className="h-3.5 bg-amber-200/40 dark:bg-amber-800/30 rounded w-1/2" />
+                    </div>
+                  ) : currentHint ? (
                     <MathText content={currentHint.content} className="text-zinc-900 dark:text-zinc-100" />
                   ) : (
                     <div className="animate-pulse space-y-1.5 py-1">

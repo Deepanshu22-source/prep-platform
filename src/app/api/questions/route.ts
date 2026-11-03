@@ -12,6 +12,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 
 export async function GET(request: Request) {
   try {
@@ -45,9 +46,10 @@ export async function GET(request: Request) {
 
     if (examPhaseId) whereClause.examPhaseId = examPhaseId;
     if (subjectId) whereClause.subjectId = subjectId;
+    whereClause.NOT = INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER;
 
     let questions = await prisma.question.findMany({
-      where: Object.keys(whereClause).length > 0 ? whereClause : undefined,
+      where: whereClause,
       include: {
         chapter: true,
         subject: true,
@@ -59,6 +61,7 @@ export async function GET(request: Request) {
     // Fallback: If filtered query yielded zero questions, return sample questions
     if (questions.length === 0 && Object.keys(whereClause).length > 0) {
       questions = await prisma.question.findMany({
+        where: { NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER },
         include: {
           chapter: true,
           subject: true,
@@ -67,6 +70,8 @@ export async function GET(request: Request) {
         take: limit
       });
     }
+
+    questions = questions.map(sanitizeQuestionRecord);
 
     const formatted = questions.map((q) => {
       const isA = q.correctAnswer === "A" || q.correctAnswer === "opt_A" || q.correctAnswer === q.optA;

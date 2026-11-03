@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { Difficulty } from "@prisma/client";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 
 export interface CustomExamOptions {
   userId?: string;
@@ -252,6 +253,7 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
     if (difficulty && difficulty !== "ALL") {
       whereClause.difficulty = difficulty as Difficulty;
     }
+    whereClause.NOT = INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER;
 
     const limit = Math.max(5, Math.min(100, questionCount));
 
@@ -268,7 +270,7 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
     // Fallback if strict filter yields too few questions
     if (questions.length === 0) {
       questions = await prisma.question.findMany({
-        where: { examPhaseId: examPhase.id },
+        where: { examPhaseId: examPhase.id, NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER },
         include: {
           chapter: true,
           subject: true
@@ -276,6 +278,8 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
         take: limit
       });
     }
+
+    questions = questions.map(sanitizeQuestionRecord);
 
     // Shuffle if requested (Fisher-Yates)
     if (shuffle && questions.length > 1) {
