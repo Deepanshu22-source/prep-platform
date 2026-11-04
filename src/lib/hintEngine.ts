@@ -8,6 +8,8 @@
 export interface QuestionHint {
   title: string;
   content: string;
+  concept?: string;
+  strategy?: string;
   icon: string;
 }
 
@@ -50,18 +52,24 @@ function mathmlToLatex(mathTag: string): string {
     .replace(/<msup>\s*([^\s<]+)\s*([^\s<]+)\s*<\/msup>/gi, "{$1}^{$2}")
     .replace(/<msub>\s*<mrow>([\s\S]*?)<\/mrow>\s*<mrow>([\s\S]*?)<\/mrow>\s*<\/msub>/gi, "{$1}_{$2}")
     .replace(/<msub>\s*([^\s<]+)\s*([^\s<]+)\s*<\/msub>/gi, "{$1}_{$2}")
-    .replace(/<mi[^>]*>ρ<\/mi>|<mi[^>]*>&#961;<\/mi>/gi, "\\rho")
-    .replace(/<mi[^>]*>γ<\/mi>/gi, "\\gamma")
-    .replace(/<mi[^>]*>σ<\/mi>/gi, "\\sigma")
-    .replace(/<mi[^>]*>η<\/mi>/gi, "\\eta")
-    .replace(/<mi[^>]*>θ<\/mi>/gi, "\\theta")
-    .replace(/<mi[^>]*>ω<\/mi>/gi, "\\omega")
-    .replace(/<mi[^>]*>λ<\/mi>/gi, "\\lambda")
-    .replace(/<mi[^>]*>μ<\/mi>/gi, "\\mu")
-    .replace(/<mo[^>]*>∆<\/mo>|<mo[^>]*>&#8710;<\/mo>|<mo[^>]*>&#916;<\/mo>|<mi[^>]*>&#916;<\/mi>/gi, "\\Delta ")
-    .replace(/<mo[^>]*>&#215;<\/mo>/gi, " \\times ")
-    .replace(/<mo[^>]*>&#8658;<\/mo>/gi, " \\implies ")
-    .replace(/<mi[^>]*>&#8757;<\/mi>|<mo[^>]*>&#8757;<\/mo>/gi, " \\because ")
+    .replace(/<mi[^>]*>ρ<\/mi>|<mi[^>]*>&#961;<\/mi>|&#961;/gi, "\\rho")
+    .replace(/<mi[^>]*>γ<\/mi>|&#947;/gi, "\\gamma")
+    .replace(/<mi[^>]*>σ<\/mi>|&#963;/gi, "\\sigma")
+    .replace(/<mi[^>]*>η<\/mi>|&#951;/gi, "\\eta")
+    .replace(/<mi[^>]*>θ<\/mi>|&#952;/gi, "\\theta")
+    .replace(/<mi[^>]*>ω<\/mi>|&#969;/gi, "\\omega")
+    .replace(/<mi[^>]*>λ<\/mi>|&#955;/gi, "\\lambda")
+    .replace(/<mi[^>]*>μ<\/mi>|&#956;/gi, "\\mu")
+    .replace(/&#960;/gi, "\\pi")
+    .replace(/&#945;/gi, "\\alpha")
+    .replace(/&#946;/gi, "\\beta")
+    .replace(/<mo[^>]*>∆<\/mo>|<mo[^>]*>&#8710;<\/mo>|<mo[^>]*>&#916;<\/mo>|<mi[^>]*>&#916;<\/mi>|&#8710;|&#916;/gi, "\\Delta ")
+    .replace(/<mo[^>]*>&#215;<\/mo>|&#215;/gi, " \\times ")
+    .replace(/<mo[^>]*>&#8658;<\/mo>|&#8658;/gi, " \\implies ")
+    .replace(/<mi[^>]*>&#8757;<\/mi>|<mo[^>]*>&#8757;<\/mo>|&#8757;/gi, " \\because ")
+    .replace(/&#8734;/gi, "\\infty")
+    .replace(/&#177;/gi, "\\pm")
+    .replace(/&#176;/gi, "^{\\circ}")
     .replace(/<mi[^>]*>([a-zA-Z0-9]+)<\/mi>/gi, "$1")
     .replace(/<mn[^>]*>([0-9\.]+)<\/mn>/gi, "$1")
     .replace(/<mo[^>]*>([^<]+)<\/mo>/gi, "$1")

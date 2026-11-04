@@ -271,7 +271,7 @@ export async function getOrGenerateQuestionHint(
 
     const prompt = `
 You are an expert, pedagogical tutor for Indian competitive exams (NEET, JEE, UPSC, SSC, Banking, Boards).
-A student needs a strategic HINT to solve this question independently without looking at the answer key:
+A student needs a strategic 2-level progressive HINT to solve this question independently without looking at the answer key:
 
 Subject: ${subjectName}
 Chapter: ${chapterName}
@@ -280,19 +280,21 @@ Options: ${options.map((opt, i) => `${String.fromCharCode(65 + i)}: ${opt}`).joi
 Official Correct Answer: ${question.correctAnswer || "Not specified"}
 
 CRITICAL RULES FOR HINTS:
-1. STRICT ZERO-ANSWER-LEAK: NEVER reveal or state which option letter (A, B, C, D) is correct. NEVER state the final numeric or direct answer.
-2. For Conceptual / Non-Formula questions (Biology, History, Polity, English, Reasoning, Organic Chemistry):
-   - Provide a 1-2 sentence high-yield clue, memory hook, physiological pathway trigger, or elimination principle.
-3. For Numerical / Mathematical questions (Physics, Physical Chemistry, Math, Quant):
-   - State the governing formula or starting theorem in LaTeX wrapped in $...$ (or $$...$$) without substituting the final numbers.
-4. Maximum 2 sentences total.
-5. Select a single appropriate emoji icon (e.g. 🧬, 💡, 📐, ⚡, ⚖️, 🧭, 🔬).
+1. STRICT ZERO-ANSWER-LEAK: NEVER state or reveal which option letter (A, B, C, D) is correct. NEVER state the final numeric or direct answer.
+2. Level 1 ("concept"):
+   - For Numerical/Math/Physics: State the fundamental physical law, definition, or theorem with governing formula in LaTeX $...$.
+   - For Conceptual/Biology/Reasoning/English: Provide the core principle, physiological mechanism, or definition.
+3. Level 2 ("strategy"):
+   - State the first setup step, algebraic relationship, or elimination hook that shows how to begin solving.
+4. Keep each level to 1-2 concise sentences.
+5. Select an appropriate emoji icon (e.g. 🧬, ⚡, 💡, 📐, ⚖️, 🧭, 🔬).
 
 Return strict JSON:
 {
-  "title": "A 2-4 word specific hint title e.g. 'Pituitary Hormone Action' or 'Torque Equilibrium'",
-  "content": "The 1-2 sentence guiding nudge with KaTeX math if relevant.",
-  "icon": "💡"
+  "title": "A 2-4 word specific topic title (e.g. 'Meiosis I in Oogenesis' or 'Spring Constant and Length')",
+  "icon": "💡",
+  "concept": "1-2 sentence core concept or governing formula.",
+  "strategy": "1-2 sentence starting step or elimination strategy."
 }
 `;
 
@@ -310,12 +312,26 @@ Return strict JSON:
 
     let hintObj: QuestionHint;
     try {
-      hintObj = JSON.parse(clean);
+      const parsedJson = JSON.parse(clean);
+      hintObj = {
+        title: parsedJson.title || "Guiding Principle",
+        content: parsedJson.concept || parsedJson.content || "Apply the fundamental principles of this topic.",
+        concept: parsedJson.concept || parsedJson.content,
+        strategy: parsedJson.strategy,
+        icon: parsedJson.icon || "💡",
+      };
     } catch {
       const firstBrace = clean.indexOf("{");
       const lastBrace = clean.lastIndexOf("}");
       if (firstBrace !== -1 && lastBrace !== -1) {
-        hintObj = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        const parsedJson = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
+        hintObj = {
+          title: parsedJson.title || "Guiding Principle",
+          content: parsedJson.concept || parsedJson.content || "Apply the fundamental principles of this topic.",
+          concept: parsedJson.concept || parsedJson.content,
+          strategy: parsedJson.strategy,
+          icon: parsedJson.icon || "💡",
+        };
       } else {
         throw new Error("Invalid AI JSON format returned by Gemini for hint");
       }

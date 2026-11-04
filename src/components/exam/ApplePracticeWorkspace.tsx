@@ -285,6 +285,7 @@ export default function ApplePracticeWorkspace({
   const [showSprintCelebration, setShowSprintCelebration] = useState(false);
   const [hintsOpen, setHintsOpen] = useState<Record<string, boolean>>({});
   const [dynamicHints, setDynamicHints] = useState<Record<string, QuestionHint>>({});
+  const [revealedStrategy, setRevealedStrategy] = useState<Record<string, boolean>>({});
   const [hintLoading, setHintLoading] = useState<Record<string, boolean>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
@@ -746,7 +747,49 @@ export default function ApplePracticeWorkspace({
                       <div className="h-3.5 bg-amber-200/40 dark:bg-amber-800/30 rounded w-1/2" />
                     </div>
                   ) : currentHint ? (
-                    <MathText content={currentHint.content} className="text-zinc-900 dark:text-zinc-100" />
+                    <div className="space-y-2.5">
+                      <div>
+                        {currentHint.strategy && (
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80 dark:text-amber-400/85 mb-0.5">
+                            Clue 1 • Core Concept
+                          </div>
+                        )}
+                        <MathText
+                          content={currentHint.concept || currentHint.content}
+                          className="text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+
+                      {currentHint.strategy && (
+                        <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/40">
+                          {!revealedStrategy[activeQuestion.id] ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedStrategy((prev) => ({
+                                  ...prev,
+                                  [activeQuestion.id]: true,
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 hover:underline cursor-pointer transition-colors"
+                            >
+                              <span>Still stuck? Reveal Step 2 Strategy</span>
+                              <span className="text-amber-600 dark:text-amber-400">→</span>
+                            </button>
+                          ) : (
+                            <div className="space-y-1 animate-in fade-in duration-200">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80 dark:text-amber-400/85">
+                                Clue 2 • Solving Strategy
+                              </div>
+                              <MathText
+                                content={currentHint.strategy}
+                                className="text-zinc-900 dark:text-zinc-100"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="animate-pulse space-y-1.5 py-1">
                       <div className="h-3.5 bg-amber-200/60 dark:bg-amber-800/40 rounded w-3/4" />
