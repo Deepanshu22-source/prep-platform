@@ -267,7 +267,12 @@ function PrintPaperContent() {
                   (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
                 );
                 const rubric = isBoard && q.type === "SUBJECTIVE" ? parseBoardRubric(q.correctAnswer, qMarks) : null;
-                const isMcq = q.type !== "SUBJECTIVE" && (q.optA || q.optB);
+                const hasOptA = Boolean(q.optA && q.optA.trim());
+                const hasOptB = Boolean(q.optB && q.optB.trim());
+                const hasOptC = Boolean(q.optC && q.optC.trim());
+                const hasOptD = Boolean(q.optD && q.optD.trim());
+                const validOptionsCount = Number(hasOptA) + Number(hasOptB) + Number(hasOptC) + Number(hasOptD);
+                const isMcq = q.type !== "SUBJECTIVE" && validOptionsCount >= 2;
 
                 // Section Headers for Board Exams (Sections A to E) ONLY for full mocks
                 const showSectionHeader = isBoard && type === "full" && (
@@ -324,25 +329,25 @@ function PrintPaperContent() {
                     {/* MCQ Options (2-Column Clean Grid) */}
                     {isMcq && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pl-6 font-serif text-xs">
-                        {q.optA && (
+                        {hasOptA && (
                           <div className="flex items-start gap-2">
                             <span className="font-bold shrink-0">(A)</span>
                             <MathText content={q.optA} imageUrls={[]} className="text-zinc-800" />
                           </div>
                         )}
-                        {q.optB && (
+                        {hasOptB && (
                           <div className="flex items-start gap-2">
                             <span className="font-bold shrink-0">(B)</span>
                             <MathText content={q.optB} imageUrls={[]} className="text-zinc-800" />
                           </div>
                         )}
-                        {q.optC && (
+                        {hasOptC && (
                           <div className="flex items-start gap-2">
                             <span className="font-bold shrink-0">(C)</span>
                             <MathText content={q.optC} imageUrls={[]} className="text-zinc-800" />
                           </div>
                         )}
-                        {q.optD && (
+                        {hasOptD && (
                           <div className="flex items-start gap-2">
                             <span className="font-bold shrink-0">(D)</span>
                             <MathText content={q.optD} imageUrls={[]} className="text-zinc-800" />

@@ -7,7 +7,8 @@ import 'katex/dist/katex.min.css';
 import { 
   cleanBarcodeNoise, 
   cleanMarkingSchemeFromText, 
-  formatMatchColumns 
+  formatMatchColumns,
+  cleanOcrTypos
 } from '@/lib/questionSanitizer';
 
 interface MathTextProps {
@@ -19,9 +20,10 @@ interface MathTextProps {
 function formatQuestionTypography(content: string): string {
   if (!content) return "";
 
-  // 1. Clean barcode noise, leaked marking schemes, and format match columns
+  // 1. Clean barcode noise, leaked marking schemes, OCR typos, and format match columns
   let text = cleanBarcodeNoise(content);
   text = cleanMarkingSchemeFromText(text);
+  text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
 
   // 2. Separate block math and inline math so LaTeX environments are strictly preserved
@@ -42,14 +44,14 @@ function formatQuestionTypography(content: string): string {
 
     // Handle statement end followed immediately by next statement:
     // e.g. "in mature insulin. (ii) The insulin..." -> "in mature insulin.\n\n(ii) The insulin..."
-    res = res.replace(/([.!?])\s*(\((?:[ivxlcdm]+)\))\s+/gi, "$1\n\n$2 ");
+    res = res.replace(/([.!?\w])\s*(\((?:[ivxlcdm]+)\))\s+/gi, "$1\n\n$2 ");
 
     // B. Format Assertion / Reason / Statement labels
     res = res.replace(/([.:;?])\s+(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "$1\n\n$2");
     res = res.replace(/(?<!\n)\n\s*(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "\n\n$1");
 
     // C. Format Option lead-ins (e.g. "Options:", "Choose the correct option:")
-    res = res.replace(/([.!?])\s*(Options:|Choose the correct option:?|Select the correct (?:option|statement|answer):?)/gi, "$1\n\n$2");
+    res = res.replace(/([.!?\w])\s*(Options:|Choose the correct (?:option|match|statement):?|Select the correct (?:option|statement|answer):?)/gi, "$1\n\n$2");
 
     // D. Break lines before Match Column labels (e.g., P. Oxytocin, Q. Relaxin)
     res = res.replace(/([a-z0-9])\s+([P-S]\.\s+[A-Z])/g, "$1\n\n$2");
@@ -98,7 +100,7 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
     <div className={`math-content font-sans text-[1.05rem] leading-relaxed break-words [overflow-wrap:anywhere] ${baseTextColor} ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkMath]}
-        rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: false }]]}
+        rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: false, throwOnError: false }]]}
         components={{
           img: ({node, ...props}) => (
             <span className="block my-5 text-center">

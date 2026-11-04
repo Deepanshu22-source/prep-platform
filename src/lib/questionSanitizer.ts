@@ -3,12 +3,14 @@
  * 
  * Automatically cleans across the entire platform:
  * 1. Margin barcode / tracking numbers (e.g. 01111111111111111111111111112)
- * 2. Leaked marking schemes and examiner evaluation points (MS-19, = ½, [3 marks], etc.)
- * 3. Trapped multiple-choice options in question body -> extracted to optA..optD
- * 4. Broken match-the-following text layouts -> converted to clean Markdown tables
- * 5. Stray original question numbers (e.g. "6\n\nDraw...", "(a) (c) 5 (a) (a) How does...")
- * 6. Fragmented pseudo-questions that lack question prompts (cover sheets, answer keys, instructions)
- * 7. Leaked OR clauses and page headers inside option choices
+ * 2. Leaked marking schemes and examiner evaluation points (MS-19, Out-B-16, DPSVK, Ans, = ½, [3 marks], etc.)
+ * 3. Prepended KrutiDev/ShreeLip Hindi font garble on bilingual CBSE questions
+ * 4. Trailing paper set codes (.57/3/2 9, 57/3) and stray page headers (| P a g e)
+ * 5. Leaked next questions or OR clauses inside option choices
+ * 6. Trapped multiple-choice options in question body -> extracted to optA..optD
+ * 7. Broken match-the-following text layouts -> converted to clean Markdown tables
+ * 8. Stray original question numbers (e.g. "6\n\nDraw...", "(a) (c) (e) 8\n\n...")
+ * 9. Fragmented pseudo-questions that lack question prompts (cover sheets, answer keys, instructions)
  */
 
 export const INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER = [
@@ -65,9 +67,21 @@ export const INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER = [
 
   // Broken Scrape Fragments
   { text: { contains: "\n//\n" } },
+  { text: { contains: " // " } },
+  { text: { contains: " //\n" } },
   { text: { startsWith: "//\n(d) / " } },
   { text: { contains: "//\n\n12 MS-19" } },
-  { text: { startsWith: "57/" } }
+  { text: { startsWith: "57/" } },
+  { text: { contains: "=16\n1.\n-on-\n-on-" } },
+  { text: { contains: "(A) (B) (C) (D)" } },
+  { text: { startsWith: "(A) / " } },
+  { text: { startsWith: "(B) / " } },
+  { text: { startsWith: "(C) / " } },
+  { text: { startsWith: "(D) / " } },
+  { text: { startsWith: "A / " } },
+  { text: { startsWith: "B / " } },
+  { text: { startsWith: "C / " } },
+  { text: { startsWith: "D / " } }
 ];
 
 /**
@@ -76,18 +90,95 @@ export const INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER = [
 export function isPseudoQuestion(text: string | null | undefined): boolean {
   if (!text || typeof text !== "string") return true;
   const t = text.trim();
-  if (t.length < 20) return true;
+  if (t.length < 15) return true;
+
+  // Cover sheets
   if (/Candidates must write the Code on the title page|Time allowed: 3 hours|Series BVM|Series SSO|BIOLOGY \(Theory\)|PHYSICS \(Theory\)|CHEMISTRY \(Theory\)|MATHEMATICS \(Theory\)/i.test(t)) return true;
-  if (/carrying [23] marks each|Answers should be brief and to the point|General Instructions|Use of calculators is not allowed/i.test(t)) return true;
-  if (/^\([a-eA-E]\)\s*\/\s*/.test(t)) return true;
+  
+  // Paper instruction headers
+  if (/carrying [23] marks each|Answers should be brief and to the point|General Instructions|Use of calculators is not allowed|alternatives in such questions|mark(?:s)? each\./i.test(t)) return true;
+  
+  // Stray answer key lines
+  if (/^\(?\s*[a-eA-E\d]\s*\)?\s*\/\s*/.test(t)) return true;
   if (/^\([ivxIVX]+\)\s*\/\s*/.test(t)) return true;
+  if (/^\(?\s*[a-eA-E]\s*\)?\s*\/\s*(?:Leydig|Salmonella|ICSI|Neanderthal|Directional|Snail|Passive immunity|Cell-mediated|Father-IBi|Preventing|Aspergillus|Monoascus)/i.test(t)) return true;
+  if (/\b\/\/\s*(?:\([a-z\d]\)\s*\/|\n|$)/i.test(t)) return true;
+  if (/^,?\s*\(A\)\s*\(B\)\s*\(C\)\s*\(D\)\s*$/i.test(t)) return true;
+  if (/^=16\n/.test(t)) return true;
+  
+  // Multi-question blobs
   if (/IÊS>\s*[A-Z]|na Adí`|H\$m gwPmd|ZrMo Xem©E/i.test(t)) return true;
-  if (/^57\/\d+/i.test(t)) return true;
+  
+  // Pure KrutiDev font garbage without English text
+  if (!/[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(t) && /[\u00C0-\u00FF]|H\$|H«|{b|{d|{e/i.test(t)) return true;
+  
+  // Stray codes
+  if (/^\.?57\/\d+/i.test(t)) return true;
+
   return false;
 }
 
 /**
- * Clean option text: strips barcode noise, leaked OR clauses, and page header artifacts
+ * Fixes OCR scan typos commonly introduced by CBSE PDF scrapers
+ */
+export function cleanOcrTypos(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/\bsymms\b/gi, "symptoms")
+    .replace(/\buthe\b/gi, "up to the")
+    .replace(/\bufertiliz(?:ation|ed|ing)?\b/gi, "of fertilisation")
+    .replace(/\bufertilis(?:ation|ed|ing)?\b/gi, "of fertilisation")
+    .replace(/\borginate\b/gi, "originate")
+    .replace(/\bpollengrain\b/gi, "pollen grain")
+    .replace(/\bpreceeds\b/gi, "precedes")
+    .replace(/\bprocceds\b/gi, "proceeds")
+    .replace(/\bdevelopement\b/gi, "development")
+    .replace(/\bseperate\b/gi, "separate");
+}
+
+/**
+ * Strips prepended KrutiDev Hindi font garble on bilingual CBSE questions,
+ * preserving the authentic English question text.
+ */
+export function stripKrutiDevPrefix(text: string): string {
+  if (!text) return "";
+  const lines = text.split("\n");
+  let firstEnglishIdx = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (!l) continue;
+    // Check if line contains KrutiDev hallmarks
+    const isKruti = /[\u00C0-\u00FF]|H\$|H«|{b|{d|{e|Z§|namJ|à{V|AWdm|Hmo{e|~VmBE|nwZ|CËnm|VmW|M{M/i.test(l);
+    if (!isKruti && /^[A-Z\(\[\d][a-z0-9\s,\-\'\"]{8,}/i.test(l)) {
+      firstEnglishIdx = i;
+      break;
+    }
+  }
+
+  if (firstEnglishIdx > 0) {
+    return lines.slice(firstEnglishIdx).join("\n").trim();
+  }
+  return text;
+}
+
+/**
+ * Strips trailing paper codes (.57/3/2 9, 57/3) and stray page headers (| P a g e)
+ */
+export function cleanTrailingPaperCodes(text: string): string {
+  if (!text) return "";
+  let res = text.trim();
+  // Strip leading "| P a g e" or "Page X"
+  res = res.replace(/^[\|\s]*P\s*a\s*g\s*e\s*\n+/i, "");
+  // Strip leading "[" before question
+  res = res.replace(/^\[(?=\([a-z\d]\)|[A-Z])/i, "");
+  // Strip trailing paper set codes like ".57/3/2 9", ".57/B/1 9", "57/3", or trailing "["
+  res = res.replace(/(?:\n|\s+)(?:\.?\d{2}\/[A-Za-z0-9\/\-]+(?:\s+\d+)?|\b57\/\d+.*|\[)\s*$/i, "");
+  return res.trim();
+}
+
+/**
+ * Clean option text: strips barcode noise, leaked next questions, leaked OR clauses, and page header artifacts
  * strictly preserving legitimate words, numbers (16, 23, 32), and math.
  */
 export function cleanBarcodeNoise(str: string | null | undefined): string {
@@ -98,12 +189,13 @@ export function cleanBarcodeNoise(str: string | null | undefined): string {
     .replace(/\s*JJJJ\s*Page\s*\d+\s*$/i, "")
     .replace(/\s*Page\s*\d+\s*$/i, "")
     .replace(/\.\s*(?:OR|\*\*OR\*\*)\s+[A-Z].*$/i, "")
+    .replace(/\s+\d{1,2}\.\s+[A-Z].*$/g, "") // strip leaked next question (e.g. "(ii) and (iv) 7. About 15 mya...")
     .trim();
 }
 
 /**
  * Strips leading question numbering and repeated scrap fragments:
- * e.g. "6\n\nDraw...", "(a) (c) 5 (a) (a) How does...", "24. State...", "Q14. "
+ * e.g. "6\n\nDraw...", "=16\n", "(a) (c) (e) 8\n\n", "24. State...", "Q14. "
  * CRITICAL: NEVER strips bare numbers (e.g. "16", "23", "325")!
  */
 export function stripLeadingQuestionNumber(text: string): string {
@@ -111,6 +203,14 @@ export function stripLeadingQuestionNumber(text: string): string {
   let res = text.trim();
   // Strip leading leaked marks like "=16\n" or "4 + 1 = 5\n\n"
   res = res.replace(/^(?:=\s*\d+|\d+\s*\+\s*\d+\s*=\s*\d+)\s*\n+/g, "");
+  // Strip leading orphan number on standalone line before bracket (e.g. "7\n[(a)")
+  res = res.replace(/^\d{1,2}\s*\n+/g, "");
+  // Strip leading "[" before question or bracket like "[(a)"
+  res = res.replace(/^\[(?=\([a-z\d]\)|[A-Z])/i, "");
+  // Strip nested label clusters like "(a) (c) 5\n(a) (a) ", "(a) 5\n(a) (a) ", "(a) (i) 8\n(a) "
+  res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\b\d{1,2}\b)\s*){2,}(?=\([a-z\d]\)|[A-Z])/gi, "");
+  // If starts with repeated labels like "(a) (a) " -> keep single "(a) "
+  res = res.replace(/^(\([a-z\d]+\))\s+\1\s+/gi, "$1 ");
   // Strip clusters of repeated subsection labels like "(a) (c) (e) 8\n\n"
   res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\bQ?\d{1,2}[\.\:\-\)])\s*){2,}/gi, "");
   // Strip stray leading original question number on standalone line like "6\n\n" or "8\n\n"
@@ -128,12 +228,23 @@ export function stripLeadingQuestionNumber(text: string): string {
 export function cleanMarkingSchemeFromText(text: string): string {
   if (!text) return "";
 
-  // Check if text contains marking scheme tags
-  if (!/MS-\d+|D\d{2}(?:COMP)?\s*-|Correct diagram with:|Ans\.\s*=|\[\d+\s*marks?\]|=\s*½|Question Paper Code/i.test(text)) {
-    return text;
-  }
+  const isMarkingSchemeLine = (t: string) => {
+    return (
+      /^(?:\d+\s+)?(?:MS-\d+|D\d{2}|Out-[A-Z]-\d+|DPSVK)/i.test(t) ||
+      /^Question Paper Code/i.test(t) ||
+      /^Correct diagram with:/i.test(t) ||
+      /^Ans(?:\.|\s*\(?[a-z]\)?)?/i.test(t) ||
+      /^=\s*[½\d]/i.test(t) ||
+      /^\[\d+(?:\s*\+\s*\d+)*\s*marks?\]/i.test(t) ||
+      /The following diagram can be considered/i.test(t) ||
+      /^Sporopollenin\s*=/i.test(t) ||
+      /^Most resistant to high temperature/i.test(t) ||
+      /^Uncontrolled population growth/i.test(t) ||
+      /^Foetal sex determination/i.test(t) ||
+      /^Banned to legally check/i.test(t)
+    );
+  };
 
-  // Handle questions with an OR alternative
   const orSplit = text.split(/\b(?:OR|\*\*OR\*\*)\b/i);
   if (orSplit.length > 1) {
     const cleaned = orSplit.map(part => {
@@ -141,35 +252,22 @@ export function cleanMarkingSchemeFromText(text: string): string {
       const keep: string[] = [];
       for (const line of lines) {
         const t = line.trim();
-        if (/^(?:\d+\s+)?MS-\d+/i.test(t)) break;
-        if (/^D\d{2}(?:COMP)?\s*-\s*[\d\/\-]+/i.test(t)) break;
-        if (/^Question Paper Code/i.test(t)) break;
-        if (/^Correct diagram with:/i.test(t)) break;
-        if (/^Ans\./i.test(t)) break;
-        if (/^=\s*½/i.test(t)) break;
-        if (/^\[\d+\s*marks?\]/i.test(t)) break;
-        if (/The following diagram can be considered/i.test(t)) break;
+        if (isMarkingSchemeLine(t)) break;
         keep.push(line);
       }
       return keep.join("\n").trim();
     }).filter(Boolean);
 
-    return cleaned.join("\n\n**OR**\n\n");
+    let joined = cleaned.join("\n\n**OR**\n\n");
+    joined = joined.replace(/\n\s*\*\*\s*\n/g, "\n").trim();
+    return joined;
   }
 
-  // Single question with marking scheme appended
   const lines = text.split("\n");
   const keep: string[] = [];
   for (const line of lines) {
     const t = line.trim();
-    if (/^(?:\d+\s+)?MS-\d+/i.test(t)) break;
-    if (/^D\d{2}(?:COMP)?\s*-\s*[\d\/\-]+/i.test(t)) break;
-    if (/^Question Paper Code/i.test(t)) break;
-    if (/^Correct diagram with:/i.test(t)) break;
-    if (/^Ans\./i.test(t)) break;
-    if (/^=\s*½/i.test(t)) break;
-    if (/^\[\d+\s*marks?\]/i.test(t)) break;
-    if (/The following diagram can be considered/i.test(t)) break;
+    if (isMarkingSchemeLine(t)) break;
     keep.push(line);
   }
   return keep.join("\n").trim();
@@ -204,16 +302,19 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
   if (!q) return q;
 
   let text = q.text || "";
+  text = stripKrutiDevPrefix(text);
+  text = cleanTrailingPaperCodes(text);
   text = cleanBarcodeNoise(text);
   text = stripLeadingQuestionNumber(text);
   text = cleanMarkingSchemeFromText(text);
+  text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
 
-  let optA = cleanBarcodeNoise(q.optA) || null;
-  let optB = cleanBarcodeNoise(q.optB) || null;
-  let optC = cleanBarcodeNoise(q.optC) || null;
-  let optD = cleanBarcodeNoise(q.optD) || null;
-  let optE = cleanBarcodeNoise(q.optE) || null;
+  let optA = cleanOcrTypos(cleanBarcodeNoise(q.optA)) || null;
+  let optB = cleanOcrTypos(cleanBarcodeNoise(q.optB)) || null;
+  let optC = cleanOcrTypos(cleanBarcodeNoise(q.optC)) || null;
+  let optD = cleanOcrTypos(cleanBarcodeNoise(q.optD)) || null;
+  let optE = cleanOcrTypos(cleanBarcodeNoise(q.optE)) || null;
 
   // Extract trapped multiple-choice options from question body if optA/optB are empty
   if (!optA && !optB) {
@@ -222,10 +323,10 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
     if (match) {
       text = text.slice(0, match.index).trim();
       text = text.replace(/(?:\n|\s+)(?:Options:|Choose the correct (?:option|match):?)$/i, "").trim();
-      optA = cleanBarcodeNoise(match[1]) || null;
-      optB = cleanBarcodeNoise(match[2]) || null;
-      optC = cleanBarcodeNoise(match[3]) || null;
-      optD = cleanBarcodeNoise(match[4]) || null;
+      optA = cleanOcrTypos(cleanBarcodeNoise(match[1])) || null;
+      optB = cleanOcrTypos(cleanBarcodeNoise(match[2])) || null;
+      optC = cleanOcrTypos(cleanBarcodeNoise(match[3])) || null;
+      optD = cleanOcrTypos(cleanBarcodeNoise(match[4])) || null;
     }
   }
 
