@@ -348,6 +348,14 @@ export default function LibraryPage() {
       });
     } else if (sortBy === "ALPHA") {
       list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    } else {
+      // Default: Strict NCERT Syllabus Order (Class 11: 101-199, Class 12: 201-299)
+      list.sort((a, b) => {
+        const ordA = typeof a.orderIndex === "number" ? a.orderIndex : 999;
+        const ordB = typeof b.orderIndex === "number" ? b.orderIndex : 999;
+        if (ordA !== ordB) return ordA - ordB;
+        return (a.name || "").localeCompare(b.name || "");
+      });
     }
 
     return list;
@@ -651,7 +659,7 @@ export default function LibraryPage() {
               >
                 <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
                 <span>
-                  Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : "Default"}
+                  Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : "NCERT Order"}
                 </span>
               </button>
             </div>

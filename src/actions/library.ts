@@ -3,45 +3,12 @@
 import { prisma } from "@/lib/prisma";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer";
+import { getNcertChapterMeta } from "@/lib/ncertTaxonomy";
 
 // 5-minute in-memory cache for library taxonomy
 const libraryCache = new Map<string, { timestamp: number; data: any }>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_VERSION = "v5";
-
-function determineClassLevel(chapterName: string): 11 | 12 {
-  const c = chapterName.toLowerCase();
-  if (
-    c.includes("electrostat") || c.includes("current elect") || c.includes("magnet") || 
-    c.includes("electromagnetic") || c.includes("alternating current") || c.includes("optics") || 
-    c.includes("dual nature") || c.includes("atoms") || c.includes("nuclei") || c.includes("semiconductor") ||
-    c.includes("solution") || c.includes("electrochem") || c.includes("kinetics") || c.includes("d and f") ||
-    c.includes("coordination") || c.includes("haloalkane") || c.includes("alcohol") || c.includes("aldehyde") ||
-    c.includes("amine") || c.includes("biomolecule") ||
-    c.includes("reproduction") || c.includes("inheritance") || c.includes("evolution") || c.includes("health") ||
-    c.includes("microbe") || c.includes("biotech") || c.includes("ecosystem") || c.includes("biodiversity") ||
-    c.includes("integral") || c.includes("differential") || c.includes("matrix") || c.includes("matrices") ||
-    c.includes("determinant") || c.includes("vector") || c.includes("linear program") || c.includes("continuity")
-  ) {
-    return 12;
-  }
-  if (
-    c.includes("unit") || c.includes("dimension") || c.includes("motion") || c.includes("laws of motion") || 
-    c.includes("work") || c.includes("energy") || c.includes("gravitat") || c.includes("solid") || 
-    c.includes("fluid") || c.includes("thermal") || c.includes("thermodynam") || c.includes("kinetic") || 
-    c.includes("oscillation") || c.includes("wave") || c.includes("rotat") || c.includes("collision") ||
-    c.includes("structure of atom") || c.includes("periodic") || c.includes("bonding") || c.includes("equilib") ||
-    c.includes("redox") || c.includes("hydrocarbon") || c.includes("s-block") || c.includes("p-block") ||
-    c.includes("set") || c.includes("trigonometr") || c.includes("complex number") || c.includes("inequalit") ||
-    c.includes("permutation") || c.includes("combination") || c.includes("binomial") || c.includes("sequence") ||
-    c.includes("series") || c.includes("straight line") || c.includes("conic") || c.includes("limit") ||
-    c.includes("living world") || c.includes("biological class") || c.includes("plant kingdom") || c.includes("animal kingdom") ||
-    c.includes("morphology") || c.includes("anatomy") || c.includes("cell") || c.includes("photosynthesis") || c.includes("respiration")
-  ) {
-    return 11;
-  }
-  return 12;
-}
+const CACHE_VERSION = "v7";
 
 export async function getLibraryData(targetExam: string) {
   try {
@@ -348,7 +315,7 @@ export async function getLibraryData(targetExam: string) {
         sub.chapters.forEach(chap => {
           const questionCount = countMap.get(chap.id) || 0;
           const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
-          const classLevel = determineClassLevel(chap.name);
+          const ncert = getNcertChapterMeta(chap.name, sub.name);
           if (chap.sectionId === null) {
             allFormattedItems.push({
               id: chap.id,
@@ -358,7 +325,9 @@ export async function getLibraryData(targetExam: string) {
               progress: 0, 
               questionCount: questionCount,
               weightage,
-              classLevel,
+              classLevel: ncert.classLevel,
+              orderIndex: ncert.orderIndex,
+              unit: ncert.unit,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 
@@ -400,7 +369,7 @@ export async function getLibraryData(targetExam: string) {
           sec.chapters.forEach(chap => {
             const questionCount = countMap.get(chap.id) || 0;
             const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
-            const classLevel = determineClassLevel(chap.name);
+            const ncert = getNcertChapterMeta(chap.name, sub.name);
             allFormattedItems.push({
               id: chap.id,
               subject: sub.name,
@@ -410,7 +379,9 @@ export async function getLibraryData(targetExam: string) {
               progress: 0, 
               questionCount: questionCount,
               weightage,
-              classLevel,
+              classLevel: ncert.classLevel,
+              orderIndex: ncert.orderIndex,
+              unit: ncert.unit,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 
