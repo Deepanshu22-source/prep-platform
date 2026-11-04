@@ -95,7 +95,7 @@ export default function LibraryPage() {
 
   // High-Yield MARKS Filters
   const [classFilter, setClassFilter] = useState<"ALL" | 11 | 12>("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS" | "REDUCED" | "REMOVED">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<"DEFAULT" | "WEIGHTAGE" | "ALPHA">("DEFAULT");
   const [showWeightage, setShowWeightage] = useState<boolean>(true);
@@ -329,12 +329,23 @@ export default function LibraryPage() {
       list = list.filter(item => item.classLevel === classFilter);
     }
 
-    // 3. Status Filter (Not Started vs In Progress)
+    // 3. Status Filter (Not Started vs In Progress vs Reduced vs Removed)
     if (statusFilter !== "ALL") {
       list = list.filter(item => {
-        const p = savedProgressMap[item.id]?.solved || 0;
-        if (statusFilter === "NOT_STARTED") return p === 0;
-        if (statusFilter === "IN_PROGRESS") return p > 0;
+        if (statusFilter === "NOT_STARTED") {
+          const p = savedProgressMap[item.id]?.solved || 0;
+          return p === 0;
+        }
+        if (statusFilter === "IN_PROGRESS") {
+          const p = savedProgressMap[item.id]?.solved || 0;
+          return p > 0;
+        }
+        if (statusFilter === "REDUCED") {
+          return item.status === "REDUCED";
+        }
+        if (statusFilter === "REMOVED") {
+          return item.status === "REMOVED";
+        }
         return true;
       });
     }
@@ -648,6 +659,28 @@ export default function LibraryPage() {
               >
                 In Progress
               </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter(prev => prev === "REDUCED" ? "ALL" : "REDUCED")}
+                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                  statusFilter === "REDUCED"
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold shadow-xs"
+                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                }`}
+              >
+                Reduced
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter(prev => prev === "REMOVED" ? "ALL" : "REMOVED")}
+                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                  statusFilter === "REMOVED"
+                    ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-semibold shadow-xs"
+                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                }`}
+              >
+                Removed
+              </button>
             </div>
 
             {/* Sort Toggle */}
@@ -768,8 +801,14 @@ export default function LibraryPage() {
                           )}
 
                           {chap.status === "REDUCED" && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-medium">
                               Reduced
+                            </span>
+                          )}
+
+                          {chap.status === "REMOVED" && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium">
+                              Removed
                             </span>
                           )}
                         </div>
