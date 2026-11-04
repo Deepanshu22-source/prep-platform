@@ -7,7 +7,41 @@ import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer"
 // 5-minute in-memory cache for library taxonomy
 const libraryCache = new Map<string, { timestamp: number; data: any }>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
+
+function determineClassLevel(chapterName: string): 11 | 12 {
+  const c = chapterName.toLowerCase();
+  if (
+    c.includes("electrostat") || c.includes("current elect") || c.includes("magnet") || 
+    c.includes("electromagnetic") || c.includes("alternating current") || c.includes("optics") || 
+    c.includes("dual nature") || c.includes("atoms") || c.includes("nuclei") || c.includes("semiconductor") ||
+    c.includes("solution") || c.includes("electrochem") || c.includes("kinetics") || c.includes("d and f") ||
+    c.includes("coordination") || c.includes("haloalkane") || c.includes("alcohol") || c.includes("aldehyde") ||
+    c.includes("amine") || c.includes("biomolecule") ||
+    c.includes("reproduction") || c.includes("inheritance") || c.includes("evolution") || c.includes("health") ||
+    c.includes("microbe") || c.includes("biotech") || c.includes("ecosystem") || c.includes("biodiversity") ||
+    c.includes("integral") || c.includes("differential") || c.includes("matrix") || c.includes("matrices") ||
+    c.includes("determinant") || c.includes("vector") || c.includes("linear program") || c.includes("continuity")
+  ) {
+    return 12;
+  }
+  if (
+    c.includes("unit") || c.includes("dimension") || c.includes("motion") || c.includes("laws of motion") || 
+    c.includes("work") || c.includes("energy") || c.includes("gravitat") || c.includes("solid") || 
+    c.includes("fluid") || c.includes("thermal") || c.includes("thermodynam") || c.includes("kinetic") || 
+    c.includes("oscillation") || c.includes("wave") || c.includes("rotat") || c.includes("collision") ||
+    c.includes("structure of atom") || c.includes("periodic") || c.includes("bonding") || c.includes("equilib") ||
+    c.includes("redox") || c.includes("hydrocarbon") || c.includes("s-block") || c.includes("p-block") ||
+    c.includes("set") || c.includes("trigonometr") || c.includes("complex number") || c.includes("inequalit") ||
+    c.includes("permutation") || c.includes("combination") || c.includes("binomial") || c.includes("sequence") ||
+    c.includes("series") || c.includes("straight line") || c.includes("conic") || c.includes("limit") ||
+    c.includes("living world") || c.includes("biological class") || c.includes("plant kingdom") || c.includes("animal kingdom") ||
+    c.includes("morphology") || c.includes("anatomy") || c.includes("cell") || c.includes("photosynthesis") || c.includes("respiration")
+  ) {
+    return 11;
+  }
+  return 12;
+}
 
 export async function getLibraryData(targetExam: string) {
   try {
@@ -156,8 +190,8 @@ export async function getLibraryData(targetExam: string) {
       NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER
     };
 
-    // Parallel execution: fetch grouped question counts by chapter and by shift
-    const [chapterCounts, groupedQuestions] = await Promise.all([
+    // Parallel execution: fetch grouped question counts by chapter, by shift, and by year
+    const [chapterCounts, groupedQuestions, chapterYearCounts] = await Promise.all([
       prisma.question.groupBy({
         by: ["chapterId"],
         _count: { id: true },
@@ -181,13 +215,54 @@ export async function getLibraryData(targetExam: string) {
               { year: "desc" },
               { shift: "asc" }
             ]
-          })
+          }),
+      prisma.question.groupBy({
+        by: ["chapterId", "year"],
+        _count: { id: true },
+        where: {
+          examPhaseId: phase.id,
+          year: { in: [2024, 2025, 2026] },
+          ...invalidQuestionsFilter
+        }
+      })
     ]);
 
     const countMap = new Map<string, number>();
     for (const c of chapterCounts) {
       countMap.set(c.chapterId, c._count.id);
     }
+
+    const yearWeightageMap = new Map<string, { y2026: number; y2025: number; y2024: number; trend: "UP" | "DOWN" | "SAME" }>();
+    for (const c of chapterYearCounts) {
+      if (!c.chapterId) continue;
+      if (!yearWeightageMap.has(c.chapterId)) {
+        yearWeightageMap.set(c.chapterId, { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" });
+      }
+      const item = yearWeightageMap.get(c.chapterId)!;
+      if (c.year === 2026) item.y2026 = c._count.id;
+      if (c.year === 2025) item.y2025 = c._count.id;
+      if (c.year === 2024) item.y2024 = c._count.id;
+    }
+
+    for (const entry of yearWeightageMap.values()) {
+      if (entry.y2026 > entry.y2025) entry.trend = "UP";
+      else if (entry.y2026 < entry.y2025 && entry.y2026 > 0) entry.trend = "DOWN";
+      else if (entry.y2025 > entry.y2024) entry.trend = "UP";
+      else if (entry.y2025 < entry.y2024 && entry.y2025 > 0) entry.trend = "DOWN";
+      else entry.trend = "SAME";
+    }
+
+    const allYears = groupedQuestions.map((g: any) => g.year).filter(Boolean);
+    const minYear = allYears.length ? Math.min(...allYears) : 2015;
+    const maxYear = allYears.length ? Math.max(...allYears) : 2026;
+    const totalQuestionsCount = Array.from(countMap.values()).reduce((a, b) => a + b, 0);
+
+    const examMeta = {
+      name: phase.name,
+      yearRange: `${maxYear} - ${minYear}`,
+      totalPapers: groupedQuestions.length,
+      totalQuestions: totalQuestionsCount,
+    };
 
     // Add a 'Full Mocks' filter tab to the UI
     const subjects = ["All", "Full Mocks", ...phase.subjects.map(s => s.name)];
@@ -272,6 +347,8 @@ export async function getLibraryData(targetExam: string) {
       if (sub.chapters) {
         sub.chapters.forEach(chap => {
           const questionCount = countMap.get(chap.id) || 0;
+          const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
+          const classLevel = determineClassLevel(chap.name);
           if (chap.sectionId === null) {
             allFormattedItems.push({
               id: chap.id,
@@ -280,6 +357,8 @@ export async function getLibraryData(targetExam: string) {
               status: chap.status || null,
               progress: 0, 
               questionCount: questionCount,
+              weightage,
+              classLevel,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 
@@ -320,6 +399,8 @@ export async function getLibraryData(targetExam: string) {
           // Add Chapter Tests for this Section
           sec.chapters.forEach(chap => {
             const questionCount = countMap.get(chap.id) || 0;
+            const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
+            const classLevel = determineClassLevel(chap.name);
             allFormattedItems.push({
               id: chap.id,
               subject: sub.name,
@@ -328,6 +409,8 @@ export async function getLibraryData(targetExam: string) {
               sectionName: sec.name,
               progress: 0, 
               questionCount: questionCount,
+              weightage,
+              classLevel,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 
@@ -341,7 +424,7 @@ export async function getLibraryData(targetExam: string) {
       } 
     });
 
-    const result = { subjects, chapters: allFormattedItems, error: null };
+    const result = { subjects, chapters: allFormattedItems, examMeta, error: null };
     libraryCache.set(cacheKey, { timestamp: Date.now(), data: result });
 
     // Background server cache pre-warming for sibling phases
