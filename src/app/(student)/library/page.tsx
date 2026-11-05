@@ -668,72 +668,37 @@ export default function LibraryPage() {
                   })}
                 </>
               ) : (
-                // Multi-Subject Competitive Exams (JEE, NEET, RRB NTPC, SSC CGL) - Year Archive Stacks
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedYearFilter("ALL")}
-                    className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                // Multi-Subject Competitive Exams (JEE, NEET, RRB NTPC, SSC CGL) - Clean Archives Category
+                <button
+                  type="button"
+                  onClick={() => setSelectedYearFilter("ALL")}
+                  className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                    selectedYearFilter === "ALL"
+                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                      : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                       selectedYearFilter === "ALL"
-                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
-                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        selectedYearFilter === "ALL"
-                          ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
-                          : "bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
-                      }`}>
-                        <FileText className="w-4 h-4" />
-                      </div>
-                      <span className="text-sm font-bold truncate">All Shift Papers</span>
-                    </div>
-                    <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
-                      selectedYearFilter === "ALL"
-                        ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
-                        : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                        ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                        : "bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
                     }`}>
-                      {fullPaperTests.length}
-                    </span>
-                  </button>
-
-                  {availableFullYears.map((yr) => {
-                    const isSelected = selectedYearFilter === yr;
-                    const count = yearCountMap[yr] || 0;
-
-                    return (
-                      <button
-                        key={yr}
-                        type="button"
-                        onClick={() => setSelectedYearFilter(yr)}
-                        className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
-                          isSelected
-                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
-                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
-                              : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
-                          }`}>
-                            <Calendar className="w-4 h-4" />
-                          </div>
-                          <span className="text-sm font-bold truncate">{yr} Official Shifts</span>
-                        </div>
-                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
-                          isSelected
-                            ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
-                            : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
-                        }`}>
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </>
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-sm font-bold truncate block">Official Shift Papers</span>
+                      <span className="text-[10px] text-zinc-400 font-mono block">Complete Exam Archives</span>
+                    </div>
+                  </div>
+                  <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md shrink-0 ${
+                    selectedYearFilter === "ALL"
+                      ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                      : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                  }`}>
+                    {fullPaperTests.length}
+                  </span>
+                </button>
               )
             ) : (
               // CHAPTER & SECTIONAL MODES
@@ -838,13 +803,13 @@ export default function LibraryPage() {
               </div>
 
               {/* Full Papers Filter Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08]">
-                <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] min-w-0">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x py-0.5 min-w-0 flex-1 whitespace-nowrap">
                   {/* Year Filter Chips */}
                   <button
                     type="button"
                     onClick={() => setSelectedYearFilter("ALL")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer shrink-0 ${
                       selectedYearFilter === "ALL"
                         ? "bg-blue-600 text-white shadow-xs"
                         : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
@@ -857,7 +822,7 @@ export default function LibraryPage() {
                       key={yr}
                       type="button"
                       onClick={() => setSelectedYearFilter(yr)}
-                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer shrink-0 ${
                         selectedYearFilter === yr
                           ? "bg-blue-600 text-white shadow-xs"
                           : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
@@ -868,14 +833,14 @@ export default function LibraryPage() {
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setSortBy(prev => prev === "ALPHA" ? "DEFAULT" : "ALPHA")}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer shrink-0"
                   >
                     <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
+                    <span className="hidden sm:inline">{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
                   </button>
                 </div>
               </div>
@@ -950,11 +915,10 @@ export default function LibraryPage() {
                         onClick={() => router.push(paper.url)}
                         className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
                       >
-                        {/* Left: Year Badge & Paper Metadata */}
+                        {/* Left: Square Number Badge & Paper Name */}
                         <div className="flex items-center gap-3.5 min-w-0 pr-2">
-                          <div className="w-10 h-10 rounded-xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex flex-col items-center justify-center shrink-0">
-                            <span className="text-[11px] font-mono font-black leading-none">{paper.year || "PYQ"}</span>
-                            <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-tighter leading-none mt-0.5">SHIFT</span>
+                          <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]">
+                            {idx + 1}
                           </div>
 
                           <div className="min-w-0">
@@ -962,12 +926,6 @@ export default function LibraryPage() {
                               <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                                 {paper.name}
                               </h3>
-
-                              {paper.shift && (
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 font-semibold border border-zinc-200/60 dark:border-white/[0.06]">
-                                  {paper.shift}
-                                </span>
-                              )}
 
                               {paper.subjectName && paper.subjectName !== "Full Mock" && (
                                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-500/20">
