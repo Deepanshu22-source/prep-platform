@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import { getLibraryData } from "@/actions/library";
 import { isBoardExam } from "@/lib/boardExam";
@@ -24,7 +25,10 @@ import {
   ArrowRight,
   TrendingUp,
   TrendingDown,
-  Bookmark
+  Bookmark,
+  Calendar,
+  Clock,
+  Play
 } from "lucide-react";
 import DownloadPaperModal from "@/components/exam/DownloadPaperModal";
 import ChapterSprintModal from "@/components/exam/ChapterSprintModal";
@@ -83,6 +87,7 @@ function getSubjectColor(name: string) {
 const clientTaxonomyCache = new Map<string, any>();
 
 export default function LibraryPage() {
+  const router = useRouter();
   const { targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
   const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
@@ -103,6 +108,11 @@ export default function LibraryPage() {
 
   const isCurrentExamBoard = isBoardExam(targetExam);
   const showClassFilter = examMeta?.hasClassLevels ?? hasClassLevelCurriculum(targetExam);
+
+  // Reset search and filters when switching mode
+  useEffect(() => {
+    setSearchQuery("");
+  }, [activeMode]);
 
   // Saved chapter progress loaded from localStorage
   const [savedProgressMap, setSavedProgressMap] = useState<Record<string, { solved: number; total?: number }>>({});
@@ -233,58 +243,111 @@ export default function LibraryPage() {
   const sectionalExams = useMemo(() => dbChapters.filter(c => c.id.startsWith("section-") || c.id.startsWith("subject-")), [dbChapters]);
   const chapterExams = useMemo(() => dbChapters.filter(c => c.id !== "full-exam" && !c.id.startsWith("section-") && !c.id.startsWith("subject-")), [dbChapters]);
 
-  // Available Subjects for Full Official Shift Papers
+  // Full Paper Tests Array from Database
+  const fullPaperTests = useMemo(() => {
+    return (fullExams[0]?.tests || []) as Array<{
+      name: string;
+      subjectName: string;
+      subjectId?: string;
+      year: number;
+      shift: string;
+      questionCount: number;
+      status: string;
+      score: string;
+      isBoard: boolean;
+      url: string;
+    }>;
+  }, [fullExams]);
+
+  // Available Subjects for Full Official Shift Papers (e.g. CBSE 12th Board)
   const availableFullSubjects = useMemo(() => {
-    if (!fullExams[0]?.tests) return [];
     const subs = Array.from(
       new Set(
-        fullExams[0].tests
-          .map((t: any) => t.subjectName)
-          .filter((s: any) => Boolean(s) && s !== "Full Mock")
+        fullPaperTests
+          .map((t) => t.subjectName)
+          .filter((s) => Boolean(s) && s !== "Full Mock")
       )
-    ) as string[];
+    );
     return subs;
-  }, [fullExams]);
+  }, [fullPaperTests]);
 
   // Available Years for Full Official Shift Papers
   const availableFullYears = useMemo(() => {
-    if (!fullExams[0]?.tests) return [];
-    let tests = fullExams[0].tests;
+    let tests = fullPaperTests;
     if (selectedFullSubjectFilter !== "ALL") {
-      tests = tests.filter((t: any) => t.subjectName === selectedFullSubjectFilter);
+      tests = tests.filter((t) => t.subjectName === selectedFullSubjectFilter);
     }
-    const yrs = Array.from(new Set(tests.map((t: any) => t.year).filter(Boolean))) as number[];
+    const yrs = Array.from(new Set(tests.map((t) => t.year).filter(Boolean))) as number[];
     return yrs.sort((a: number, b: number) => b - a);
-  }, [fullExams, selectedFullSubjectFilter]);
+  }, [fullPaperTests, selectedFullSubjectFilter]);
 
-  // Filter fullExams tests
-  const processedFullExams = useMemo(() => {
-    if (!fullExams[0]) return [];
-    let allTests = fullExams[0].tests || [];
+  // Year paper counts for badges
+  const yearCountMap = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const t of fullPaperTests) {
+      if (t.year) {
+        map[t.year] = (map[t.year] || 0) + 1;
+      }
+    }
+    return map;
+  }, [fullPaperTests]);
+
+  // Subject paper counts for badges
+  const subjectCountMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const t of fullPaperTests) {
+      const s = t.subjectName || "Full Mock";
+      map[s] = (map[s] || 0) + 1;
+    }
+    return map;
+  }, [fullPaperTests]);
+
+  // Filtered & Sorted Full Official Shift Papers
+  const filteredFullPapers = useMemo(() => {
+    if (activeMode !== "FULL") return [];
+    let tests = [...fullPaperTests];
 
     if (selectedFullSubjectFilter !== "ALL") {
-      allTests = allTests.filter((t: any) => t.subjectName === selectedFullSubjectFilter);
+      tests = tests.filter((t) => t.subjectName === selectedFullSubjectFilter);
     }
 
     if (selectedYearFilter !== "ALL") {
-      allTests = allTests.filter((t: any) => t.year === selectedYearFilter);
+      tests = tests.filter((t) => t.year === selectedYearFilter);
     }
 
-    return [{
-      ...fullExams[0],
-      tests: allTests
-    }];
-  }, [fullExams, selectedFullSubjectFilter, selectedYearFilter]);
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      tests = tests.filter(
+        (t) =>
+          (t.name || "").toLowerCase().includes(q) ||
+          (t.shift || "").toLowerCase().includes(q) ||
+          String(t.year).includes(q)
+      );
+    }
 
-  let currentList = chapterExams;
-  if (activeMode === "FULL") currentList = processedFullExams;
-  else if (activeMode === "SECTIONAL") currentList = sectionalExams;
+    if (sortBy === "ALPHA") {
+      tests.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    } else {
+      // Default: Newest year first, then shift
+      tests.sort((a, b) => {
+        if (b.year !== a.year) return (b.year || 0) - (a.year || 0);
+        return (a.shift || "").localeCompare(b.shift || "");
+      });
+    }
+
+    return tests;
+  }, [activeMode, fullPaperTests, selectedFullSubjectFilter, selectedYearFilter, searchQuery, sortBy]);
+
+  // Current list for Chapter and Sectional modes
+  const currentList = useMemo(() => {
+    if (activeMode === "SECTIONAL") return sectionalExams;
+    return chapterExams;
+  }, [activeMode, sectionalExams, chapterExams]);
 
   // Calculate total questions in current active mode
   const totalQuestionsInMode = useMemo(() => {
     if (activeMode === "FULL") {
-      const tests = processedFullExams[0]?.tests || [];
-      return tests.reduce((acc: number, t: any) => acc + (t.questionCount || 0), 0);
+      return fullPaperTests.reduce((acc, t) => acc + (t.questionCount || 0), 0);
     }
     let total = 0;
     for (const item of currentList) {
@@ -296,7 +359,7 @@ export default function LibraryPage() {
       }
     }
     return total;
-  }, [activeMode, processedFullExams, currentList]);
+  }, [activeMode, fullPaperTests, currentList]);
 
   // Group by Subject
   const groupedData = useMemo(() => {
@@ -523,57 +586,203 @@ export default function LibraryPage() {
             </div>
           </div>
 
-          {/* Vertical Subject Selector Stack */}
+          {/* Vertical Subject / Paper Selector Stack */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
-              Subjects
+              {activeMode === "FULL"
+                ? availableFullSubjects.length > 0
+                  ? "Subjects"
+                  : "Official Archives"
+                : "Subjects"}
             </div>
 
-            {subjectNames.map((subj) => {
-              const isSelected = expandedSubject === subj;
-              const Icon = getSubjectIcon(subj);
-              const color = getSubjectColor(subj);
-              const count = groupedData[subj]?.length || 0;
-
-              return (
-                <button
-                  key={subj}
-                  type="button"
-                  onClick={() => setExpandedSubject(subj)}
-                  className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
-                    isSelected
-                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
-                      : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                      isSelected
-                        ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
-                        : `${color.bg} ${color.text} border ${color.border}`
-                    }`}>
-                      <Icon className="w-4 h-4" />
+            {activeMode === "FULL" ? (
+              // FULL PAPERS SIDEBAR
+              availableFullSubjects.length > 0 ? (
+                // Board Exam with Subject breakdown (e.g. CBSE 12th)
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFullSubjectFilter("ALL")}
+                    className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                      selectedFullSubjectFilter === "ALL"
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        selectedFullSubjectFilter === "ALL"
+                          ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                          : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                      }`}>
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-bold truncate">All Official Papers</span>
                     </div>
-                    <span className="text-sm font-bold truncate">
-                      {subj}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
-                      isSelected
+                      selectedFullSubjectFilter === "ALL"
                         ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
                         : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
                     }`}>
-                      {count}
+                      {fullPaperTests.length}
                     </span>
-                    <ChevronRight className={`w-4 h-4 transition-transform ${
-                      isSelected ? "translate-x-0.5 text-inherit" : "text-zinc-400 group-hover:translate-x-0.5"
-                    }`} />
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+
+                  {availableFullSubjects.map((subj) => {
+                    const isSelected = selectedFullSubjectFilter === subj;
+                    const Icon = getSubjectIcon(subj);
+                    const color = getSubjectColor(subj);
+                    const count = subjectCountMap[subj] || 0;
+
+                    return (
+                      <button
+                        key={subj}
+                        type="button"
+                        onClick={() => setSelectedFullSubjectFilter(subj)}
+                        className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                              : `${color.bg} ${color.text} border ${color.border}`
+                          }`}>
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span className="text-sm font-bold truncate">{subj}</span>
+                        </div>
+                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                          isSelected
+                            ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                        }`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              ) : (
+                // Multi-Subject Competitive Exams (JEE, NEET, RRB NTPC, SSC CGL) - Year Archive Stacks
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYearFilter("ALL")}
+                    className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                      selectedYearFilter === "ALL"
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        selectedYearFilter === "ALL"
+                          ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                          : "bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
+                      }`}>
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-bold truncate">All Shift Papers</span>
+                    </div>
+                    <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                      selectedYearFilter === "ALL"
+                        ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                        : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                    }`}>
+                      {fullPaperTests.length}
+                    </span>
+                  </button>
+
+                  {availableFullYears.map((yr) => {
+                    const isSelected = selectedYearFilter === yr;
+                    const count = yearCountMap[yr] || 0;
+
+                    return (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setSelectedYearFilter(yr)}
+                        className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                              : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                          }`}>
+                            <Calendar className="w-4 h-4" />
+                          </div>
+                          <span className="text-sm font-bold truncate">{yr} Official Shifts</span>
+                        </div>
+                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                          isSelected
+                            ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                        }`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              )
+            ) : (
+              // CHAPTER & SECTIONAL MODES
+              subjectNames.map((subj) => {
+                const isSelected = expandedSubject === subj;
+                const Icon = getSubjectIcon(subj);
+                const color = getSubjectColor(subj);
+                const count = groupedData[subj]?.length || 0;
+
+                return (
+                  <button
+                    key={subj}
+                    type="button"
+                    onClick={() => setExpandedSubject(subj)}
+                    className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                      isSelected
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        isSelected
+                          ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                          : `${color.bg} ${color.text} border ${color.border}`
+                      }`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-bold truncate">
+                        {subj}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md ${
+                        isSelected
+                          ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                          : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                      }`}>
+                        {count}
+                      </span>
+                      <ChevronRight className={`w-4 h-4 transition-transform ${
+                        isSelected ? "translate-x-0.5 text-inherit" : "text-zinc-400 group-hover:translate-x-0.5"
+                      }`} />
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
 
           {/* Test Series & Feature Highlight Widget */}
@@ -589,316 +798,563 @@ export default function LibraryPage() {
         </aside>
 
         {/* ================================================================ */}
-        {/* RIGHT COLUMN: CHAPTER WORKSTATION & HIGH-DENSITY LIST            */}
+        {/* RIGHT COLUMN: FULL PAPERS WORKSTATION OR CHAPTER WORKSTATION      */}
         {/* ================================================================ */}
         <main className="space-y-4 min-w-0">
           
-          {/* Workstation Header & Search */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                <span>{expandedSubject || "Subject"} PYQs</span>
-                <span className="text-xs font-mono font-normal text-zinc-400 dark:text-zinc-500">
-                  ({activeSubjectChapters.length} Chapters)
-                </span>
-              </h2>
-            </div>
-
-            {/* Instant Search Bar */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search chapter..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
-              />
-            </div>
-          </div>
-
-          {/* MARKS High-Yield Filter Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Class 11 vs Class 12 Switcher (ONLY for multi-class entrance exams: JEE, NEET, BITSAT) */}
-              {showClassFilter && (
-                <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/60 dark:border-white/[0.06]">
-                  <button
-                    type="button"
-                    onClick={() => setClassFilter("ALL")}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      classFilter === "ALL"
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    All Classes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setClassFilter(11)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      classFilter === 11
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Class 11
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setClassFilter(12)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      classFilter === 12
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    Class 12
-                  </button>
-                </div>
-              )}
-
-              {/* Status Filters */}
-              <button
-                type="button"
-                onClick={() => setStatusFilter(prev => prev === "NOT_STARTED" ? "ALL" : "NOT_STARTED")}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                  statusFilter === "NOT_STARTED"
-                    ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold"
-                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                Not Started
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter(prev => prev === "IN_PROGRESS" ? "ALL" : "IN_PROGRESS")}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                  statusFilter === "IN_PROGRESS"
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold"
-                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                In Progress
-              </button>
-              {hasReducedChapters && (
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter(prev => prev === "REDUCED" ? "ALL" : "REDUCED")}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                    statusFilter === "REDUCED"
-                      ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold shadow-xs"
-                      : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  Reduced
-                </button>
-              )}
-              {hasRemovedChapters && (
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter(prev => prev === "REMOVED" ? "ALL" : "REMOVED")}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                    statusFilter === "REMOVED"
-                      ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-semibold shadow-xs"
-                      : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  Removed
-                </button>
-              )}
-            </div>
-
-            {/* Sort Toggle */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSortBy(prev => prev === "DEFAULT" ? "WEIGHTAGE" : prev === "WEIGHTAGE" ? "ALPHA" : "DEFAULT")}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
-                <span>
-                  Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : (showClassFilter ? "NCERT Order" : "Default")}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Resume Card (MARKS "Continue Solving" feature) */}
-          {resumeChapter && (
-            <div 
-              onClick={() => {
-                setSprintModalData({
-                  isOpen: true,
-                  chapterId: resumeChapter.id,
-                  chapterName: resumeChapter.name,
-                  subjectName: resumeChapter.subject || expandedSubject || "",
-                  examName: targetExam || "Official Examination",
-                  totalQuestionCount: resumeChapter.questionCount || 50,
-                });
-              }}
-              className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold group-hover:scale-105 transition-transform">
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
-                      {resumeChapter.name}
+          {activeMode === "FULL" ? (
+            /* ───────────────────────────────────────────────────────────── */
+            /* FULL OFFICIAL PAPERS & SHIFTS WORKSTATION                     */
+            /* ───────────────────────────────────────────────────────────── */
+            <>
+              {/* Full Papers Header & Search */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                    <span>
+                      {selectedYearFilter !== "ALL"
+                        ? `${selectedYearFilter} Official Shifts`
+                        : selectedFullSubjectFilter !== "ALL"
+                        ? `${selectedFullSubjectFilter} Official Papers`
+                        : "Official Full Papers & Shifts"}
                     </span>
-                    <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 group-hover:underline flex items-center gap-0.5">
-                      <span>Continue Solving</span>
-                      <span>→</span>
+                    <span className="text-xs font-mono font-normal text-zinc-400 dark:text-zinc-500">
+                      ({filteredFullPapers.length} Papers)
                     </span>
-                  </div>
+                  </h2>
+                </div>
+
+                {/* Instant Search Bar */}
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search shift or year (e.g. 2026, 24 Jan)..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
+                  />
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300">
-                  {savedProgressMap[resumeChapter.id]?.solved || 0}/{resumeChapter.questionCount || 50} Qs
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* ── HIGH-DENSITY CHAPTER LIST (MARKS CARD ROWS) ─────────────── */}
-          {loading && dbChapters.length === 0 ? (
-            <div className="space-y-2 animate-pulse">
-              {[1, 2, 3, 4, 5, 6, 7].map(i => (
-                <div key={i} className="h-14 bg-zinc-200 dark:bg-zinc-800/40 rounded-2xl" />
-              ))}
-            </div>
-          ) : activeSubjectChapters.length === 0 ? (
-            <div className="text-center py-16 bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] rounded-2xl space-y-2">
-              <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
-              <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Chapters Found</h3>
-              <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                No chapters match your search or filter. Try switching between Class 11 and Class 12 or clear your search query.
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
-              {activeSubjectChapters.map((chap, idx) => {
-                const solvedCount = savedProgressMap[chap.id]?.solved || 0;
-                const totalQ = chap.questionCount || 50;
-                const w = chap.weightage || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" };
-                const isCompleted = solvedCount >= totalQ && totalQ > 0;
-
-                return (
-                  <div
-                    key={chap.id || idx}
-                    onClick={() => {
-                      if (activeMode !== "FULL" && chap.id && !chap.id.startsWith("section-")) {
-                        setSprintModalData({
-                          isOpen: true,
-                          chapterId: chap.id,
-                          chapterName: chap.name,
-                          subjectName: chap.subject || expandedSubject || "",
-                          examName: targetExam || "Official Examination",
-                          totalQuestionCount: totalQ,
-                        });
-                      }
-                    }}
-                    className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
+              {/* Full Papers Filter Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08]">
+                <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
+                  {/* Year Filter Chips */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYearFilter("ALL")}
+                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      selectedYearFilter === "ALL"
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    }`}
                   >
-                    {/* Left: Square Number Badge & Chapter Name */}
-                    <div className="flex items-center gap-3.5 min-w-0 pr-2">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
-                        isCompleted
-                          ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30"
-                          : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]"
-                      }`}>
-                        {idx + 1}
-                      </div>
+                    All Years ({fullPaperTests.length})
+                  </button>
+                  {availableFullYears.map((yr) => (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => setSelectedYearFilter(yr)}
+                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                        selectedYearFilter === yr
+                          ? "bg-blue-600 text-white shadow-xs"
+                          : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {yr} ({yearCountMap[yr] || 0})
+                    </button>
+                  ))}
+                </div>
 
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
-                            {chap.name}
-                          </h3>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSortBy(prev => prev === "ALPHA" ? "DEFAULT" : "ALPHA")}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
+                  </button>
+                </div>
+              </div>
 
-                          {showClassFilter && chap.classLevel && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400">
-                              Class {chap.classLevel}
-                            </span>
-                          )}
-
-                          {chap.status === "REDUCED" && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-medium">
-                              Reduced
-                            </span>
-                          )}
-
-                          {chap.status === "REMOVED" && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium">
-                              Removed
-                            </span>
-                          )}
-                        </div>
-                      </div>
+              {/* Featured / Latest Shift Banner */}
+              {filteredFullPapers.length > 0 && (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <Sparkles className="w-5 h-5" />
                     </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full">
+                          Featured Official Shift
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
+                        {filteredFullPapers[0].name}
+                      </h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Full {filteredFullPapers[0].questionCount} Questions • Official Exam Timing • Instant TCS iON Simulation
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href={filteredFullPapers[0].url}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm hover:shadow shrink-0 flex items-center justify-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                  >
+                    <span>Start Simulation</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
 
-                    {/* Right: Year Weightage Chips + Solved Progress + Action Buttons */}
-                    <div className="flex items-center gap-3 shrink-0">
-                      
-                      {/* Weightage Trend Chips (MARKS style) */}
-                      {showWeightage && (w.y2026 > 0 || w.y2025 > 0) && (
-                        <div className="hidden sm:flex items-center gap-2 text-xs font-mono">
-                          {w.y2026 > 0 && (
-                            <span className="flex items-center gap-0.5 text-zinc-700 dark:text-zinc-300 font-semibold bg-zinc-100 dark:bg-white/[0.05] px-2 py-0.5 rounded-md border border-zinc-200/60 dark:border-white/[0.06]">
-                              <span>2026: {w.y2026} Qs</span>
-                              {w.trend === "UP" && <TrendingUp className="w-3 h-3 text-emerald-500 inline ml-0.5" />}
-                              {w.trend === "DOWN" && <TrendingDown className="w-3 h-3 text-rose-500 inline ml-0.5" />}
-                            </span>
-                          )}
-                          {w.y2025 > 0 && (
-                            <span className="text-zinc-500 dark:text-zinc-400 hidden md:inline">
-                              2025: {w.y2025} Qs
-                            </span>
-                          )}
+              {/* Full Official Shift Papers List */}
+              {loading && dbChapters.length === 0 ? (
+                <div className="space-y-2 animate-pulse">
+                  {[1, 2, 3, 4, 5, 6].map(i => (
+                    <div key={i} className="h-16 bg-zinc-200 dark:bg-zinc-800/40 rounded-2xl" />
+                  ))}
+                </div>
+              ) : filteredFullPapers.length === 0 ? (
+                <div className="text-center py-16 bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] rounded-2xl space-y-3">
+                  <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
+                  <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Shift Papers Found</h3>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                    No official papers matched your criteria. Try selecting &ldquo;All Years&rdquo; or clearing your search query.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedYearFilter("ALL");
+                      setSelectedFullSubjectFilter("ALL");
+                      setSearchQuery("");
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Show All Official Shifts
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
+                  {filteredFullPapers.map((paper, idx) => {
+                    const qCount = paper.questionCount || 75;
+                    const durationMins = qCount >= 75 ? 180 : Math.round(qCount * 1.5);
+                    const durationText = durationMins >= 180 ? "180 Mins (3 Hrs)" : `${durationMins} Mins`;
+
+                    return (
+                      <div
+                        key={`${paper.year}-${paper.shift}-${idx}`}
+                        onClick={() => router.push(paper.url)}
+                        className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                      >
+                        {/* Left: Year Badge & Paper Metadata */}
+                        <div className="flex items-center gap-3.5 min-w-0 pr-2">
+                          <div className="w-10 h-10 rounded-xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex flex-col items-center justify-center shrink-0">
+                            <span className="text-[11px] font-mono font-black leading-none">{paper.year || "PYQ"}</span>
+                            <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-tighter leading-none mt-0.5">SHIFT</span>
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                                {paper.name}
+                              </h3>
+
+                              {paper.shift && (
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 font-semibold border border-zinc-200/60 dark:border-white/[0.06]">
+                                  {paper.shift}
+                                </span>
+                              )}
+
+                              {paper.subjectName && paper.subjectName !== "Full Mock" && (
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-500/20">
+                                  {paper.subjectName}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2.5 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                              <span className="font-mono font-medium">{qCount} Questions</span>
+                              <span>•</span>
+                              <span>{durationText}</span>
+                              <span>•</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium">Full Syllabus CBT</span>
+                            </div>
+                          </div>
                         </div>
-                      )}
 
-                      {/* Solved Progress Counter */}
-                      <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400 min-w-16 text-right">
-                        {solvedCount}/{totalQ} Qs
-                      </span>
+                        {/* Right: Actions */}
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {/* PDF Action */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDownloadModalData({
+                                isOpen: true,
+                                testTitle: paper.name,
+                                examName: targetExam || "Official Examination",
+                                year: paper.year,
+                                shift: paper.shift,
+                                testUrl: paper.url,
+                                questionCount: qCount,
+                              });
+                            }}
+                            className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Save or Print PDF"
+                          >
+                            <FileDown className="w-3.5 h-3.5" />
+                            <span className="text-[11px] font-mono font-semibold hidden md:inline">PDF</span>
+                          </button>
 
-                      {/* PDF Action */}
+                          {/* Launch Simulation Button */}
+                          <Link
+                            href={paper.url}
+                            onClick={(e) => e.stopPropagation()}
+                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Attempt Full Test</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : (
+            /* ───────────────────────────────────────────────────────────── */
+            /* CHAPTER / SECTIONAL WORKSTATION                               */
+            /* ───────────────────────────────────────────────────────────── */
+            <>
+              {/* Workstation Header & Search */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                    <span>
+                      {activeMode === "SECTIONAL"
+                        ? `${expandedSubject || "Subject"} Sectional Tests`
+                        : `${expandedSubject || "Subject"} PYQs`}
+                    </span>
+                    <span className="text-xs font-mono font-normal text-zinc-400 dark:text-zinc-500">
+                      ({activeSubjectChapters.length} {activeMode === "SECTIONAL" ? "Tests" : "Chapters"})
+                    </span>
+                  </h2>
+                </div>
+
+                {/* Instant Search Bar */}
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search chapter..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* MARKS High-Yield Filter Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Class 11 vs Class 12 Switcher (ONLY for multi-class entrance exams: JEE, NEET, BITSAT) */}
+                  {showClassFilter && (
+                    <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/60 dark:border-white/[0.06]">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setDownloadModalData({
-                            isOpen: true,
-                            testTitle: `${chap.name} Practice`,
-                            examName: targetExam || "Official Examination",
-                            testUrl: `/exam?type=chapter&chapterId=${chap.id}`,
-                            questionCount: totalQ,
-                          });
-                        }}
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Save as PDF"
+                        onClick={() => setClassFilter("ALL")}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          classFilter === "ALL"
+                            ? "bg-blue-600 text-white shadow-xs"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
                       >
-                        <FileDown className="w-3.5 h-3.5" />
-                        <span className="text-[11px] font-mono hidden md:inline">PDF</span>
+                        All Classes
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setClassFilter(11)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          classFilter === 11
+                            ? "bg-blue-600 text-white shadow-xs"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        Class 11
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setClassFilter(12)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          classFilter === 12
+                            ? "bg-blue-600 text-white shadow-xs"
+                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        Class 12
+                      </button>
+                    </div>
+                  )}
 
-                      {/* Launch Sprint Action */}
-                      <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
-                        <span>Practice</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                  {/* Status Filters */}
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter(prev => prev === "NOT_STARTED" ? "ALL" : "NOT_STARTED")}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                      statusFilter === "NOT_STARTED"
+                        ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold"
+                        : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    Not Started
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter(prev => prev === "IN_PROGRESS" ? "ALL" : "IN_PROGRESS")}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                      statusFilter === "IN_PROGRESS"
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold"
+                        : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    In Progress
+                  </button>
+                  {hasReducedChapters && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter(prev => prev === "REDUCED" ? "ALL" : "REDUCED")}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                        statusFilter === "REDUCED"
+                          ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold shadow-xs"
+                          : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      Reduced
+                    </button>
+                  )}
+                  {hasRemovedChapters && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter(prev => prev === "REMOVED" ? "ALL" : "REMOVED")}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                        statusFilter === "REMOVED"
+                          ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-semibold shadow-xs"
+                          : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      Removed
+                    </button>
+                  )}
+                </div>
+
+                {/* Sort Toggle */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSortBy(prev => prev === "DEFAULT" ? "WEIGHTAGE" : prev === "WEIGHTAGE" ? "ALPHA" : "DEFAULT")}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>
+                      Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : (showClassFilter ? "NCERT Order" : "Default")}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Resume Card (MARKS "Continue Solving" feature) */}
+              {resumeChapter && (
+                <div 
+                  onClick={() => {
+                    setSprintModalData({
+                      isOpen: true,
+                      chapterId: resumeChapter.id,
+                      chapterName: resumeChapter.name,
+                      subjectName: resumeChapter.subject || expandedSubject || "",
+                      examName: targetExam || "Official Examination",
+                      totalQuestionCount: resumeChapter.questionCount || 50,
+                    });
+                  }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold group-hover:scale-105 transition-transform">
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
+                          {resumeChapter.name}
+                        </span>
+                        <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 group-hover:underline flex items-center gap-0.5">
+                          <span>Continue Solving</span>
+                          <span>→</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300">
+                      {savedProgressMap[resumeChapter.id]?.solved || 0}/{resumeChapter.questionCount || 50} Qs
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* High-Density Chapter / Section List */}
+              {loading && dbChapters.length === 0 ? (
+                <div className="space-y-2 animate-pulse">
+                  {[1, 2, 3, 4, 5, 6, 7].map(i => (
+                    <div key={i} className="h-14 bg-zinc-200 dark:bg-zinc-800/40 rounded-2xl" />
+                  ))}
+                </div>
+              ) : activeSubjectChapters.length === 0 ? (
+                <div className="text-center py-16 bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] rounded-2xl space-y-2">
+                  <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
+                  <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No Chapters Found</h3>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                    No chapters match your search or filter. Try switching between Class 11 and Class 12 or clear your search query.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
+                  {activeSubjectChapters.map((chap, idx) => {
+                    const solvedCount = savedProgressMap[chap.id]?.solved || 0;
+                    const totalQ = chap.questionCount || 50;
+                    const w = chap.weightage || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" };
+                    const isCompleted = solvedCount >= totalQ && totalQ > 0;
+
+                    return (
+                      <div
+                        key={chap.id || idx}
+                        onClick={() => {
+                          if (activeMode === "SECTIONAL") {
+                            if (chap.tests?.[0]?.url && chap.tests[0].url !== "#") {
+                              router.push(chap.tests[0].url);
+                            }
+                          } else if (chap.id && !chap.id.startsWith("section-") && !chap.id.startsWith("subject-")) {
+                            setSprintModalData({
+                              isOpen: true,
+                              chapterId: chap.id,
+                              chapterName: chap.name,
+                              subjectName: chap.subject || expandedSubject || "",
+                              examName: targetExam || "Official Examination",
+                              totalQuestionCount: totalQ,
+                            });
+                          }
+                        }}
+                        className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                      >
+                        {/* Left: Square Number Badge & Chapter Name */}
+                        <div className="flex items-center gap-3.5 min-w-0 pr-2">
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
+                            isCompleted
+                              ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30"
+                              : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]"
+                          }`}>
+                            {idx + 1}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                                {chap.name}
+                              </h3>
+
+                              {showClassFilter && chap.classLevel && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400">
+                                  Class {chap.classLevel}
+                                </span>
+                              )}
+
+                              {chap.status === "REDUCED" && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-medium">
+                                  Reduced
+                                </span>
+                              )}
+
+                              {chap.status === "REMOVED" && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium">
+                                  Removed
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right: Year Weightage Chips + Solved Progress + Action Buttons */}
+                        <div className="flex items-center gap-3 shrink-0">
+                          
+                          {/* Weightage Trend Chips (MARKS style) */}
+                          {showWeightage && (w.y2026 > 0 || w.y2025 > 0) && (
+                            <div className="hidden sm:flex items-center gap-2 text-xs font-mono">
+                              {w.y2026 > 0 && (
+                                <span className="flex items-center gap-0.5 text-zinc-700 dark:text-zinc-300 font-semibold bg-zinc-100 dark:bg-white/[0.05] px-2 py-0.5 rounded-md border border-zinc-200/60 dark:border-white/[0.06]">
+                                  <span>2026: {w.y2026} Qs</span>
+                                  {w.trend === "UP" && <TrendingUp className="w-3 h-3 text-emerald-500 inline ml-0.5" />}
+                                  {w.trend === "DOWN" && <TrendingDown className="w-3 h-3 text-rose-500 inline ml-0.5" />}
+                                </span>
+                              )}
+                              {w.y2025 > 0 && (
+                                <span className="text-zinc-500 dark:text-zinc-400 hidden md:inline">
+                                  2025: {w.y2025} Qs
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Solved Progress Counter */}
+                          <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400 min-w-16 text-right">
+                            {solvedCount}/{totalQ} Qs
+                          </span>
+
+                          {/* PDF Action */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDownloadModalData({
+                                isOpen: true,
+                                testTitle: `${chap.name} Practice`,
+                                examName: targetExam || "Official Examination",
+                                testUrl: `/exam?type=chapter&chapterId=${chap.id}`,
+                                questionCount: totalQ,
+                              });
+                            }}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors flex items-center gap-1 cursor-pointer"
+                            title="Save as PDF"
+                          >
+                            <FileDown className="w-3.5 h-3.5" />
+                            <span className="text-[11px] font-mono hidden md:inline">PDF</span>
+                          </button>
+
+                          {/* Launch Sprint / Section Action */}
+                          {activeMode === "SECTIONAL" ? (
+                            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
+                              <span>Start Section</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
+                          ) : (
+                            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
+                              <span>Practice</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
 
           {/* Floating Action Bar (MARKS style bottom pills) */}
@@ -908,14 +1364,14 @@ export default function LibraryPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 shadow-xs transition-colors"
             >
               <Bookmark className="w-3.5 h-3.5 text-blue-500" />
-              <span>{expandedSubject || "Subject"} Bookmarks</span>
+              <span>{activeMode === "FULL" ? "Full Mock Bookmarks" : `${expandedSubject || "Subject"} Bookmarks`}</span>
             </Link>
             <Link
               href={`/results?subject=${encodeURIComponent(expandedSubject || "")}`}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 shadow-xs transition-colors"
             >
               <BarChart2 className="w-3.5 h-3.5 text-teal-500" />
-              <span>{expandedSubject || "Subject"} Analysis</span>
+              <span>{activeMode === "FULL" ? "Test Series Analysis" : `${expandedSubject || "Subject"} Analysis`}</span>
             </Link>
           </div>
         </main>
