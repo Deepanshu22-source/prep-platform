@@ -6,6 +6,64 @@ import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 
+const ALIAS_MAP: Record<string, string> = {
+  "SBI Clerk": "SBI Clerk (Prelims)",
+  "IBPS Clerk": "IBPS Clerk (Prelims)",
+  "IBPS Clerk Mains": "IBPS Clerk (Mains)",
+  "RRB Clerk": "RRB Clerk (Prelims)",
+  "RRB Clerk Prelims": "RRB Clerk (Prelims)",
+  "IBPS RRB Clerk": "RRB Clerk (Prelims)",
+  "RRB PO": "RRB PO (Prelims)",
+  "RRB PO Prelims": "RRB PO (Prelims)",
+  "IBPS RRB PO": "RRB PO (Prelims)",
+  "IBPS RRB PO Prelims": "RRB PO (Prelims)",
+  "RRB PO Mains": "RRB PO (Mains)",
+  "IBPS RRB PO Mains": "RRB PO (Mains)",
+  "RBI Assistant": "RBI Assistant (Prelims)",
+  "RBI Assistant Prelims": "RBI Assistant (Prelims)",
+  "RBI Assistant Mains": "RBI Assistant (Mains)",
+  "SBI PO": "SBI PO (Prelims)",
+  "SBI PO Mains": "SBI PO (Mains)",
+  "IBPS PO": "IBPS PO (Prelims)",
+  "SSC CGL": "SSC CGL (Tier 1)",
+  "SSC CHSL": "SSC CHSL (Tier 1)",
+  "SSC CPO": "SSC CPO (Paper 1)",
+  "CBSE Class 10": "CBSE Class 10th Board",
+  "Class 10th Board": "CBSE Class 10th Board",
+  "CBSE 10th": "CBSE Class 10th Board",
+  "CBSE Class 10th": "CBSE Class 10th Board",
+  "CBSE Class 12 Science": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Board Science": "CBSE Class 12th Board (Science)",
+  "CBSE 12th Science": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Commerce": "CBSE Class 12th Board (Commerce)",
+  "CBSE Class 12th Board Commerce": "CBSE Class 12th Board (Commerce)",
+  "CBSE 12th Commerce": "CBSE Class 12th Board (Commerce)",
+  "ISC Class 12": "ISC Class 12th (Science)",
+  "ISC Class 12 Science": "ISC Class 12th (Science)",
+  "ISC Class 12 Commerce": "ISC Class 12th (Commerce)",
+  "ICSE 10th": "ICSE Class 10th",
+  "ICSE Class 10": "ICSE Class 10th",
+  "NDA": "NDA (Paper 1 - Mathematics)",
+  "NDA Paper 1": "NDA (Paper 1 - Mathematics)",
+  "NDA (Paper 1)": "NDA (Paper 1 - Mathematics)",
+  "NDA Maths": "NDA (Paper 1 - Mathematics)",
+  "NDA (Maths)": "NDA (Paper 1 - Mathematics)",
+  "NDA Mathematics": "NDA (Paper 1 - Mathematics)",
+  "NDA Paper 2": "NDA (Paper 2 - General Ability Test)",
+  "NDA (Paper 2)": "NDA (Paper 2 - General Ability Test)",
+  "NDA GAT": "NDA (Paper 2 - General Ability Test)",
+  "NDA (GAT)": "NDA (Paper 2 - General Ability Test)",
+  "NDA General Ability Test": "NDA (Paper 2 - General Ability Test)",
+  "Railway RRB NTPC (CBT 1)": "RRB NTPC Graduate (CBT 1)",
+  "Railway RRB NTPC (CBT 2)": "RRB NTPC Graduate (CBT 2)",
+  "Railway RRB NTPC": "RRB NTPC Graduate (CBT 1)",
+  "RRB NTPC": "RRB NTPC Graduate (CBT 1)",
+  "RRB NTPC Graduate": "RRB NTPC Graduate (CBT 1)",
+  "RRB NTPC Undergraduate": "RRB NTPC Undergraduate (CBT 1)",
+  "RRB NTPC UG": "RRB NTPC Undergraduate (CBT 1)",
+  "RRB NTPC 12th Pass": "RRB NTPC Undergraduate (CBT 1)"
+};
+
 // Query logic separated so it works both under Next.js incremental cache and direct DB contexts
 async function fetchQuestionsFromDB(
   targetExam: string,
@@ -22,55 +80,6 @@ async function fetchQuestionsFromDB(
   // 1. Find the Exam Phase (with clean URL normalization and comprehensive aliases)
   const rawExam = targetExam || "";
   const normalizedTarget = decodeURIComponent(rawExam).replace(/_/g, " ").trim();
-  const ALIAS_MAP: Record<string, string> = {
-    "SBI Clerk": "SBI Clerk (Prelims)",
-    "IBPS Clerk": "IBPS Clerk (Prelims)",
-    "IBPS Clerk Mains": "IBPS Clerk (Mains)",
-    "RRB Clerk": "RRB Clerk (Prelims)",
-    "RRB Clerk Prelims": "RRB Clerk (Prelims)",
-    "IBPS RRB Clerk": "RRB Clerk (Prelims)",
-    "RRB PO": "RRB PO (Prelims)",
-    "RRB PO Prelims": "RRB PO (Prelims)",
-    "IBPS RRB PO": "RRB PO (Prelims)",
-    "IBPS RRB PO Prelims": "RRB PO (Prelims)",
-    "RRB PO Mains": "RRB PO (Mains)",
-    "IBPS RRB PO Mains": "RRB PO (Mains)",
-    "RBI Assistant": "RBI Assistant (Prelims)",
-    "RBI Assistant Prelims": "RBI Assistant (Prelims)",
-    "RBI Assistant Mains": "RBI Assistant (Mains)",
-    "SBI PO": "SBI PO (Prelims)",
-    "SBI PO Mains": "SBI PO (Mains)",
-    "IBPS PO": "IBPS PO (Prelims)",
-    "SSC CGL": "SSC CGL (Tier 1)",
-    "SSC CHSL": "SSC CHSL (Tier 1)",
-    "SSC CPO": "SSC CPO (Paper 1)",
-    "CBSE Class 10": "CBSE Class 10th Board",
-    "Class 10th Board": "CBSE Class 10th Board",
-    "CBSE 10th": "CBSE Class 10th Board",
-    "CBSE Class 10th": "CBSE Class 10th Board",
-    "CBSE Class 12 Science": "CBSE Class 12th Board (Science)",
-    "CBSE Class 12th Board Science": "CBSE Class 12th Board (Science)",
-    "CBSE 12th Science": "CBSE Class 12th Board (Science)",
-    "CBSE Class 12 Commerce": "CBSE Class 12th Board (Commerce)",
-    "CBSE Class 12th Board Commerce": "CBSE Class 12th Board (Commerce)",
-    "CBSE 12th Commerce": "CBSE Class 12th Board (Commerce)",
-    "ISC Class 12": "ISC Class 12th (Science)",
-    "ISC Class 12 Science": "ISC Class 12th (Science)",
-    "ISC Class 12 Commerce": "ISC Class 12th (Commerce)",
-    "ICSE 10th": "ICSE Class 10th",
-    "ICSE Class 10": "ICSE Class 10th",
-    "NDA": "NDA (Paper 1 - Mathematics)",
-    "NDA Paper 1": "NDA (Paper 1 - Mathematics)",
-    "NDA (Paper 1)": "NDA (Paper 1 - Mathematics)",
-    "NDA Maths": "NDA (Paper 1 - Mathematics)",
-    "NDA (Maths)": "NDA (Paper 1 - Mathematics)",
-    "NDA Mathematics": "NDA (Paper 1 - Mathematics)",
-    "NDA Paper 2": "NDA (Paper 2 - General Ability Test)",
-    "NDA (Paper 2)": "NDA (Paper 2 - General Ability Test)",
-    "NDA GAT": "NDA (Paper 2 - General Ability Test)",
-    "NDA (GAT)": "NDA (Paper 2 - General Ability Test)",
-    "NDA General Ability Test": "NDA (Paper 2 - General Ability Test)"
-  };
   const searchTarget = ALIAS_MAP[normalizedTarget] || ALIAS_MAP[rawExam] || normalizedTarget;
   const phase = await prisma.examPhase.findFirst({
     where: { 
@@ -385,6 +394,8 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
 export interface ReattemptOptions {
   attemptId?: string;
   userId?: string;
+  targetExam?: string;
+  scope?: "current" | "all";
   filter?: "incorrect" | "unattempted" | "all_failed";
   limit?: number;
 }
@@ -395,7 +406,7 @@ export interface ReattemptOptions {
  */
 export async function getReattemptQuestionsAction(options: ReattemptOptions) {
   try {
-    const { attemptId, userId, filter = "incorrect", limit = 50 } = options;
+    const { attemptId, userId, targetExam, scope = "current", filter = "incorrect", limit = 50 } = options;
 
     if (!attemptId && !userId) {
       return { success: false, error: "Either attemptId or userId must be provided.", questions: [], examName: "" };
@@ -445,7 +456,7 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
         }
       }
     } else if (userId) {
-      examTitle = "Error Log Re-attempt Session";
+      examTitle = targetExam ? `${targetExam} Re-attempt Session` : "Error Log Re-attempt Session";
       const whereClause: any = {
         attempt: { userId },
         isCorrect: false
@@ -454,6 +465,35 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
         whereClause.studentAnswer = { not: null };
       } else if (filter === "unattempted") {
         whereClause.studentAnswer = null;
+      }
+
+      // If targetExam is provided and scope is "current", scope strictly to matching exam phases
+      if (targetExam && scope !== "all") {
+        const rawExam = targetExam.trim();
+        const normalizedTarget = decodeURIComponent(rawExam).replace(/_/g, " ").trim();
+        const searchTarget = ALIAS_MAP[normalizedTarget] || ALIAS_MAP[rawExam] || normalizedTarget;
+
+        const matchedPhases = await prisma.examPhase.findMany({
+          where: {
+            OR: [
+              { name: searchTarget },
+              { name: normalizedTarget },
+              { name: rawExam },
+              { name: { equals: searchTarget, mode: "insensitive" } },
+              { name: { equals: normalizedTarget, mode: "insensitive" } },
+              { name: { startsWith: searchTarget.split("(")[0].trim(), mode: "insensitive" } },
+              { name: { contains: searchTarget, mode: "insensitive" } }
+            ]
+          },
+          select: { id: true, name: true }
+        });
+
+        if (matchedPhases.length > 0) {
+          whereClause.question = { examPhaseId: { in: matchedPhases.map(p => p.id) } };
+          examTitle = `${matchedPhases[0].name} Re-attempt Session`;
+        } else {
+          whereClause.question = { examPhaseId: "__none__" };
+        }
       }
 
       const telemetryLogs = await prisma.telemetry.findMany({

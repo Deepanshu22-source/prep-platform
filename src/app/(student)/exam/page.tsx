@@ -121,6 +121,8 @@ function ExamEngineContent() {
         const reattemptRes = await getReattemptQuestionsAction({
           attemptId: attemptId || undefined,
           userId: user?.id,
+          targetExam: effectiveExam,
+          scope: (searchParams.get("scope") as "current" | "all") || "current",
           filter: filter || "incorrect"
         });
         if (reattemptRes.success && reattemptRes.questions && reattemptRes.questions.length > 0) {
