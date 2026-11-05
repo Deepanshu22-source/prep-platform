@@ -101,6 +101,9 @@ export default function LibraryPage() {
   const [sortBy, setSortBy] = useState<"DEFAULT" | "WEIGHTAGE" | "ALPHA">("DEFAULT");
   const [showWeightage, setShowWeightage] = useState<boolean>(true);
 
+  const isCurrentExamBoard = isBoardExam(targetExam);
+  const showClassFilter = examMeta?.hasClassLevels ?? hasClassLevelCurriculum(targetExam);
+
   // Saved chapter progress loaded from localStorage
   const [savedProgressMap, setSavedProgressMap] = useState<Record<string, { solved: number; total?: number }>>({});
 
@@ -371,7 +374,7 @@ export default function LibraryPage() {
     }
 
     return list;
-  }, [expandedSubject, groupedData, searchQuery, classFilter, statusFilter, sortBy, savedProgressMap]);
+  }, [expandedSubject, groupedData, searchQuery, classFilter, statusFilter, sortBy, savedProgressMap, showClassFilter]);
 
   // Quick Resume Chapter (Find first chapter in active subject that has progress, or fallback to first chapter)
   const resumeChapter = useMemo(() => {
@@ -380,9 +383,6 @@ export default function LibraryPage() {
     const inProgress = chapters.find(c => (savedProgressMap[c.id]?.solved || 0) > 0);
     return inProgress || chapters[0] || null;
   }, [expandedSubject, groupedData, savedProgressMap]);
-
-  const isCurrentExamBoard = isBoardExam(targetExam);
-  const showClassFilter = examMeta?.hasClassLevels ?? hasClassLevelCurriculum(targetExam);
 
   const hasReducedChapters = useMemo(() => {
     return (groupedData[expandedSubject || ""] || []).some((item: any) => item.status === "REDUCED");
