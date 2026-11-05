@@ -668,37 +668,72 @@ export default function LibraryPage() {
                   })}
                 </>
               ) : (
-                // Multi-Subject Competitive Exams (JEE, NEET, RRB NTPC, SSC CGL) - Clean Archives Category
-                <button
-                  type="button"
-                  onClick={() => setSelectedYearFilter("ALL")}
-                  className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
-                    selectedYearFilter === "ALL"
-                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
-                      : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                // Multi-Subject Competitive Exams (JEE, NEET, RRB NTPC, SSC CGL) - Vertical Year Stack
+                <div className="max-h-[calc(100vh-270px)] overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYearFilter("ALL")}
+                    className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
                       selectedYearFilter === "ALL"
-                        ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
-                        : "bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        selectedYearFilter === "ALL"
+                          ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                          : "bg-indigo-500/10 text-indigo-500 border border-indigo-500/20"
+                      }`}>
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-bold truncate">All Shift Papers</span>
+                    </div>
+                    <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md shrink-0 ${
+                      selectedYearFilter === "ALL"
+                        ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                        : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
                     }`}>
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-sm font-bold truncate block">Official Shift Papers</span>
-                      <span className="text-[10px] text-zinc-400 font-mono block">Complete Exam Archives</span>
-                    </div>
-                  </div>
-                  <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md shrink-0 ${
-                    selectedYearFilter === "ALL"
-                      ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
-                      : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
-                  }`}>
-                    {fullPaperTests.length}
-                  </span>
-                </button>
+                      {fullPaperTests.length}
+                    </span>
+                  </button>
+
+                  {availableFullYears.map((yr) => {
+                    const isSelected = selectedYearFilter === yr;
+                    const count = yearCountMap[yr] || 0;
+
+                    return (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setSelectedYearFilter(yr)}
+                        className={`w-full px-3.5 py-3 rounded-2xl flex items-center justify-between text-left transition-all cursor-pointer group ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-md scale-[1.01]"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 border border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? "bg-white/15 dark:bg-black/10 text-white dark:text-zinc-950"
+                              : "bg-blue-500/10 text-blue-500 border border-blue-500/20"
+                          }`}>
+                            <Calendar className="w-4 h-4" />
+                          </div>
+                          <span className="text-sm font-bold truncate">{yr} Official Shifts</span>
+                        </div>
+                        <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md shrink-0 ${
+                          isSelected
+                            ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                            : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400"
+                        }`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               )
             ) : (
               // CHAPTER & SECTIONAL MODES
@@ -772,7 +807,7 @@ export default function LibraryPage() {
             /* FULL OFFICIAL PAPERS & SHIFTS WORKSTATION                     */
             /* ───────────────────────────────────────────────────────────── */
             <>
-              {/* Full Papers Header & Search */}
+              {/* Full Papers Workstation Header & Search/Sort */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
@@ -789,55 +824,24 @@ export default function LibraryPage() {
                   </h2>
                 </div>
 
-                {/* Instant Search Bar */}
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search shift or year (e.g. 2026, 24 Jan)..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
-                  />
-                </div>
-              </div>
+                {/* Instant Search Bar & Sort Controls */}
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-64">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search shift (e.g. 24 Jan, Morning)..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
+                    />
+                  </div>
 
-              {/* Full Papers Filter Strip */}
-              <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] min-w-0">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x py-0.5 min-w-0 flex-1 whitespace-nowrap">
-                  {/* Year Filter Chips */}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedYearFilter("ALL")}
-                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer shrink-0 ${
-                      selectedYearFilter === "ALL"
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    All Years ({fullPaperTests.length})
-                  </button>
-                  {availableFullYears.map((yr) => (
-                    <button
-                      key={yr}
-                      type="button"
-                      onClick={() => setSelectedYearFilter(yr)}
-                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer shrink-0 ${
-                        selectedYearFilter === yr
-                          ? "bg-blue-600 text-white shadow-xs"
-                          : "bg-zinc-100 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                      }`}
-                    >
-                      {yr} ({yearCountMap[yr] || 0})
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setSortBy(prev => prev === "ALPHA" ? "DEFAULT" : "ALPHA")}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer shrink-0"
+                    title="Change sort order"
                   >
                     <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
                     <span className="hidden sm:inline">{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
