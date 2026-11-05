@@ -122,6 +122,8 @@ function ExamEngineContent() {
           attemptId: attemptId || undefined,
           userId: user?.id,
           targetExam: effectiveExam,
+          subject: searchParams.get("subject") || undefined,
+          chapter: searchParams.get("chapter") || undefined,
           scope: (searchParams.get("scope") as "current" | "all") || "current",
           filter: filter || "incorrect"
         });

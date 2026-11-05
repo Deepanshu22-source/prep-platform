@@ -395,6 +395,8 @@ export interface ReattemptOptions {
   attemptId?: string;
   userId?: string;
   targetExam?: string;
+  subject?: string;
+  chapter?: string;
   scope?: "current" | "all";
   filter?: "incorrect" | "unattempted" | "all_failed";
   limit?: number;
@@ -406,7 +408,7 @@ export interface ReattemptOptions {
  */
 export async function getReattemptQuestionsAction(options: ReattemptOptions) {
   try {
-    const { attemptId, userId, targetExam, scope = "current", filter = "incorrect", limit = 50 } = options;
+    const { attemptId, userId, targetExam, subject, chapter, scope = "current", filter = "incorrect", limit = 50 } = options;
 
     if (!attemptId && !userId) {
       return { success: false, error: "Either attemptId or userId must be provided.", questions: [], examName: "" };
@@ -491,6 +493,21 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
         if (matchedPhases.length > 0) {
           whereClause.question = { examPhaseId: { in: matchedPhases.map(p => p.id) } };
           examTitle = `${matchedPhases[0].name} Re-attempt Session`;
+
+          if (subject && subject !== "All") {
+            whereClause.question.chapter = {
+              subject: { name: subject }
+            };
+            examTitle = `${subject} Re-attempt (${matchedPhases[0].name})`;
+          }
+
+          if (chapter && chapter !== "All") {
+            whereClause.question.chapter = {
+              ...(whereClause.question.chapter || {}),
+              name: chapter
+            };
+            examTitle = `${chapter} Re-attempt`;
+          }
         } else {
           whereClause.question = { examPhaseId: "__none__" };
         }

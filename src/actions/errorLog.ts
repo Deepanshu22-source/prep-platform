@@ -62,13 +62,13 @@ const ALIAS_MAP: Record<string, string> = {
 
 export async function getErrorLog(
   userId: string,
-  targetExam?: string,
-  scope: "current" | "all" = "current"
+  targetExam?: string
 ) {
   try {
     // 1. Resolve matching exam phases if targetExam is supplied
     let phaseIds: string[] = [];
     let officialSubjects: string[] = [];
+    const subjectChaptersMap: Record<string, string[]> = {};
     let cleanExamName = targetExam || "";
 
     if (targetExam) {
@@ -91,16 +91,33 @@ export async function getErrorLog(
         },
         include: {
           subjects: {
-            select: { id: true, name: true }
+            select: {
+              id: true,
+              name: true,
+              chapters: {
+                select: { id: true, name: true }
+              }
+            }
           }
         }
       });
 
       phaseIds = matchedPhases.map(p => p.id);
       officialSubjects = Array.from(new Set(matchedPhases.flatMap(p => p.subjects.map(s => s.name))));
+
+      for (const p of matchedPhases) {
+        for (const s of p.subjects) {
+          if (!subjectChaptersMap[s.name]) subjectChaptersMap[s.name] = [];
+          for (const c of s.chapters) {
+            if (!subjectChaptersMap[s.name].includes(c.name)) {
+              subjectChaptersMap[s.name].push(c.name);
+            }
+          }
+        }
+      }
     }
 
-    // 2. Query telemetry mistakes for the user, scoped to active exam if requested
+    // 2. Query telemetry mistakes strictly scoped to the active targetExam
     const whereClause: any = {
       attempt: { userId },
       OR: [
@@ -109,7 +126,7 @@ export async function getErrorLog(
       ]
     };
 
-    if (scope === "current" && targetExam) {
+    if (targetExam) {
       if (phaseIds.length > 0) {
         whereClause.question = { examPhaseId: { in: phaseIds } };
       } else {
@@ -147,44 +164,13 @@ export async function getErrorLog(
     }
     const uniqueErrors = Array.from(uniqueQuestionsMap.values());
 
-    // 4. Calculate global breakdown across all exams for this user
-    const allUserMistakes = await prisma.telemetry.findMany({
-      where: {
-        attempt: { userId },
-        OR: [
-          { isCorrect: false, studentAnswer: { not: null } },
-          { isMarkedReview: true }
-        ]
-      },
-      select: {
-        questionId: true,
-        question: {
-          select: {
-            examPhase: { select: { id: true, name: true } }
-          }
-        }
-      }
-    });
-
-    const globalMistakeMap = new Map<string, string>();
-    for (const log of allUserMistakes) {
-      if (!globalMistakeMap.has(log.questionId)) {
-        globalMistakeMap.set(log.questionId, log.question.examPhase?.name || "General");
-      }
-    }
-
-    const examBreakdown: Record<string, number> = {};
-    for (const examName of globalMistakeMap.values()) {
-      examBreakdown[examName] = (examBreakdown[examName] || 0) + 1;
-    }
-
     return {
       success: true,
       data: uniqueErrors,
       examSubjects: officialSubjects,
-      examBreakdown,
-      totalAllExamsMistakes: globalMistakeMap.size,
-      resolvedExamName: cleanExamName
+      subjectChaptersMap,
+      resolvedExamName: cleanExamName,
+      totalMistakes: uniqueErrors.length
     };
   } catch (error) {
     console.error("Error Log Fetch Error:", error);
@@ -193,8 +179,8 @@ export async function getErrorLog(
       error: "Failed to fetch error log",
       data: [],
       examSubjects: [],
-      examBreakdown: {},
-      totalAllExamsMistakes: 0,
+      subjectChaptersMap: {},
+      totalMistakes: 0,
       resolvedExamName: targetExam || ""
     };
   }
