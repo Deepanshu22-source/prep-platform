@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useUser } from "@/context/UserContext";
 import { getLibraryData } from "@/actions/library";
 import { isBoardExam } from "@/lib/boardExam";
+import { hasClassLevelCurriculum } from "@/lib/ncertTaxonomy";
 import { 
   ChevronRight, 
   CheckCircle2, 
@@ -324,8 +325,8 @@ export default function LibraryPage() {
       list = list.filter(item => (item.name || "").toLowerCase().includes(q));
     }
 
-    // 2. Class Level Filter (Class 11 vs 12)
-    if (classFilter !== "ALL") {
+    // 2. Class Level Filter (Class 11 vs 12 - only for multi-class entrance exams like JEE/NEET)
+    if (showClassFilter && classFilter !== "ALL") {
       list = list.filter(item => item.classLevel === classFilter);
     }
 
@@ -381,6 +382,26 @@ export default function LibraryPage() {
   }, [expandedSubject, groupedData, savedProgressMap]);
 
   const isCurrentExamBoard = isBoardExam(targetExam);
+  const showClassFilter = examMeta?.hasClassLevels ?? hasClassLevelCurriculum(targetExam);
+
+  const hasReducedChapters = useMemo(() => {
+    return (groupedData[expandedSubject || ""] || []).some((item: any) => item.status === "REDUCED");
+  }, [groupedData, expandedSubject]);
+
+  const hasRemovedChapters = useMemo(() => {
+    return (groupedData[expandedSubject || ""] || []).some((item: any) => item.status === "REMOVED");
+  }, [groupedData, expandedSubject]);
+
+  useEffect(() => {
+    if (!showClassFilter && classFilter !== "ALL") {
+      setClassFilter("ALL");
+    }
+  }, [showClassFilter, classFilter]);
+
+  useEffect(() => {
+    if (statusFilter === "REDUCED" && !hasReducedChapters) setStatusFilter("ALL");
+    if (statusFilter === "REMOVED" && !hasRemovedChapters) setStatusFilter("ALL");
+  }, [statusFilter, hasReducedChapters, hasRemovedChapters]);
 
   return (
     <div className="min-h-screen pb-32 px-4 sm:px-6 pt-5 max-w-7xl mx-auto font-sans antialiased">
@@ -599,42 +620,44 @@ export default function LibraryPage() {
           {/* MARKS High-Yield Filter Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08]">
             <div className="flex flex-wrap items-center gap-1.5">
-              {/* Class 11 vs Class 12 Switcher */}
-              <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/60 dark:border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={() => setClassFilter("ALL")}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    classFilter === "ALL"
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  All Classes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setClassFilter(11)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    classFilter === 11
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  Class 11
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setClassFilter(12)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    classFilter === 12
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  Class 12
-                </button>
-              </div>
+              {/* Class 11 vs Class 12 Switcher (ONLY for multi-class entrance exams: JEE, NEET, BITSAT) */}
+              {showClassFilter && (
+                <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/60 dark:border-white/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => setClassFilter("ALL")}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      classFilter === "ALL"
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    }`}
+                  >
+                    All Classes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClassFilter(11)}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      classFilter === 11
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Class 11
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClassFilter(12)}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      classFilter === 12
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Class 12
+                  </button>
+                </div>
+              )}
 
               {/* Status Filters */}
               <button
@@ -659,28 +682,32 @@ export default function LibraryPage() {
               >
                 In Progress
               </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter(prev => prev === "REDUCED" ? "ALL" : "REDUCED")}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                  statusFilter === "REDUCED"
-                    ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold shadow-xs"
-                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                Reduced
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter(prev => prev === "REMOVED" ? "ALL" : "REMOVED")}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                  statusFilter === "REMOVED"
-                    ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-semibold shadow-xs"
-                    : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                Removed
-              </button>
+              {hasReducedChapters && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(prev => prev === "REDUCED" ? "ALL" : "REDUCED")}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                    statusFilter === "REDUCED"
+                      ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 font-semibold shadow-xs"
+                      : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  Reduced
+                </button>
+              )}
+              {hasRemovedChapters && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(prev => prev === "REMOVED" ? "ALL" : "REMOVED")}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                    statusFilter === "REMOVED"
+                      ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-semibold shadow-xs"
+                      : "border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  Removed
+                </button>
+              )}
             </div>
 
             {/* Sort Toggle */}
@@ -692,7 +719,7 @@ export default function LibraryPage() {
               >
                 <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
                 <span>
-                  Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : "NCERT Order"}
+                  Sort: {sortBy === "WEIGHTAGE" ? "Weightage ↓" : sortBy === "ALPHA" ? "A to Z" : (showClassFilter ? "NCERT Order" : "Default")}
                 </span>
               </button>
             </div>
@@ -794,7 +821,7 @@ export default function LibraryPage() {
                             {chap.name}
                           </h3>
 
-                          {chap.classLevel && (
+                          {showClassFilter && chap.classLevel && (
                             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400">
                               Class {chap.classLevel}
                             </span>

@@ -3,12 +3,12 @@
 import { prisma } from "@/lib/prisma";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer";
-import { getNcertChapterMeta } from "@/lib/ncertTaxonomy";
+import { getNcertChapterMeta, hasClassLevelCurriculum } from "@/lib/ncertTaxonomy";
 
 // 5-minute in-memory cache for library taxonomy
 const libraryCache = new Map<string, { timestamp: number; data: any }>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 
 export async function getLibraryData(targetExam: string) {
   try {
@@ -151,6 +151,7 @@ export async function getLibraryData(targetExam: string) {
     }
 
     const isBoard = isBoardExam(phase.name || targetExam);
+    const hasClassLevels = hasClassLevelCurriculum(phase.name || targetExam);
     const subMap = new Map(phase.subjects.map(s => [s.id, s.name]));
 
     const invalidQuestionsFilter = {
@@ -229,6 +230,8 @@ export async function getLibraryData(targetExam: string) {
       yearRange: `${maxYear} - ${minYear}`,
       totalPapers: groupedQuestions.length,
       totalQuestions: totalQuestionsCount,
+      hasClassLevels,
+      isBoard,
     };
 
     // Add a 'Full Mocks' filter tab to the UI
@@ -312,10 +315,21 @@ export async function getLibraryData(targetExam: string) {
 
       // Add Subject-level chapters (where sectionId is null)
       if (sub.chapters) {
-        sub.chapters.forEach(chap => {
+        sub.chapters.forEach((chap, idx) => {
           const questionCount = countMap.get(chap.id) || 0;
           const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
-          const ncert = getNcertChapterMeta(chap.name, sub.name);
+          
+          let classLevel: number | undefined = undefined;
+          let orderIndex: number = idx + 1;
+          let unit: string | undefined = undefined;
+
+          if (hasClassLevels || isBoard) {
+            const ncert = getNcertChapterMeta(chap.name, sub.name);
+            classLevel = hasClassLevels ? ncert.classLevel : undefined;
+            orderIndex = ncert.orderIndex;
+            unit = ncert.unit;
+          }
+
           if (chap.sectionId === null) {
             allFormattedItems.push({
               id: chap.id,
@@ -325,9 +339,9 @@ export async function getLibraryData(targetExam: string) {
               progress: 0, 
               questionCount: questionCount,
               weightage,
-              classLevel: ncert.classLevel,
-              orderIndex: ncert.orderIndex,
-              unit: ncert.unit,
+              classLevel,
+              orderIndex,
+              unit,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 
@@ -366,10 +380,21 @@ export async function getLibraryData(targetExam: string) {
           }
 
           // Add Chapter Tests for this Section
-          sec.chapters.forEach(chap => {
+          sec.chapters.forEach((chap, idx) => {
             const questionCount = countMap.get(chap.id) || 0;
             const weightage = yearWeightageMap.get(chap.id) || { y2026: 0, y2025: 0, y2024: 0, trend: "SAME" as const };
-            const ncert = getNcertChapterMeta(chap.name, sub.name);
+            
+            let classLevel: number | undefined = undefined;
+            let orderIndex: number = idx + 1;
+            let unit: string | undefined = undefined;
+
+            if (hasClassLevels || isBoard) {
+              const ncert = getNcertChapterMeta(chap.name, sub.name);
+              classLevel = hasClassLevels ? ncert.classLevel : undefined;
+              orderIndex = ncert.orderIndex;
+              unit = ncert.unit;
+            }
+
             allFormattedItems.push({
               id: chap.id,
               subject: sub.name,
@@ -379,9 +404,9 @@ export async function getLibraryData(targetExam: string) {
               progress: 0, 
               questionCount: questionCount,
               weightage,
-              classLevel: ncert.classLevel,
-              orderIndex: ncert.orderIndex,
-              unit: ncert.unit,
+              classLevel,
+              orderIndex,
+              unit,
               tests: [{ 
                 name: questionCount > 0 ? `${chap.name} Practice (${questionCount} Qs)` : `${chap.name} (0 Qs)`, 
                 status: questionCount > 0 ? "New" : "Locked", 

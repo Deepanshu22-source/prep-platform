@@ -339,3 +339,58 @@ export function getNcertChapterMeta(chapterName: string, subjectName: string = "
   // Class 12 explicit indicators & default
   return { classLevel: 12, orderIndex: 250, unit: "Class 12 General" };
 }
+
+/**
+ * Specifically checks if an exam has Class 11 vs Class 12 curriculum division (JEE, NEET, BITSAT).
+ * Government exams (SSC, RRB, Banking, UPSC) NEVER have Class 11 vs Class 12.
+ */
+export function hasClassLevelCurriculum(examName: string = ""): boolean {
+  if (!examName) return false;
+  const upper = examName.toUpperCase();
+
+  // Explicit Government / Competitive Exams -> NEVER have class levels
+  if (
+    upper.includes("RRB") ||
+    upper.includes("SSC") ||
+    upper.includes("IBPS") ||
+    upper.includes("SBI") ||
+    upper.includes("RBI") ||
+    upper.includes("RAILWAY") ||
+    upper.includes("NTPC") ||
+    upper.includes("ALP") ||
+    upper.includes("CGL") ||
+    upper.includes("CHSL") ||
+    upper.includes("CPO") ||
+    upper.includes("MTS") ||
+    upper.includes("GD") ||
+    upper.includes("UPSC") ||
+    upper.includes("BANK") ||
+    upper.includes("CLERK") ||
+    upper.includes("PO ") ||
+    upper.includes("PO(") ||
+    upper.endsWith("PO")
+  ) {
+    return false;
+  }
+
+  // School Board Exams are already single-class specific (Class 10 alone or Class 12 alone)
+  if (
+    upper.includes("CBSE") ||
+    upper.includes("ICSE") ||
+    upper.includes("ISC") ||
+    upper.includes("BOARD") ||
+    upper.includes("CLASS 10") ||
+    upper.includes("CLASS 12") ||
+    upper.includes("10TH") ||
+    upper.includes("12TH")
+  ) {
+    return false;
+  }
+
+  // Multi-year entrance exams where students explicitly study both Class 11 and Class 12 syllabi
+  return (
+    upper.includes("JEE") ||
+    upper.includes("NEET") ||
+    upper.includes("BITSAT")
+  );
+}
