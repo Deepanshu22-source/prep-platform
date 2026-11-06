@@ -115,7 +115,14 @@ export default function LibraryPage() {
   }, [activeMode]);
 
   // Saved chapter progress loaded from localStorage
-  const [savedProgressMap, setSavedProgressMap] = useState<Record<string, { solved: number; total?: number }>>({});
+  const [savedProgressMap, setSavedProgressMap] = useState<Record<string, { 
+    solved: number; 
+    total?: number;
+    correct?: number;
+    incorrect?: number;
+    lastOffset?: number;
+    lastQuestionIndex?: number;
+  }>>({});
 
   // Sync targetExam from URL query parameter
   useEffect(() => {
@@ -1155,7 +1162,11 @@ export default function LibraryPage() {
                           {resumeChapter.name}
                         </span>
                         <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 group-hover:underline flex items-center gap-0.5">
-                          <span>Continue Solving</span>
+                          <span>
+                            {(savedProgressMap[resumeChapter.id]?.solved || 0) > 0
+                              ? `Resume from Q#${(savedProgressMap[resumeChapter.id]?.solved || 0) + 1}`
+                              : "Continue Solving"}
+                          </span>
                           <span>→</span>
                         </span>
                       </div>
@@ -1273,9 +1284,21 @@ export default function LibraryPage() {
                           )}
 
                           {/* Solved Progress Counter */}
-                          <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400 min-w-16 text-right">
-                            {solvedCount}/{totalQ} Qs
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-16 justify-end text-right">
+                            <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">
+                              {solvedCount}/{totalQ} Qs
+                            </span>
+                            {savedProgressMap[chap.id]?.correct !== undefined && savedProgressMap[chap.id]!.correct! > 0 && (
+                              <span className="hidden xl:inline-flex text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1 py-0.2 rounded border border-emerald-500/20">
+                                {savedProgressMap[chap.id]!.correct}✓
+                              </span>
+                            )}
+                            {savedProgressMap[chap.id]?.incorrect !== undefined && savedProgressMap[chap.id]!.incorrect! > 0 && (
+                              <span className="hidden xl:inline-flex text-[10px] font-mono font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-1 py-0.2 rounded border border-rose-500/20">
+                                {savedProgressMap[chap.id]!.incorrect}✗
+                              </span>
+                            )}
+                          </div>
 
                           {/* PDF Action */}
                           <button
@@ -1303,6 +1326,16 @@ export default function LibraryPage() {
                             <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
                               <span>Start Section</span>
                               <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
+                          ) : isCompleted ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-all">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                              <span>Mastered</span>
+                            </span>
+                          ) : solvedCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 shadow-xs group-hover:scale-[1.02] transition-all">
+                              <span>Continue (Q{solvedCount + 1})</span>
+                              <ArrowRight className="w-3 h-3" />
                             </span>
                           ) : (
                             <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">

@@ -13,7 +13,9 @@ import {
   RotateCcw,
   Sparkles,
   Clock,
-  Layers
+  Layers,
+  Play,
+  AlertCircle
 } from "lucide-react";
 
 interface ChapterSprintModalProps {
@@ -37,14 +39,17 @@ export default function ChapterSprintModal({
 }: ChapterSprintModalProps) {
   const router = useRouter();
   const [sprintCount, setSprintCount] = useState<number>(25);
-  const [focusFilter, setFocusFilter] = useState<"all" | "recent" | "mistakes">("all");
+  const [focusFilter, setFocusFilter] = useState<"unattempted" | "all" | "recent" | "mistakes">("all");
   const [savedProgress, setSavedProgress] = useState<{
     solved: number;
+    correct?: number;
+    incorrect?: number;
     accuracy?: number;
-    lastOffset: number;
+    lastOffset?: number;
+    lastQuestionIndex?: number;
   }>({ solved: 0, lastOffset: 0 });
 
-  // Read saved chapter progress from localStorage
+  // Read saved chapter progress and question status ledger from localStorage
   useEffect(() => {
     if (!chapterId || typeof window === "undefined") return;
     try {
@@ -53,25 +58,43 @@ export default function ChapterSprintModal({
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed.solved === "number") {
           setSavedProgress(parsed);
+          // Default to unattempted focus if user has existing progress
+          if (parsed.solved > 0 && parsed.solved < (totalQuestionCount || 50)) {
+            setFocusFilter("unattempted");
+          }
         }
       }
     } catch {}
-  }, [chapterId, isOpen]);
+  }, [chapterId, isOpen, totalQuestionCount]);
 
   if (!isOpen) return null;
 
   const total = totalQuestionCount > 0 ? totalQuestionCount : 50;
   const progressPercent = Math.min(100, Math.round((savedProgress.solved / total) * 100));
   const remaining = Math.max(0, total - savedProgress.solved);
+  const nextQNum = Math.min(total, (savedProgress.lastQuestionIndex || (savedProgress.solved + 1)));
+  const isCompleted = savedProgress.solved >= total;
 
-  const handleStartSprint = (offset: number = 0) => {
+  const handleStartSprint = (offset: number = 0, overrideFilter?: string) => {
     const params = new URLSearchParams();
     params.set("type", "chapter");
     params.set("chapterId", chapterId);
     params.set("exam", examName);
     params.set("count", String(sprintCount));
-    if (offset > 0) params.set("offset", String(offset));
-    if (focusFilter !== "all") params.set("filter", focusFilter);
+    
+    const activeFilter = overrideFilter !== undefined ? overrideFilter : focusFilter;
+
+    if (activeFilter === "unattempted") {
+      params.set("offset", String(savedProgress.solved));
+    } else if (offset > 0) {
+      params.set("offset", String(offset));
+    }
+
+    if (activeFilter === "recent") {
+      params.set("filter", "recent");
+    } else if (activeFilter === "mistakes") {
+      params.set("filter", "mistakes");
+    }
 
     onClose();
     router.push(`/exam?${params.toString()}`);
@@ -93,7 +116,7 @@ export default function ChapterSprintModal({
 
         {/* 1. Header */}
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
+          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
               Chapter Practice
             </span>
@@ -109,29 +132,121 @@ export default function ChapterSprintModal({
           </p>
         </div>
 
-        {/* 2. Chapter Mastery Card (if previously practiced) */}
+        {/* 2. MARKS/Testbook Chapter Progress & Auto-Resume Banner */}
         {savedProgress.solved > 0 && (
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>{savedProgress.solved} of {total} Solved ({progressPercent}%)</span>
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-500/10 via-indigo-500/5 to-white/[0.02] border border-blue-500/25 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  {isCompleted ? (
+                    <span className="flex items-center gap-1.5 text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <span>Chapter Mastered (100% Solved)</span>
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-blue-400">
+                      <Sparkles className="w-4 h-4 text-blue-400" />
+                      <span>In Progress: {savedProgress.solved} of {total} Solved ({progressPercent}%)</span>
+                    </span>
+                  )}
+                </div>
+                
+                <div className="flex items-center gap-2.5 mt-1 text-[11px] text-zinc-400">
+                  {savedProgress.correct !== undefined && (
+                    <span className="text-emerald-400 font-medium flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      {savedProgress.correct} Correct
+                    </span>
+                  )}
+                  {savedProgress.incorrect !== undefined && savedProgress.incorrect > 0 && (
+                    <span className="text-rose-400 font-medium flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                      {savedProgress.incorrect} Mistakes
+                    </span>
+                  )}
+                  <span>• {remaining} unattempted remaining</span>
+                </div>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                {remaining} questions remaining in this chapter archive.
-              </p>
+
+              {!isCompleted && (
+                <button
+                  type="button"
+                  onClick={() => handleStartSprint(savedProgress.solved, "unattempted")}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all active:scale-[0.98] cursor-pointer shrink-0 flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Resume Q#{nextQNum}</span>
+                </button>
+              )}
             </div>
 
-            <button
-              onClick={() => handleStartSprint(savedProgress.lastOffset || savedProgress.solved)}
-              className="px-3.5 py-1.5 rounded-full bg-white text-black hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
-            >
-              Resume →
-            </button>
+            {/* Subtle Progress Bar */}
+            <div className="w-full h-1.5 bg-black/40 rounded-full overflow-hidden">
+              <div 
+                className={`h-full transition-all duration-300 ${isCompleted ? "bg-emerald-400" : "bg-blue-500"}`} 
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
           </div>
         )}
 
-        {/* 3. Sprint Size Selector */}
+        {/* 3. Question Focus Selector (MARKS Style) */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-mono uppercase text-zinc-400 font-medium">
+            Question Focus
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { 
+                id: "unattempted", 
+                label: "Unattempted", 
+                desc: savedProgress.solved > 0 ? `Q${nextQNum} to Q${total}` : "From Q1",
+                badge: savedProgress.solved > 0 && !isCompleted ? "Next Up" : null
+              },
+              { 
+                id: "all", 
+                label: "All Questions", 
+                desc: `Full (1–${total})`,
+                badge: null
+              },
+              { 
+                id: "recent", 
+                label: "Recent Shifts", 
+                desc: "2022–2026 Only",
+                badge: null
+              },
+              { 
+                id: "mistakes", 
+                label: "My Mistakes", 
+                desc: savedProgress.incorrect ? `${savedProgress.incorrect} Errors` : "Past Errors",
+                badge: savedProgress.incorrect && savedProgress.incorrect > 0 ? `${savedProgress.incorrect}` : null
+              },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFocusFilter(f.id as any)}
+                className={`
+                  p-2.5 rounded-xl border text-left transition-all cursor-pointer relative
+                  ${focusFilter === f.id
+                    ? "bg-white/[0.08] border-white/40 text-white font-semibold"
+                    : "bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/[0.12]"
+                  }
+                `}
+              >
+                {f.badge && (
+                  <span className="absolute -top-1.5 -right-1 text-[8px] font-mono font-bold px-1 rounded bg-blue-500/30 text-blue-300 border border-blue-500/40">
+                    {f.badge}
+                  </span>
+                )}
+                <div className="text-xs font-semibold leading-tight">{f.label}</div>
+                <div className="text-[10px] text-zinc-500 mt-0.5 truncate">{f.desc}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Sprint Size Selector */}
         <div className="space-y-2.5">
           <label className="block text-xs font-mono uppercase text-zinc-400 font-medium">
             Select Practice Pacing
@@ -169,44 +284,22 @@ export default function ChapterSprintModal({
           </div>
         </div>
 
-        {/* 4. Target Focus Filter */}
-        <div className="space-y-2.5">
-          <label className="block text-xs font-mono uppercase text-zinc-400 font-medium">
-            Question Focus
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { id: "all", label: "All Shifts", desc: "Complete 24-Yr" },
-              { id: "recent", label: "Recent Shifts", desc: "2022–2026 Only" },
-              { id: "mistakes", label: "Re-solve Mistakes", desc: "Past Errors" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFocusFilter(f.id as any)}
-                className={`
-                  p-2.5 rounded-xl border text-left transition-all cursor-pointer
-                  ${focusFilter === f.id
-                    ? "bg-white/[0.08] border-white/40 text-white font-semibold"
-                    : "bg-white/[0.02] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/[0.12]"
-                  }
-                `}
-              >
-                <div className="text-xs font-semibold leading-tight">{f.label}</div>
-                <div className="text-[10px] text-zinc-500 mt-0.5">{f.desc}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 5. Start Practice Action Button */}
+        {/* 5. Start / Resume Practice Action Button */}
         <div className="pt-2">
           <button
-            onClick={() => handleStartSprint(0)}
+            onClick={() => handleStartSprint()}
             className="w-full py-3.5 rounded-full bg-white text-black hover:bg-zinc-200 font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
           >
             <Zap className="w-4 h-4 fill-current" />
-            <span>Start {sprintCount >= total ? "Full Chapter" : `${sprintCount}-Question Sprint`}</span>
+            <span>
+              {focusFilter === "unattempted" && savedProgress.solved > 0
+                ? `Continue from Q#${nextQNum} (${Math.min(sprintCount, remaining)} Qs)`
+                : focusFilter === "mistakes"
+                ? `Re-solve Past Mistakes`
+                : focusFilter === "recent"
+                ? `Start Recent Shifts (${sprintCount} Qs)`
+                : `Start ${sprintCount >= total ? "Full Chapter" : `${sprintCount}-Question Sprint`}`}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

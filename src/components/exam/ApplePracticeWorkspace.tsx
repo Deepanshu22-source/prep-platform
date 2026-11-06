@@ -412,6 +412,10 @@ export default function ApplePracticeWorkspace({
   ).length;
 
   const correctCount = Object.values(telemetry).filter((t) => t.isCorrect).length;
+  const mistakeCount = Object.values(telemetry).filter(
+    (t) => t.selectedOption !== null && t.selectedOption !== "" && !t.isCorrect
+  ).length;
+  const unattemptedCount = Math.max(0, totalQuestions - answeredCount);
   const sprintAccuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
   const nextOffset = currentOffset + totalQuestions;
   const hasNextSprint = totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions;
@@ -528,14 +532,14 @@ export default function ApplePracticeWorkspace({
               ? "bg-black/[0.03] border-black/[0.08] text-zinc-800 hover:bg-black/[0.06]"
               : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-zinc-800 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-black dark:hover:text-white"
           }`}
-          title="Click to jump to any question"
+          title="Click to jump to any question overview"
         >
-          <Layers className="w-3 h-3 text-emerald-500" />
+          <Layers className="w-3 h-3 text-blue-500" />
           <span>
-            {currentIndex + 1} / {totalQuestions}
+            {currentIndex + 1 + currentOffset} / {totalAvailableQuestions || totalQuestions}
           </span>
           <span className="hidden sm:inline text-[10px] opacity-60">
-            ({answeredCount} answered)
+            ({answeredCount} solved)
           </span>
         </button>
 
@@ -594,9 +598,29 @@ export default function ApplePracticeWorkspace({
           {/* Question Metadata Row */}
           <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100">
-                Question {currentIndex + 1}
+              <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <span>Question {currentIndex + 1 + currentOffset}</span>
+                {totalAvailableQuestions > 0 && (
+                  <span className="text-zinc-400 font-normal text-xs">
+                    of {totalAvailableQuestions}
+                  </span>
+                )}
               </span>
+
+              {/* Status Badge (Solved Correct / Mistake) */}
+              {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
+                activeStats.isCorrect ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Solved Correct</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                    <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Past Mistake</span>
+                  </span>
+                )
+              )}
 
               {/* Year & Shift Pill */}
               {activeQuestion.year && (
@@ -1157,6 +1181,8 @@ export default function ApplePracticeWorkspace({
                 const isCurrent = idx === currentIndex;
                 const isAnswered =
                   stat?.selectedOption !== null && stat?.selectedOption !== "";
+                const isCorrect = stat?.isCorrect;
+                const absoluteNum = idx + 1 + currentOffset;
 
                 return (
                   <button
@@ -1166,30 +1192,52 @@ export default function ApplePracticeWorkspace({
                       setShowPaletteDrawer(false);
                     }}
                     className={`
-                      h-10 rounded-xl font-mono text-xs font-semibold flex items-center justify-center transition-all cursor-pointer
+                      h-10 rounded-xl font-mono text-xs font-semibold flex items-center justify-center transition-all cursor-pointer relative
                       ${
                         isCurrent
-                          ? "ring-2 ring-emerald-500 text-zinc-900 dark:text-white font-bold bg-emerald-500/10"
+                          ? "ring-2 ring-blue-500 text-blue-700 dark:text-blue-300 font-bold bg-blue-500/15 border border-blue-500/40"
                           : isAnswered
-                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                          ? isCorrect
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-bold"
+                            : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-bold"
                           : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
                       }
                     `}
+                    title={`Question ${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct" : "Mistake") : "Unattempted"}`}
                   >
-                    {idx + 1}
+                    <span>{absoluteNum}</span>
+                    {isCurrent && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 absolute -bottom-0.5" />
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className="pt-2 flex items-center justify-between text-xs text-zinc-500 border-t border-black/[0.06] dark:border-white/[0.06]">
-              <span>{answeredCount} of {totalQuestions} answered</span>
-              <button
-                onClick={() => setShowPaletteDrawer(false)}
-                className="px-4 py-1.5 rounded-full bg-white/[0.05] text-white hover:bg-white/[0.1] cursor-pointer"
-              >
-                Resume
-              </button>
+            <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2.5">
+              <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono">
+                <div className="flex items-center gap-3">
+                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/30 border border-emerald-500" />
+                    {correctCount} Correct
+                  </span>
+                  <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
+                    <span className="w-2.5 h-2.5 rounded-md bg-rose-500/30 border border-rose-500" />
+                    {mistakeCount} Mistake
+                  </span>
+                  <span className="flex items-center gap-1.5 text-zinc-500 font-semibold">
+                    <span className="w-2.5 h-2.5 rounded-md bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20" />
+                    {unattemptedCount} Unattempted
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => setShowPaletteDrawer(false)}
+                  className="px-4 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black hover:opacity-90 text-xs font-semibold cursor-pointer"
+                >
+                  Resume
+                </button>
+              </div>
             </div>
           </div>
         </div>

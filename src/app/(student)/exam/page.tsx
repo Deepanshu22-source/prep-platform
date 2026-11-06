@@ -282,18 +282,28 @@ function ExamEngineContent() {
           setExamTitleOverride(secName ? `${effectiveExam} • ${secName}` : `${effectiveExam} Sectional Mock`);
         }
 
+        // Load persistent question-level solved status ledger for Chapter Practice
+        let savedQStatus: Record<string, { isCorrect: boolean; selectedOption: any; timeSpent?: number }> = {};
+        if (chapterId && typeof window !== "undefined") {
+          try {
+            const raw = localStorage.getItem(`pp_q_status_${chapterId}`);
+            if (raw) savedQStatus = JSON.parse(raw);
+          } catch {}
+        }
+
         // Initialize Telemetry Map
         const initialTelemetry: Record<string, QuestionTelemetry> = {};
         res.questions.forEach((q: any, idx: number) => {
+          const prevSolved = savedQStatus[q.id];
           initialTelemetry[q.id] = {
             questionId: q.id,
-            timeSpent: 0,
+            timeSpent: prevSolved?.timeSpent || 0,
             swaps: 0,
-            visits: idx === 0 ? 1 : 0, // Mark first question as visited
-            selectedOption: null,
-            isCorrect: false,
+            visits: idx === 0 ? 1 : (prevSolved ? 1 : 0), // Mark first question or previously visited as visited
+            selectedOption: prevSolved ? prevSolved.selectedOption : null,
+            isCorrect: prevSolved ? prevSolved.isCorrect : false,
             isMarkedReview: false,
-            status: idx === 0 ? "UNATTEMPTED" : "NOT_VISITED",
+            status: prevSolved ? "ATTEMPTED" : (idx === 0 ? "UNATTEMPTED" : "NOT_VISITED"),
           };
         });
         setTelemetry(initialTelemetry);
@@ -354,16 +364,29 @@ function ExamEngineContent() {
       // Auto-save continuous chapter progress ledger to localStorage for 0ms instant resume
       if (chapterId && typeof window !== "undefined") {
         try {
-          const answeredCount = (Object.values(nextTelemetry) as QuestionTelemetry[]).filter(t => t.selectedOption !== null).length;
           const offset = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : 0;
-          const currentSolved = offset + answeredCount;
-          const raw = localStorage.getItem(`pp_ch_progress_${chapterId}`);
-          const existing = raw ? JSON.parse(raw) : { solved: 0 };
-          const totalSolved = Math.max(existing.solved || 0, currentSolved);
           
+          // 1. Save individual question status to persistent question ledger
+          const rawQ = localStorage.getItem(`pp_q_status_${chapterId}`);
+          const qMap: Record<string, { isCorrect: boolean; selectedOption: any; timestamp: number }> = rawQ ? JSON.parse(rawQ) : {};
+          qMap[activeQ.id] = {
+            isCorrect,
+            selectedOption: option,
+            timestamp: Date.now()
+          };
+          localStorage.setItem(`pp_q_status_${chapterId}`, JSON.stringify(qMap));
+
+          // 2. Compute aggregate chapter progress
+          const totalSolved = Object.keys(qMap).length;
+          const correctCount = Object.values(qMap).filter(v => v.isCorrect).length;
+          const incorrectCount = totalSolved - correctCount;
+
           localStorage.setItem(`pp_ch_progress_${chapterId}`, JSON.stringify({
             solved: totalSolved,
+            correct: correctCount,
+            incorrect: incorrectCount,
             lastOffset: offset,
+            lastQuestionIndex: currentIndex + offset + 1,
             timestamp: Date.now()
           }));
         } catch {}

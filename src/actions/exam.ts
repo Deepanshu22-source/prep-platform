@@ -247,7 +247,7 @@ async function fetchQuestionsFromDB(
     };
   });
 
-  return { questions: mapped, totalCount: mapped.length };
+  return { questions: mapped, totalCount: totalCount || mapped.length };
 }
 
 // Wrap in unstable_cache for production Next.js runtime scaling
