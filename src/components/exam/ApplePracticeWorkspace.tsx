@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import MathText from "@/components/MathText";
@@ -291,6 +291,24 @@ export default function ApplePracticeWorkspace({
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
+
+  // Dynamic Horizontal Palette Auto-Centering Refs
+  const paletteScrollRef = useRef<HTMLDivElement>(null);
+  const activePaletteButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Auto-scroll the horizontal question strip so the current question is always centered
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (activePaletteButtonRef.current && paletteScrollRef.current) {
+        activePaletteButtonRef.current.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+          inline: "center",
+        });
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [currentIndex]);
 
   const loadAiHintIfNeeded = (qId: string) => {
     if (dynamicHints[qId] || hintLoading[qId]) return;
@@ -699,11 +717,16 @@ export default function ApplePracticeWorkspace({
           </div>
 
           {/* MARKS-style Inline Question Palette Navigator Strip */}
-          <div className="flex items-center gap-1.5 py-1.5 px-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] overflow-x-auto custom-scrollbar">
-            <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold px-1 shrink-0 flex items-center gap-1">
+          <div className="flex items-center gap-2 py-1.5 px-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] overflow-hidden shadow-2xs">
+            <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold px-1 shrink-0 flex items-center gap-1 select-none">
               <span>Palette:</span>
             </span>
-            <div className="flex items-center gap-1.5 min-w-0">
+
+            {/* Scrollable Question Number Track (Auto-Centers Active Question) */}
+            <div 
+              ref={paletteScrollRef}
+              className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+            >
               {questions.map((q, qIdx) => {
                 const stat = telemetry[q.id];
                 const isCurrent = qIdx === currentIndex;
@@ -714,13 +737,14 @@ export default function ApplePracticeWorkspace({
                 return (
                   <button
                     key={q.id}
+                    ref={isCurrent ? activePaletteButtonRef : null}
                     type="button"
                     onClick={() => onNavigate(qIdx)}
                     className={`
-                      min-w-[32px] h-7 px-1.5 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer shrink-0
+                      min-w-[32px] h-7 px-2 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer shrink-0 select-none
                       ${
                         isCurrent
-                          ? "ring-2 ring-blue-500 bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500"
+                          ? "ring-2 ring-blue-500 bg-blue-500 text-white font-black scale-105 shadow-xs"
                           : isAnswered
                           ? isCorrect
                             ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40"
@@ -736,14 +760,17 @@ export default function ApplePracticeWorkspace({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowPaletteDrawer(true)}
-              className="ml-auto px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors shrink-0 flex items-center gap-1 cursor-pointer"
-            >
-              <Layers className="w-3 h-3 text-blue-500" />
-              <span>All Qs ({totalAvailableQuestions || totalQuestions}) ▾</span>
-            </button>
+            {/* Fixed Drawer Trigger Button (Never Collides with Numbers) */}
+            <div className="shrink-0 pl-2 border-l border-black/[0.06] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setShowPaletteDrawer(true)}
+                className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Layers className="w-3 h-3 text-blue-500" />
+                <span>All Qs ({totalAvailableQuestions || totalQuestions}) ▾</span>
+              </button>
+            </div>
           </div>
 
           {/* Reading Comprehension Passage */}
