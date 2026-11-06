@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import DownloadPaperModal from "@/components/exam/DownloadPaperModal";
 import ChapterSprintModal from "@/components/exam/ChapterSprintModal";
+import ChapterQuestionsView from "@/components/exam/ChapterQuestionsView";
 import { EXAM_CATEGORIES } from "@/components/SearchableDropdown";
 
 function getPhaseSiblings(currentExam: string) {
@@ -123,6 +124,14 @@ export default function LibraryPage() {
     lastOffset?: number;
     lastQuestionIndex?: number;
   }>>({});
+
+  // Dedicated MARKS-style Chapter Questions View state
+  const [selectedChapterView, setSelectedChapterView] = useState<{
+    id: string;
+    name: string;
+    subject: string;
+    questionCount: number;
+  } | null>(null);
 
   // Sync targetExam from URL query parameter
   useEffect(() => {
@@ -472,6 +481,36 @@ export default function LibraryPage() {
     if (statusFilter === "REDUCED" && !hasReducedChapters) setStatusFilter("ALL");
     if (statusFilter === "REMOVED" && !hasRemovedChapters) setStatusFilter("ALL");
   }, [statusFilter, hasReducedChapters, hasRemovedChapters]);
+
+  // If a chapter is selected, render the exact MARKS-style Chapter Questions Feed
+  if (selectedChapterView) {
+    return (
+      <ChapterQuestionsView
+        chapterId={selectedChapterView.id}
+        chapterName={selectedChapterView.name}
+        subjectName={selectedChapterView.subject}
+        examName={targetExam || "Official Examination"}
+        totalQuestionCount={selectedChapterView.questionCount}
+        onBack={() => {
+          setSelectedChapterView(null);
+          try {
+            const map: Record<string, any> = {};
+            for (const item of dbChapters) {
+              if (!item.id || item.id === "full-exam" || item.id.startsWith("section-")) continue;
+              const raw = localStorage.getItem(`pp_ch_progress_${item.id}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed.solved === "number") {
+                  map[item.id] = parsed;
+                }
+              }
+            }
+            setSavedProgressMap(map);
+          } catch {}
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen pb-32 px-4 sm:px-6 pt-5 max-w-7xl mx-auto font-sans antialiased">
@@ -1141,13 +1180,11 @@ export default function LibraryPage() {
               {resumeChapter && (
                 <div 
                   onClick={() => {
-                    setSprintModalData({
-                      isOpen: true,
-                      chapterId: resumeChapter.id,
-                      chapterName: resumeChapter.name,
-                      subjectName: resumeChapter.subject || expandedSubject || "",
-                      examName: targetExam || "Official Examination",
-                      totalQuestionCount: resumeChapter.questionCount || 50,
+                    setSelectedChapterView({
+                      id: resumeChapter.id,
+                      name: resumeChapter.name,
+                      subject: resumeChapter.subject || expandedSubject || "",
+                      questionCount: resumeChapter.questionCount || 50,
                     });
                   }}
                   className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
@@ -1213,13 +1250,11 @@ export default function LibraryPage() {
                               router.push(chap.tests[0].url);
                             }
                           } else if (chap.id && !chap.id.startsWith("section-") && !chap.id.startsWith("subject-")) {
-                            setSprintModalData({
-                              isOpen: true,
-                              chapterId: chap.id,
-                              chapterName: chap.name,
-                              subjectName: chap.subject || expandedSubject || "",
-                              examName: targetExam || "Official Examination",
-                              totalQuestionCount: totalQ,
+                            setSelectedChapterView({
+                              id: chap.id,
+                              name: chap.name,
+                              subject: chap.subject || expandedSubject || "",
+                              questionCount: totalQ,
                             });
                           }
                         }}
