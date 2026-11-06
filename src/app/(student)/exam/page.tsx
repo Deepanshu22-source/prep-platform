@@ -235,8 +235,13 @@ function ExamEngineContent() {
         }
       }
 
+      const modeParam = searchParams.get("mode");
+      const isChapterTest = modeParam === "test";
+
       const rawCount = searchParams.get("count");
-      const isCountAll = rawCount === "all";
+      // CRITICAL: When practicing a chapter (type === "chapter" and not timed test mode),
+      // NEVER cap at 15 or 25! ALWAYS load all chapter questions for continuous uninterrupted practice!
+      const isCountAll = (type === "chapter" && !isChapterTest) || rawCount === "all";
       const countParam: number | "all" | undefined = isCountAll
         ? "all"
         : rawCount && !isNaN(parseInt(rawCount, 10))
@@ -246,6 +251,15 @@ function ExamEngineContent() {
       const startIndexParam = searchParams.get("startIndex") ? parseInt(searchParams.get("startIndex")!, 10) : undefined;
       const offsetParam = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : undefined;
       const filterParam = searchParams.get("filter") || undefined;
+
+      // Clean browser URL history if stale count parameter (e.g. count=15) was loaded
+      if (typeof window !== "undefined" && type === "chapter" && !isChapterTest && (rawCount === "15" || rawCount === "25")) {
+        try {
+          const cleanParams = new URLSearchParams(window.location.search);
+          cleanParams.set("count", "all");
+          window.history.replaceState(null, "", `/exam?${cleanParams.toString()}`);
+        } catch {}
+      }
 
       const res = await getExamQuestions(
         effectiveExam, 
@@ -657,8 +671,10 @@ function ExamEngineContent() {
 
   // Apple Focus Canvas for Chapter-wise, Sectional, & Drill Practice
   if (!isTcsIonSimulation) {
+    const modeParam = searchParams.get("mode");
+    const isChapterTest = modeParam === "test";
     const rawCount = searchParams.get("count");
-    const isCountAll = rawCount === "all";
+    const isCountAll = (type === "chapter" && !isChapterTest) || rawCount === "all";
     const countParam: number | "all" | undefined = isCountAll
       ? "all"
       : rawCount && !isNaN(parseInt(rawCount, 10))

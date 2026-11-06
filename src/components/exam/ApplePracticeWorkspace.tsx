@@ -422,6 +422,17 @@ export default function ApplePracticeWorkspace({
   const hasNextSprint = totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions;
 
   const handleCompleteClick = () => {
+    // If there are more questions remaining in the chapter, do NOT block the student with a sprint modal!
+    // Seamlessly transition into the next questions:
+    if (chapterId && totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions) {
+      router.push(
+        `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+          targetExam
+        )}&count=all&startIndex=${nextOffset}`
+      );
+      return;
+    }
+
     if (chapterId) {
       setShowSprintCelebration(true);
       try {
@@ -458,10 +469,24 @@ export default function ApplePracticeWorkspace({
       if (e.key === "ArrowLeft") {
         if (currentIndex > 0) onNavigate(currentIndex - 1);
       } else if (e.key === "ArrowRight") {
-        if (currentIndex < totalQuestions - 1) onNavigate(currentIndex + 1);
+        if (currentIndex < totalQuestions - 1) {
+          onNavigate(currentIndex + 1);
+        } else if (hasNextSprint) {
+          router.push(
+            `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+              targetExam
+            )}&count=all&startIndex=${nextOffset}`
+          );
+        }
       } else if (e.key === "Enter") {
         if (currentIndex < totalQuestions - 1) {
           onNavigate(currentIndex + 1);
+        } else if (hasNextSprint) {
+          router.push(
+            `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+              targetExam
+            )}&count=all&startIndex=${nextOffset}`
+          );
         } else {
           onSubmit();
         }
@@ -1195,12 +1220,26 @@ export default function ApplePracticeWorkspace({
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
+            ) : hasNextSprint ? (
+              <button
+                onClick={() => {
+                  router.push(
+                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                      targetExam
+                    )}&count=all&startIndex=${nextOffset}`
+                  );
+                }}
+                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] shrink-0"
+              >
+                <span>Next (Q#{nextOffset + 1})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             ) : (
               <button
                 onClick={handleCompleteClick}
                 className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-bold shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] shrink-0"
               >
-                <span>Complete</span>
+                <span>Complete Chapter</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
