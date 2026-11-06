@@ -235,7 +235,15 @@ function ExamEngineContent() {
         }
       }
 
-      const countParam = searchParams.get("count") ? parseInt(searchParams.get("count")!, 10) : undefined;
+      const rawCount = searchParams.get("count");
+      const isCountAll = rawCount === "all";
+      const countParam: number | "all" | undefined = isCountAll
+        ? "all"
+        : rawCount && !isNaN(parseInt(rawCount, 10))
+        ? parseInt(rawCount, 10)
+        : undefined;
+
+      const startIndexParam = searchParams.get("startIndex") ? parseInt(searchParams.get("startIndex")!, 10) : undefined;
       const offsetParam = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : undefined;
       const filterParam = searchParams.get("filter") || undefined;
 
@@ -248,12 +256,20 @@ function ExamEngineContent() {
         year, 
         shift,
         countParam,
-        offsetParam,
+        isCountAll ? undefined : offsetParam,
         filterParam
       );
       if (res.questions && res.questions.length > 0) {
         setQuestions(res.questions);
         setTotalAvailableQuestions(res.totalCount || res.questions.length);
+
+        // Jump directly to requested starting question index (e.g. from clicking specific question in chapter feed)
+        const initialIdx = startIndexParam !== undefined 
+          ? startIndexParam 
+          : (isCountAll && offsetParam !== undefined ? offsetParam : 0);
+        if (!isNaN(initialIdx) && initialIdx >= 0 && initialIdx < res.questions.length) {
+          setCurrentIndex(initialIdx);
+        }
         
         // Dynamically override exam title to reflect exact year, shift, or chapter
         if (type === "full") {
@@ -295,15 +311,16 @@ function ExamEngineContent() {
         const initialTelemetry: Record<string, QuestionTelemetry> = {};
         res.questions.forEach((q: any, idx: number) => {
           const prevSolved = savedQStatus[q.id];
+          const isInitialTarget = idx === (initialIdx >= 0 ? initialIdx : 0);
           initialTelemetry[q.id] = {
             questionId: q.id,
             timeSpent: prevSolved?.timeSpent || 0,
             swaps: 0,
-            visits: idx === 0 ? 1 : (prevSolved ? 1 : 0), // Mark first question or previously visited as visited
+            visits: isInitialTarget ? 1 : (prevSolved ? 1 : 0), // Mark targeted or previously solved as visited
             selectedOption: prevSolved ? prevSolved.selectedOption : null,
             isCorrect: prevSolved ? prevSolved.isCorrect : false,
             isMarkedReview: false,
-            status: prevSolved ? "ATTEMPTED" : (idx === 0 ? "UNATTEMPTED" : "NOT_VISITED"),
+            status: prevSolved ? "ATTEMPTED" : (isInitialTarget ? "UNATTEMPTED" : "NOT_VISITED"),
           };
         });
         setTelemetry(initialTelemetry);
@@ -640,7 +657,13 @@ function ExamEngineContent() {
 
   // Apple Focus Canvas for Chapter-wise, Sectional, & Drill Practice
   if (!isTcsIonSimulation) {
-    const countParam = searchParams.get("count") ? parseInt(searchParams.get("count")!, 10) : undefined;
+    const rawCount = searchParams.get("count");
+    const isCountAll = rawCount === "all";
+    const countParam: number | "all" | undefined = isCountAll
+      ? "all"
+      : rawCount && !isNaN(parseInt(rawCount, 10))
+      ? parseInt(rawCount, 10)
+      : undefined;
     const offsetParam = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : 0;
 
     return (
@@ -669,8 +692,8 @@ function ExamEngineContent() {
         isBoardExamActive={isBoardExamActive}
         sessionToken={sessionToken}
         totalAvailableQuestions={totalAvailableQuestions}
-        currentOffset={offsetParam}
-        sprintSize={countParam || questions.length}
+        currentOffset={isCountAll ? 0 : offsetParam}
+        sprintSize={isCountAll ? questions.length : (typeof countParam === "number" ? countParam : questions.length)}
         chapterId={chapterId || undefined}
       />
     );

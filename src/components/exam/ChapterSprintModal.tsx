@@ -80,13 +80,21 @@ export default function ChapterSprintModal({
     params.set("type", "chapter");
     params.set("chapterId", chapterId);
     params.set("exam", examName);
-    params.set("count", String(sprintCount));
+    
+    // If the student chose "All" or sprintCount equals/exceeds total, enable full chapter practice
+    if (sprintCount >= total || sprintCount === 0) {
+      params.set("count", "all");
+    } else {
+      params.set("count", String(sprintCount));
+    }
     
     const activeFilter = overrideFilter !== undefined ? overrideFilter : focusFilter;
 
     if (activeFilter === "unattempted") {
+      params.set("startIndex", String(savedProgress.solved));
       params.set("offset", String(savedProgress.solved));
     } else if (offset > 0) {
+      params.set("startIndex", String(offset));
       params.set("offset", String(offset));
     }
 

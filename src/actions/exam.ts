@@ -186,7 +186,8 @@ async function fetchQuestionsFromDB(
         : (typeof count === "string" && !isNaN(parseInt(count, 10)) && parseInt(count, 10) > 0
             ? parseInt(count, 10)
             : (type === "full" ? 200 : 25)));
-  const skipCount = offset && offset > 0 ? offset : 0;
+  // When count === "all", do NOT skip in DB so all questions are loaded for seamless navigation
+  const skipCount = count === "all" ? 0 : (offset && offset > 0 ? offset : 0);
 
   const questions = await prisma.question.findMany({
     where: whereClause,

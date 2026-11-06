@@ -1370,23 +1370,41 @@ export default function ApplePracticeWorkspace({
             {/* Action Buttons */}
             <div className="space-y-2 pt-1">
               {hasNextSprint ? (
-                <button
-                  onClick={() => {
-                    setShowSprintCelebration(false);
-                    const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
-                    router.push(
-                      `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                        targetExam
-                      )}&count=${nextCount}&offset=${nextOffset}`
-                    );
-                  }}
-                  className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                >
-                  <span>
-                    Start Next Sprint (Questions {nextOffset + 1}–{Math.min(totalAvailableQuestions, nextOffset + sprintSize)})
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      setShowSprintCelebration(false);
+                      router.push(
+                        `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                          targetExam
+                        )}&count=all&startIndex=${nextOffset}`
+                      );
+                    }}
+                    className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+                  >
+                    <span>
+                      Continue Full Chapter Practice (All {totalAvailableQuestions - nextOffset} Qs Remaining)
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowSprintCelebration(false);
+                      const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
+                      router.push(
+                        `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                          targetExam
+                        )}&count=${nextCount}&offset=${nextOffset}`
+                      );
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-xs font-semibold transition-all border border-white/[0.08] flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>
+                      Start Next Sprint (Questions {nextOffset + 1}–{Math.min(totalAvailableQuestions, nextOffset + sprintSize)})
+                    </span>
+                  </button>
+                </>
               ) : (
                 <button
                   onClick={onSubmit}

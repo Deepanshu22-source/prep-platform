@@ -234,14 +234,14 @@ export default function ChapterQuestionsView({
     sortOrder,
   ]);
 
-  // Launch Practice Sprint
+  // Launch Practice Sprint / Continuous Practice
   const handleStartPractice = (offset: number = 0) => {
     const params = new URLSearchParams();
     params.set("type", "chapter");
     params.set("chapterId", chapterId);
     params.set("exam", examName);
-    params.set("count", "25");
-    if (offset > 0) params.set("offset", String(offset));
+    params.set("count", "all"); // Continuous practice across all chapter questions
+    if (offset > 0) params.set("startIndex", String(offset));
     router.push(`/exam?${params.toString()}`);
   };
 
@@ -256,14 +256,14 @@ export default function ChapterQuestionsView({
     router.push(`/exam?${params.toString()}`);
   };
 
-  // Click on any question in the list to practice from that question
+  // Click on any question in the list to practice from that question seamlessly
   const handleSolveQuestion = (qIndex: number) => {
     const params = new URLSearchParams();
     params.set("type", "chapter");
     params.set("chapterId", chapterId);
     params.set("exam", examName);
-    params.set("count", "15");
-    params.set("offset", String(qIndex));
+    params.set("count", "all"); // Continuous practice: never cap at 15
+    params.set("startIndex", String(qIndex));
     router.push(`/exam?${params.toString()}`);
   };
 
