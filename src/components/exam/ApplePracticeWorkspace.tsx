@@ -669,6 +669,54 @@ export default function ApplePracticeWorkspace({
             </div>
           </div>
 
+          {/* MARKS-style Inline Question Palette Navigator Strip */}
+          <div className="flex items-center gap-1.5 py-1.5 px-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] overflow-x-auto custom-scrollbar">
+            <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold px-1 shrink-0 flex items-center gap-1">
+              <span>Palette:</span>
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              {questions.map((q, qIdx) => {
+                const stat = telemetry[q.id];
+                const isCurrent = qIdx === currentIndex;
+                const isAnswered = stat?.selectedOption !== null && stat?.selectedOption !== "";
+                const isCorrect = stat?.isCorrect;
+                const absoluteNum = qIdx + 1 + currentOffset;
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => onNavigate(qIdx)}
+                    className={`
+                      min-w-[32px] h-7 px-1.5 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer shrink-0
+                      ${
+                        isCurrent
+                          ? "ring-2 ring-blue-500 bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500"
+                          : isAnswered
+                          ? isCorrect
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40"
+                            : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40"
+                          : "bg-white dark:bg-white/[0.04] text-zinc-500 dark:text-zinc-400 border border-black/[0.06] dark:border-white/[0.06] hover:text-black dark:hover:text-white"
+                      }
+                    `}
+                    title={`Q${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct ✓" : "Mistake ✗") : "Unattempted"}`}
+                  >
+                    <span>{absoluteNum}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowPaletteDrawer(true)}
+              className="ml-auto px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors shrink-0 flex items-center gap-1 cursor-pointer"
+            >
+              <Layers className="w-3 h-3 text-blue-500" />
+              <span>All Qs ({totalAvailableQuestions || totalQuestions}) ▾</span>
+            </button>
+          </div>
+
           {/* Reading Comprehension Passage */}
           {(activeQuestion.passage || activeQuestion.passage_hi) && (
             <div

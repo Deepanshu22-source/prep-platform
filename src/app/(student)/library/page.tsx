@@ -446,12 +446,12 @@ export default function LibraryPage() {
     return list;
   }, [expandedSubject, groupedData, searchQuery, classFilter, statusFilter, sortBy, savedProgressMap, showClassFilter]);
 
-  // Quick Resume Chapter (Find first chapter in active subject that has progress, or fallback to first chapter)
+  // Quick Resume Chapter (Find first chapter in active subject that has progress)
   const resumeChapter = useMemo(() => {
     if (!expandedSubject || !groupedData[expandedSubject]?.length) return null;
     const chapters = groupedData[expandedSubject];
     const inProgress = chapters.find(c => (savedProgressMap[c.id]?.solved || 0) > 0);
-    return inProgress || chapters[0] || null;
+    return inProgress || null;
   }, [expandedSubject, groupedData, savedProgressMap]);
 
   const hasReducedChapters = useMemo(() => {

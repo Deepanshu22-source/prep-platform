@@ -190,7 +190,52 @@ export default function ChapterSprintModal({
           </div>
         )}
 
-        {/* 3. Question Focus Selector (MARKS Style) */}
+        {/* 3. Interactive Question Matrix (MARKS App Style) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-mono uppercase text-zinc-400 font-medium">
+            <span>Question Navigator ({total} Qs)</span>
+            <span className="text-[10px] text-zinc-500">Click any Q# to jump</span>
+          </div>
+
+          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-1.5 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
+            {Array.from({ length: Math.min(total, 60) }).map((_, idx) => {
+              const qNum = idx + 1;
+              const isSolved = idx < savedProgress.solved;
+              const isNext = idx === savedProgress.solved;
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleStartSprint(idx)}
+                  className={`
+                    h-8 rounded-lg font-mono text-xs font-bold flex items-center justify-center transition-all cursor-pointer relative
+                    ${
+                      isSolved
+                        ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/35"
+                        : isNext
+                        ? "ring-2 ring-blue-500 bg-blue-500/20 text-blue-300 font-bold border border-blue-500/40"
+                        : "bg-white/[0.04] text-zinc-400 border border-white/[0.06] hover:bg-white/[0.1] hover:text-white"
+                    }
+                  `}
+                  title={`Question ${qNum}${isSolved ? " (Solved)" : isNext ? " (Next to Solve)" : " (Unattempted)"}`}
+                >
+                  <span>{qNum}</span>
+                  {isNext && (
+                    <span className="w-1 h-1 rounded-full bg-blue-400 absolute -bottom-0.5" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {total > 60 && (
+            <p className="text-[10px] font-mono text-zinc-500 text-right">
+              Showing questions 1–60 of {total} • Click any Q# to jump directly
+            </p>
+          )}
+        </div>
+
+        {/* 4. Question Focus Selector (MARKS Style) */}
         <div className="space-y-2.5">
           <label className="block text-xs font-mono uppercase text-zinc-400 font-medium">
             Question Focus
