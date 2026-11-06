@@ -7,6 +7,7 @@ import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
+import { cleanShiftLabel } from "@/lib/examUtils";
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -635,7 +636,10 @@ export default function ApplePracticeWorkspace({
                   <span>
                     {activeQuestion.year}
                     {activeQuestion.shift && activeQuestion.shift !== "null"
-                      ? ` • ${activeQuestion.shift}`
+                      ? (() => {
+                          const c = cleanShiftLabel(activeQuestion.shift, activeQuestion.year);
+                          return c ? ` • ${c}` : "";
+                        })()
                       : ""}
                   </span>
                 </span>

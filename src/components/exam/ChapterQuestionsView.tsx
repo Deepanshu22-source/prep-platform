@@ -6,6 +6,7 @@ import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import { getExamQuestions } from "@/actions/exam";
+import { formatExamShiftMetadata } from "@/lib/examUtils";
 import {
   ArrowLeft,
   Zap,
@@ -573,13 +574,11 @@ export default function ChapterQuestionsView({
                           </div>
                         )}
 
-                        {/* Subline: Year, Shift, Attempt Status Badge, Bookmark */}
+                        {/* Subline: Clean MARKS Metadata (no duplicate shift, no timing), Attempt Status Badge, Bookmark */}
                         <div className="flex items-center gap-2.5 text-xs text-zinc-500 flex-wrap">
-                          {q.year && (
-                            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
-                              {examName} {q.year} {q.shift && q.shift !== "null" ? `(${q.shift})` : ""}
-                            </span>
-                          )}
+                          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                            {formatExamShiftMetadata(examName, q.year, q.shift)}
+                          </span>
 
                           {/* Solved Status Pill */}
                           {isCorrect && (

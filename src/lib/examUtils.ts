@@ -134,3 +134,75 @@ export function evaluateAnswerCorrectness(
 
   return false;
 }
+
+/**
+ * Cleans official raw shift strings:
+ * - Removes timing like (5:00 PM - 6:00 PM) or (09:00 AM - 10:00 AM)
+ * - Eliminates duplicate shift words like "Shift 3 • 14 Sept 2025 • Shift 3"
+ * - Returns clean, standard format e.g. "14 Sept Shift 3" or "21 January Shift 1"
+ */
+export function cleanShiftLabel(rawShift?: string | null, year?: number | string): string {
+  if (!rawShift || rawShift === "null" || rawShift.trim() === "") return "";
+
+  // 1. Strip time ranges like (5:00 PM - 6:00 PM), (09:00 AM - 10:00 AM), (11:45 AM - 12:45 PM)
+  let s = rawShift
+    .replace(/\s*\([0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\s*-\s*[0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\)/gi, "")
+    .replace(/\s*\([0-9]{1,2}(?::[0-9]{2})?\s*(?:to|-)\s*[0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\)/gi, "")
+    .trim();
+
+  // 2. Split bullet separated parts
+  const parts = s.split(/•|·|-/).map((p) => p.trim()).filter(Boolean);
+
+  let shiftName = "";
+  let dateStr = "";
+
+  for (const part of parts) {
+    if (/^Shift\s*\d+/i.test(part)) {
+      if (!shiftName) shiftName = part;
+    } else if (/[0-9]{1,2}\s+[A-Za-z]+(?:\s+[0-9]{4})?/.test(part) || /[A-Za-z]+\s+[0-9]{1,2}/.test(part)) {
+      dateStr = part;
+    } else if (!shiftName && /Shift/i.test(part)) {
+      shiftName = part;
+    }
+  }
+
+  // Remove redundant year from dateStr if year is already provided separately
+  if (year && dateStr) {
+    dateStr = dateStr.replace(new RegExp(`\\b${year}\\b`, "g"), "").trim();
+  }
+
+  let finalShift = "";
+  if (dateStr && shiftName) {
+    finalShift = `${dateStr} ${shiftName}`;
+  } else {
+    finalShift = dateStr || shiftName || s;
+  }
+
+  // Deduplicate any repeated "Shift X" if still present
+  finalShift = finalShift.replace(/Shift\s*(\d+).*Shift\s*\1/i, "Shift $1");
+  return finalShift.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Formats full exam metadata line matching MARKS App:
+ * e.g. "SSC CGL (Tier 1) 2025 (14 Sept Shift 3)"
+ * or "JEE Main 2026 (21 January Shift 1)"
+ */
+export function formatExamShiftMetadata(
+  examName?: string,
+  year?: number | string,
+  rawShift?: string | null
+): string {
+  const cleanShift = cleanShiftLabel(rawShift, year);
+  const exam = examName || "";
+  const y = year ? String(year) : "";
+
+  if (cleanShift) {
+    if (y && exam) return `${exam} ${y} (${cleanShift})`;
+    if (exam) return `${exam} (${cleanShift})`;
+    return cleanShift;
+  }
+
+  if (y && exam) return `${exam} ${y}`;
+  return exam || y || "";
+}
