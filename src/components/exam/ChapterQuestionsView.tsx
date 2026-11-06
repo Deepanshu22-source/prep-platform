@@ -8,23 +8,25 @@ import ReportQuestionModal from "@/components/ReportQuestionModal";
 import { getExamQuestions } from "@/actions/exam";
 import {
   ArrowLeft,
-  Play,
+  Zap,
   CheckCircle2,
   XCircle,
-  HelpCircle,
+  Bookmark,
+  Calendar,
+  Filter,
+  ChevronRight,
+  BarChart2,
+  Check,
+  ArrowRight,
+  LayoutDashboard,
+  Clock,
+  AlertTriangle,
+  Layers,
+  Award,
   Search,
   BookOpen,
-  Calendar,
-  Layers,
-  ChevronDown,
-  ChevronUp,
   RotateCcw,
-  Sparkles,
-  ArrowRight,
-  Filter,
-  Check,
-  Zap,
-  Clock
+  Sparkles
 } from "lucide-react";
 
 interface ChapterQuestionsViewProps {
@@ -53,16 +55,22 @@ export default function ChapterQuestionsView({
   const [totalCount, setTotalCount] = useState<number>(totalQuestionCount);
   const [pageOffset, setPageOffset] = useState<number>(0);
 
-  // Filters
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "UNATTEMPTED" | "CORRECT" | "MISTAKE">("ALL");
+  // Active Sub-Navigation Tab (MARKS App Left Sidebar Tabs)
+  const [activeTab, setActiveTab] = useState<
+    "ALL" | "TOPIC" | "BOOKMARKED" | "MISTAKES" | "HISTORY" | "OVERVIEW"
+  >("ALL");
+
+  // Filters (Matching web.getmarks.app)
+  const [hideAttempted, setHideAttempted] = useState<boolean>(false);
   const [selectedYear, setSelectedYear] = useState<string>("ALL");
+  const [selectedAttemptStatus, setSelectedAttemptStatus] = useState<string>("ALL");
+  const [sortOrder, setSortOrder] = useState<"NEW_TO_OLD" | "OLD_TO_NEW">("NEW_TO_OLD");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Derivation expansion state (questionId -> boolean)
-  const [expandedDerivations, setExpandedDerivations] = useState<Record<string, boolean>>({});
-
   // Question Status Ledger loaded from localStorage
-  const [qStatusMap, setQStatusMap] = useState<Record<string, { isCorrect: boolean; selectedOption: any }>>({});
+  const [qStatusMap, setQStatusMap] = useState<
+    Record<string, { isCorrect: boolean; selectedOption: any; timestamp?: number }>
+  >({});
   const [savedProgress, setSavedProgress] = useState<{
     solved: number;
     correct?: number;
@@ -71,7 +79,7 @@ export default function ChapterQuestionsView({
     lastQuestionIndex?: number;
   }>({ solved: 0 });
 
-  // 1. Load persistent client ledger
+  // 1. Read persistent ledger from localStorage
   const refreshLedger = () => {
     if (!chapterId || typeof window === "undefined") return;
     try {
@@ -87,7 +95,7 @@ export default function ChapterQuestionsView({
     refreshLedger();
   }, [chapterId]);
 
-  // 2. Fetch initial batch of questions (25 items)
+  // 2. Fetch initial batch of questions (30 questions)
   useEffect(() => {
     let isCancelled = false;
     async function loadInitial() {
@@ -101,7 +109,7 @@ export default function ChapterQuestionsView({
           undefined,
           undefined,
           undefined,
-          25,
+          30,
           0
         );
         if (!isCancelled && res.questions) {
@@ -120,7 +128,7 @@ export default function ChapterQuestionsView({
     };
   }, [chapterId, examName]);
 
-  // 3. Load next batch of questions (25 more)
+  // 3. Load more questions (next 30)
   const handleLoadMore = async () => {
     if (loadingMore || questions.length >= totalCount) return;
     setLoadingMore(true);
@@ -134,7 +142,7 @@ export default function ChapterQuestionsView({
         undefined,
         undefined,
         undefined,
-        25,
+        30,
         nextOffset
       );
       if (res.questions && res.questions.length > 0) {
@@ -158,20 +166,43 @@ export default function ChapterQuestionsView({
     return Array.from(set).sort((a, b) => Number(b) - Number(a));
   }, [questions]);
 
-  // Filtered Questions Feed
+  // Derived metrics
+  const total = totalCount > 0 ? totalCount : questions.length || 50;
+  const solvedCount = Object.keys(qStatusMap).length;
+  const correctCount = Object.values(qStatusMap).filter((s) => s.isCorrect).length;
+  const mistakeCount = solvedCount - correctCount;
+  const unattemptedCount = Math.max(0, total - solvedCount);
+  const progressPercent = Math.min(100, Math.round((solvedCount / total) * 100));
+  const nextUnattemptedNum = Math.min(total, solvedCount + 1);
+
+  // Filtered & Sorted Questions Feed (Pure question statements without bulky option boxes)
   const filteredQuestions = useMemo(() => {
-    return questions.filter((q) => {
+    let list = questions.filter((q) => {
       const stat = qStatusMap[q.id];
       const isAttempted = Boolean(stat);
       const isCorrect = stat?.isCorrect === true;
       const isMistake = isAttempted && !isCorrect;
 
-      // Status Filter
-      if (statusFilter === "UNATTEMPTED" && isAttempted) return false;
-      if (statusFilter === "CORRECT" && !isCorrect) return false;
-      if (statusFilter === "MISTAKE" && !isMistake) return false;
+      // Sidebar Tab Filter
+      if (activeTab === "MISTAKES" && !isMistake) return false;
+      if (activeTab === "BOOKMARKED") {
+        // Read bookmarks from localStorage
+        try {
+          const rawBm = localStorage.getItem("pp_bookmarks");
+          const bms = rawBm ? JSON.parse(rawBm) : [];
+          if (!bms.includes(q.id)) return false;
+        } catch {}
+      }
 
-      // Year Filter
+      // Hide Attempted Toggle
+      if (hideAttempted && isAttempted) return false;
+
+      // Attempt Status Dropdown
+      if (selectedAttemptStatus === "UNATTEMPTED" && isAttempted) return false;
+      if (selectedAttemptStatus === "CORRECT" && !isCorrect) return false;
+      if (selectedAttemptStatus === "MISTAKE" && !isMistake) return false;
+
+      // Year Dropdown
       if (selectedYear !== "ALL" && String(q.year) !== selectedYear) return false;
 
       // Search Filter
@@ -184,19 +215,26 @@ export default function ChapterQuestionsView({
 
       return true;
     });
-  }, [questions, qStatusMap, statusFilter, selectedYear, searchQuery]);
 
-  // Derived Metrics
-  const total = totalCount > 0 ? totalCount : questions.length || 50;
-  const solvedCount = Object.keys(qStatusMap).length;
-  const correctCount = Object.values(qStatusMap).filter((s) => s.isCorrect).length;
-  const mistakeCount = solvedCount - correctCount;
-  const unattemptedCount = Math.max(0, total - solvedCount);
-  const progressPercent = Math.min(100, Math.round((solvedCount / total) * 100));
-  const nextUnattemptedNum = Math.min(total, solvedCount + 1);
+    // Sort Order
+    if (sortOrder === "OLD_TO_NEW") {
+      list = [...list].reverse();
+    }
+
+    return list;
+  }, [
+    questions,
+    qStatusMap,
+    activeTab,
+    hideAttempted,
+    selectedAttemptStatus,
+    selectedYear,
+    searchQuery,
+    sortOrder,
+  ]);
 
   // Launch Practice Sprint
-  const handleLaunchSprint = (offset: number = 0) => {
+  const handleStartPractice = (offset: number = 0) => {
     const params = new URLSearchParams();
     params.set("type", "chapter");
     params.set("chapterId", chapterId);
@@ -206,7 +244,18 @@ export default function ChapterQuestionsView({
     router.push(`/exam?${params.toString()}`);
   };
 
-  // Launch Single Question Practice
+  // Launch Chapter Test (Timed Exam Simulation)
+  const handleStartTest = () => {
+    const params = new URLSearchParams();
+    params.set("type", "chapter");
+    params.set("chapterId", chapterId);
+    params.set("exam", examName);
+    params.set("count", "30");
+    params.set("mode", "test");
+    router.push(`/exam?${params.toString()}`);
+  };
+
+  // Click on any question in the list to practice from that question
   const handleSolveQuestion = (qIndex: number) => {
     const params = new URLSearchParams();
     params.set("type", "chapter");
@@ -218,396 +267,375 @@ export default function ChapterQuestionsView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 font-sans pb-28">
-      
-      {/* ── 1. STICKY TOP NAV & HEADER ───────────────────────────────── */}
-      <header className="sticky top-0 z-40 bg-white/90 dark:bg-[#060813]/90 backdrop-blur-xl border-b border-zinc-200/80 dark:border-white/[0.08] transition-colors">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 space-y-3">
+    <div className="min-h-screen bg-white dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 font-sans antialiased pb-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+        
+        {/* ── 2-COLUMN WORKSTATION LAYOUT (EXACT MARKS APP ARCHITECTURE) ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] xl:grid-cols-[300px_1fr] gap-6 lg:gap-8 items-start">
           
-          {/* Top Row: Back Button + Chapter Title + Primary Action */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={onBack}
-                className="p-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200/60 dark:border-white/[0.08] transition-all cursor-pointer shrink-0"
-                title="Back to All Chapters"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap text-xs">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                    Chapter Feed
-                  </span>
-                  <span className="text-zinc-500 truncate">
-                    {subjectName} • {examName}
-                  </span>
-                </div>
-                <h1 className="text-lg sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate mt-0.5">
-                  {chapterName}
-                </h1>
-              </div>
-            </div>
-
-            {/* Top Primary CTA Button: MARKS Continue Practicing */}
+          {/* ============================================================== */}
+          {/* ── LEFT COLUMN: CHAPTER SUB-NAVIGATOR (MARKS SIDEBAR) ───────── */}
+          {/* ============================================================== */}
+          <aside className="space-y-5 lg:sticky lg:top-6">
+            
+            {/* Back Button */}
             <button
               type="button"
-              onClick={() => handleLaunchSprint(solvedCount)}
-              className="px-4 sm:px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/20 transition-all active:scale-[0.98] cursor-pointer shrink-0 flex items-center gap-2"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer group"
             >
-              <Zap className="w-4 h-4 fill-current" />
-              <span>
-                {solvedCount > 0 ? `Continue (Q#${nextUnattemptedNum})` : "Start Practice"}
-              </span>
-              <ArrowRight className="w-4 h-4 hidden sm:inline" />
+              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
+              <span>Back to Library</span>
             </button>
-          </div>
 
-          {/* Sub Row: Progress Bar & Detailed Solved Breakdown */}
-          <div className="p-3 rounded-2xl bg-zinc-100/80 dark:bg-white/[0.03] border border-zinc-200/60 dark:border-white/[0.06] space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono font-medium flex-wrap gap-2">
-              <span className="text-zinc-800 dark:text-zinc-200 font-bold">
-                {solvedCount} of {total} Solved ({progressPercent}%)
-              </span>
-              <div className="flex items-center gap-3 text-[11px]">
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  {correctCount} Correct
-                </span>
-                <span className="text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  {mistakeCount} Mistakes
-                </span>
-                <span className="text-zinc-500 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-zinc-400" />
-                  {unattemptedCount} Remaining
-                </span>
+            {/* Chapter Header Card (Icon + Title + Year Stats) */}
+            <div className="space-y-1.5 pb-2 border-b border-zinc-200/80 dark:border-white/[0.08]">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-xs font-mono">
+                  f(x)
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+                  {chapterName}
+                </h2>
+              </div>
+              <p className="text-xs text-zinc-500 font-medium pl-9">
+                {examName} • {total} Official PYQs
+              </p>
+            </div>
+
+            {/* MARKS Vertical Navigation Menu */}
+            <nav className="space-y-1">
+              {[
+                { id: "OVERVIEW", label: "Overview", icon: LayoutDashboard },
+                { id: "ALL", label: "All PYQs", icon: Clock, count: total },
+                { id: "TOPIC", label: "Topic-wise PYQs", icon: Layers },
+                { id: "BOOKMARKED", label: "Bookmarked Qs", icon: Bookmark },
+                { id: "MISTAKES", label: "My Mistakes", icon: AlertTriangle, count: mistakeCount > 0 ? mistakeCount : null, alert: mistakeCount > 0 },
+                { id: "HISTORY", label: "Test History", icon: Award },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id as any)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                      isActive
+                        ? "bg-[#161b2e] dark:bg-white/[0.1] text-white font-bold shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.04] hover:text-zinc-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-blue-400" : "text-zinc-400"}`} />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.count !== null && item.count !== undefined && (
+                        <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                          item.alert
+                            ? "bg-rose-500/20 text-rose-400 font-bold"
+                            : isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-zinc-200/80 dark:bg-white/[0.06] text-zinc-500"
+                        }`}>
+                          {item.count}
+                        </span>
+                      )}
+                      <ChevronRight className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-zinc-400"}`} />
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Quick Progress Mini-Card */}
+            <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-2">
+              <div className="flex items-center justify-between text-xs font-mono font-medium">
+                <span className="text-zinc-700 dark:text-zinc-300 font-bold">Progress</span>
+                <span className="text-blue-600 dark:text-blue-400 font-bold">{progressPercent}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-zinc-200 dark:bg-white/[0.06] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-blue-500 transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                <span>{solvedCount} Solved</span>
+                <span>{unattemptedCount} Left</span>
+              </div>
+            </div>
+          </aside>
+
+          {/* ============================================================== */}
+          {/* ── RIGHT COLUMN: QUESTIONS WORKSTATION (MATCHES IMAGE 2) ────── */}
+          {/* ============================================================== */}
+          <main className="space-y-4 min-w-0">
+            
+            {/* 1. Header Title */}
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
+                {activeTab === "ALL"
+                  ? "All PYQs"
+                  : activeTab === "MISTAKES"
+                  ? "My Mistakes"
+                  : activeTab === "BOOKMARKED"
+                  ? "Bookmarked Questions"
+                  : activeTab === "TOPIC"
+                  ? "Topic-wise PYQs"
+                  : activeTab === "OVERVIEW"
+                  ? "Chapter Overview"
+                  : "Test History"}
+              </h1>
+            </div>
+
+            {/* 2. Top 2 Action Cards (MATCHING MARKS APP EXACTLY) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              
+              {/* Card 1: Practice Chapter -> (Green list icon) */}
+              <div
+                onClick={() => handleStartPractice(solvedCount)}
+                className="p-4 rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] hover:border-zinc-300 dark:hover:border-white/[0.16] transition-all cursor-pointer flex items-center justify-between gap-3 shadow-xs group"
+              >
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
+                    <span>Practice Chapter</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    {solvedCount > 0 ? `Resume from Q#${nextUnattemptedNum}` : "Adaptive practice sprint"}
+                  </p>
+                </div>
+
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5 fill-current" />
+                </div>
+              </div>
+
+              {/* Card 2: Take Chapter Test -> (Red A+ icon) */}
+              <div
+                onClick={handleStartTest}
+                className="p-4 rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] hover:border-zinc-300 dark:hover:border-white/[0.16] transition-all cursor-pointer flex items-center justify-between gap-3 shadow-xs group"
+              >
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors flex items-center gap-1.5">
+                    <span>Take Chapter Test</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Timed 30-min simulation with negative marking
+                  </p>
+                </div>
+
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0 font-bold font-mono text-sm">
+                  A+
+                </div>
               </div>
             </div>
 
-            <div className="w-full h-1.5 bg-zinc-200 dark:bg-white/[0.08] rounded-full overflow-hidden">
-              <div
-                className="h-full bg-blue-500 transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
+            {/* 3. MARKS App Filter Strip */}
+            <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between flex-wrap gap-3">
+              
+              <div className="flex items-center gap-3 flex-wrap">
+                {/* Hide Attempted Switch Toggle */}
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
+                  <span>Hide Attempted</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hideAttempted}
+                    onClick={() => setHideAttempted(!hideAttempted)}
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                      hideAttempted ? "bg-blue-600" : "bg-zinc-300 dark:bg-white/20"
+                    }`}
+                  >
+                    <div
+                      className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                        hideAttempted ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </label>
 
-          {/* Filter Strip (MARKS Style) */}
-          <div className="flex items-center justify-between gap-2 overflow-x-auto custom-scrollbar pt-1">
-            <div className="flex items-center gap-1.5 shrink-0">
-              {[
-                { id: "ALL", label: `All (${total})` },
-                { id: "UNATTEMPTED", label: `Unattempted (${unattemptedCount})` },
-                { id: "CORRECT", label: `Correct (${correctCount})` },
-                { id: "MISTAKE", label: `Mistakes (${mistakeCount})` },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
-                    statusFilter === tab.id
-                      ? "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent shadow-xs"
-                      : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/[0.08] hover:text-black dark:hover:text-white"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+                {/* Years Dropdown */}
+                {availableYears.length > 0 && (
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                    className="px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
+                  >
+                    <option value="ALL">Years: All</option>
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                )}
 
-            {/* Year Selector & Search */}
-            <div className="flex items-center gap-2 shrink-0">
-              {availableYears.length > 0 && (
+                {/* Attempt Status Dropdown */}
                 <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-mono font-medium bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
+                  value={selectedAttemptStatus}
+                  onChange={(e) => setSelectedAttemptStatus(e.target.value)}
+                  className="px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 outline-none cursor-pointer"
                 >
-                  <option value="ALL">All Years</option>
-                  {availableYears.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
+                  <option value="ALL">Attempt Status: All</option>
+                  <option value="UNATTEMPTED">Unattempted</option>
+                  <option value="CORRECT">Correct Only</option>
+                  <option value="MISTAKE">Mistakes Only</option>
                 </select>
-              )}
+              </div>
 
+              {/* Search Bar */}
               <div className="relative">
                 <input
                   type="text"
                   placeholder="Filter question..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-32 sm:w-44 px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-36 sm:w-48 px-2.5 py-1 text-xs rounded-xl bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
             </div>
-          </div>
-        </div>
-      </header>
 
-      {/* ── 2. QUESTIONS FEED ────────────────────────────────────────── */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-4">
-        {loading ? (
-          <div className="space-y-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-44 rounded-3xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] animate-pulse p-6 space-y-3"
+            {/* 4. Subline: Showing Qs Count + Year-wise Sort */}
+            <div className="flex items-center justify-between text-xs text-zinc-500 font-medium px-1 pt-1">
+              <span>
+                Showing all Qs ({filteredQuestions.length}/{total})
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setSortOrder(sortOrder === "NEW_TO_OLD" ? "OLD_TO_NEW" : "NEW_TO_OLD")}
+                className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
               >
-                <div className="h-4 w-32 bg-zinc-200 dark:bg-white/[0.05] rounded" />
-                <div className="h-6 w-3/4 bg-zinc-200 dark:bg-white/[0.05] rounded" />
-                <div className="h-4 w-1/2 bg-zinc-200 dark:bg-white/[0.05] rounded" />
-              </div>
-            ))}
-          </div>
-        ) : filteredQuestions.length === 0 ? (
-          <div className="text-center py-20 bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] rounded-3xl space-y-3">
-            <BookOpen className="w-10 h-10 text-zinc-400 mx-auto" />
-            <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              No questions found
-            </h3>
-            <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-              No questions match the current filter ({statusFilter.toLowerCase()}). Try clearing your search or switching to "All".
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("ALL");
-                setSelectedYear("ALL");
-                setSearchQuery("");
-              }}
-              className="px-4 py-1.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
-            >
-              Reset Filters
-            </button>
-          </div>
-        ) : (
-          filteredQuestions.map((q, idx) => {
-            const stat = qStatusMap[q.id];
-            const isAttempted = Boolean(stat);
-            const isCorrect = stat?.isCorrect === true;
-            const isMistake = isAttempted && !isCorrect;
-            const absoluteQNum = idx + 1;
-            const isDerivationOpen = Boolean(expandedDerivations[q.id]);
+                <span>↓↑ {sortOrder === "NEW_TO_OLD" ? "Year-wise (New to Old)" : "Year-wise (Old to New)"}</span>
+              </button>
+            </div>
 
-            const options = [q.optA, q.optB, q.optC, q.optD, q.optE].filter(Boolean);
-
-            return (
-              <div
-                key={q.id || idx}
-                className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-4 transition-all hover:border-zinc-300 dark:hover:border-white/[0.15]"
-              >
-                {/* Question Header: Number, Year, Shift, Status Badge */}
-                <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Q Number */}
-                    <span className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-center font-mono font-bold text-xs text-zinc-800 dark:text-zinc-200">
-                      Q{absoluteQNum}
-                    </span>
-
-                    {/* Year & Shift Pill */}
-                    {q.year && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                        <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        <span>
-                          {q.year}
-                          {q.shift && q.shift !== "null" ? ` • ${q.shift}` : ""}
-                        </span>
-                      </span>
-                    )}
-
-                    {/* Solved Status Badge (MARKS Style) */}
-                    {isCorrect ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Solved Correct</span>
-                      </span>
-                    ) : isMistake ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
-                        <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                        <span>Previous Mistake</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-zinc-100 dark:bg-white/[0.05] text-zinc-500 border border-zinc-200/60 dark:border-white/[0.08]">
-                        Unattempted
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Right: Bookmark & Report */}
-                  <div className="flex items-center gap-2">
-                    <BookmarkButton questionId={q.id} variant="compact" />
-                    <ReportQuestionModal
-                      questionId={q.id}
-                      questionText={q.text}
-                      currentAnswer={q.correctAnswer}
-                      variant="compact"
-                    />
-                  </div>
+            {/* 5. THE ACTUAL HIGH-DENSITY QUESTION LIST (EXACT MARKS APP STYLE) */}
+            <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-200/80 dark:divide-white/[0.06] overflow-hidden shadow-xs">
+              {loading ? (
+                <div className="p-8 space-y-6 animate-pulse">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="space-y-2">
+                      <div className="h-4 bg-zinc-200 dark:bg-white/[0.05] rounded w-1/4" />
+                      <div className="h-4 bg-zinc-200 dark:bg-white/[0.05] rounded w-full" />
+                      <div className="h-3 bg-zinc-200 dark:bg-white/[0.05] rounded w-1/3" />
+                    </div>
+                  ))}
                 </div>
-
-                {/* Question Text */}
-                <div className="text-[15px] sm:text-[17px] font-semibold text-zinc-900 dark:text-zinc-100 leading-relaxed">
-                  <MathText content={q.text} imageUrls={q.imageUrls} />
+              ) : filteredQuestions.length === 0 ? (
+                <div className="text-center py-16 space-y-2">
+                  <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
+                  <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
+                    No Questions Found
+                  </h3>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                    Try turning off "Hide Attempted" or resetting your year filter.
+                  </p>
                 </div>
+              ) : (
+                filteredQuestions.map((q, idx) => {
+                  const stat = qStatusMap[q.id];
+                  const isAttempted = Boolean(stat);
+                  const isCorrect = stat?.isCorrect === true;
+                  const isMistake = isAttempted && !isCorrect;
+                  const qNumber = idx + 1;
 
-                {/* Diagrams if any */}
-                {q.imageUrls && q.imageUrls.length > 0 && (
-                  <div className="my-3 max-w-lg flex flex-col gap-3">
-                    {q.imageUrls.map((url: string, i: number) => (
-                      <img
-                        key={i}
-                        src={url}
-                        alt={`Question ${absoluteQNum} Diagram`}
-                        className="w-full h-auto rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-black/10"
-                      />
-                    ))}
-                  </div>
-                )}
+                  return (
+                    <div
+                      key={q.id || idx}
+                      onClick={() => handleSolveQuestion(idx)}
+                      className="p-4 sm:p-5 flex items-start gap-3 sm:gap-4 hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors cursor-pointer group"
+                    >
+                      {/* Left: Question Number */}
+                      <span className="font-mono font-bold text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 pt-0.5 shrink-0 min-w-5 text-right">
+                        {qNumber}
+                      </span>
 
-                {/* Options Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  {options.map((opt: string, optIdx: number) => {
-                    const letter = ["A", "B", "C", "D", "E"][optIdx];
-                    const isSelected = stat?.selectedOption === opt;
-                    const isOfficialCorrect =
-                      isAttempted &&
-                      (String(q.correctAnswer).trim() === letter ||
-                        String(q.correctAnswer).trim() === String(optIdx + 1) ||
-                        String(q.correctAnswer).trim() === opt.trim());
-
-                    return (
-                      <div
-                        key={optIdx}
-                        className={`p-3.5 rounded-2xl border flex items-center gap-3 transition-colors ${
-                          isSelected && isCorrect
-                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-950 dark:text-emerald-100 font-semibold"
-                            : isSelected && !isCorrect
-                            ? "bg-rose-500/15 border-rose-500 text-rose-950 dark:text-rose-100 font-semibold"
-                            : isOfficialCorrect
-                            ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-900 dark:text-emerald-200"
-                            : "bg-zinc-50 dark:bg-white/[0.02] border-zinc-200/60 dark:border-white/[0.06] text-zinc-800 dark:text-zinc-200"
-                        }`}
-                      >
-                        <span className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 border ${
-                          isSelected && isCorrect
-                            ? "bg-emerald-500 border-emerald-400 text-black"
-                            : isSelected && !isCorrect
-                            ? "bg-rose-500 border-rose-400 text-white"
-                            : isOfficialCorrect
-                            ? "bg-emerald-500/20 border-emerald-400 text-emerald-600 dark:text-emerald-300"
-                            : "bg-white dark:bg-white/[0.06] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400"
-                        }`}>
-                          {letter}
-                        </span>
-
-                        <div className="flex-1 text-sm font-medium">
-                          <MathText content={opt} />
+                      {/* Center: Question Statement & Metadata (NO BULKY OPTIONS) */}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        {/* Question Text with KaTeX formulas */}
+                        <div className="text-[14px] sm:text-[15px] font-medium text-zinc-900 dark:text-zinc-100 leading-relaxed group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                          <MathText content={q.text} imageUrls={q.imageUrls} />
                         </div>
 
-                        {isSelected && isCorrect && (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        {/* Diagrams if any */}
+                        {q.imageUrls && q.imageUrls.length > 0 && (
+                          <div className="my-2 max-w-md">
+                            <img
+                              src={q.imageUrls[0]}
+                              alt={`Question ${qNumber} Diagram`}
+                              className="w-full h-auto rounded-xl border border-zinc-200 dark:border-white/[0.08]"
+                            />
+                          </div>
                         )}
-                        {isSelected && !isCorrect && (
-                          <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                        )}
+
+                        {/* Subline: Year, Shift, Attempt Status Badge, Bookmark */}
+                        <div className="flex items-center gap-2.5 text-xs text-zinc-500 flex-wrap">
+                          {q.year && (
+                            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                              {examName} {q.year} {q.shift && q.shift !== "null" ? `(${q.shift})` : ""}
+                            </span>
+                          )}
+
+                          {/* Solved Status Pill */}
+                          {isCorrect && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                              <span>Correct</span>
+                            </span>
+                          )}
+                          {isMistake && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
+                              <XCircle className="w-3 h-3 text-rose-500" />
+                              <span>Mistake</span>
+                            </span>
+                          )}
+
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center ml-auto"
+                          >
+                            <BookmarkButton questionId={q.id} variant="compact" />
+                          </div>
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-
-                {/* Card Actions: Solve Question / View Solution Toggle */}
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-white/[0.04] flex-wrap gap-2">
-                  <div className="flex items-center gap-2">
-                    {/* View Solution / Derivation Button */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedDerivations((prev) => ({
-                          ...prev,
-                          [q.id]: !prev[q.id],
-                        }))
-                      }
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200/60 dark:border-white/[0.08] transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      <span>{isDerivationOpen ? "Hide Derivation" : "View Derivation"}</span>
-                      {isDerivationOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    </button>
-                  </div>
-
-                  {/* Primary Action Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleSolveQuestion(idx)}
-                    className="px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xs transition-all active:scale-[0.98] flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>{isAttempted ? "Re-Solve ↺" : "Solve Question →"}</span>
-                  </button>
-                </div>
-
-                {/* Expanded Step-by-Step Mathematical Derivation */}
-                {isDerivationOpen && (
-                  <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/15 border border-amber-200/80 dark:border-amber-500/20 space-y-2 text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 animate-in fade-in duration-150">
-                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 font-mono">
-                      <span>💡</span>
-                      <span>Official Derivation & Solution Key</span>
                     </div>
+                  );
+                })
+              )}
+            </div>
 
-                    <div className="pt-1">
-                      <MathText
-                        content={
-                          q.aiExplanation?.solution ||
-                          q.aiExplanation?.text ||
-                          (typeof q.aiExplanation === "string" ? q.aiExplanation : "") ||
-                          `Official Answer Key: Option ${q.correctAnswer}. To solve this problem, verify the formula and step-by-step substitution.`
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
+            {/* 6. Load More Button */}
+            {!loading && questions.length < totalCount && (
+              <div className="text-center pt-3">
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                  className="px-6 py-2.5 rounded-full bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.1] text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.05] shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {loadingMore ? "Loading More..." : `Load More Questions (${questions.length} of ${totalCount})`}
+                </button>
               </div>
-            );
-          })
-        )}
-
-        {/* Load More Button */}
-        {!loading && questions.length < totalCount && (
-          <div className="text-center pt-4">
-            <button
-              type="button"
-              onClick={handleLoadMore}
-              disabled={loadingMore}
-              className="px-6 py-3 rounded-full bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.1] text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.05] shadow-xs transition-all cursor-pointer disabled:opacity-50"
-            >
-              {loadingMore ? "Loading More Questions..." : `Load More Questions (${questions.length} of ${totalCount})`}
-            </button>
-          </div>
-        )}
-      </main>
-
-      {/* ── 3. FLOATING MARKS-STYLE BOTTOM BAR ───────────────────────── */}
-      <div className="fixed bottom-4 inset-x-4 max-w-xl mx-auto z-40 bg-zinc-900/90 dark:bg-black/90 backdrop-blur-xl border border-white/15 text-white p-3 rounded-full shadow-2xl flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 pl-3">
-          <span className="text-xs font-mono font-bold">
-            {solvedCount}/{total} Solved
-          </span>
-          <span className="text-[11px] text-zinc-400">
-            ({unattemptedCount} left)
-          </span>
+            )}
+          </main>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleLaunchSprint(solvedCount)}
-          className="px-5 py-2 rounded-full bg-white text-black hover:bg-zinc-200 font-bold text-xs shadow-md transition-all active:scale-[0.98] flex items-center gap-1.5 cursor-pointer"
-        >
-          <Play className="w-3.5 h-3.5 fill-current" />
-          <span>Continue Solving (Q#{nextUnattemptedNum})</span>
-        </button>
+        {/* ── 7. FLOATING BOTTOM ANALYSIS PILL (MATCHING MARKS APP) ────── */}
+        <div className="fixed bottom-5 inset-x-0 flex justify-center z-40 pointer-events-none">
+          <button
+            type="button"
+            onClick={() => handleStartPractice(solvedCount)}
+            className="pointer-events-auto px-5 py-2.5 rounded-full bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/20 text-zinc-900 dark:text-white font-bold text-xs shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <BarChart2 className="w-4 h-4 text-blue-500" />
+            <span>Analysis & Pacing ({solvedCount}/{total} Solved)</span>
+          </button>
+        </div>
       </div>
     </div>
   );
