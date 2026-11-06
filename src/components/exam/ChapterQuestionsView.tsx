@@ -549,12 +549,21 @@ export default function ChapterQuestionsView({
                     <div
                       key={q.id || idx}
                       onClick={() => handleSolveQuestion(idx)}
-                      className="p-4 sm:p-5 flex items-start gap-3 sm:gap-4 hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors cursor-pointer group"
+                      className="p-4 sm:p-5 flex items-start gap-3.5 sm:gap-4 hover:bg-zinc-50/80 dark:hover:bg-white/[0.02] transition-colors cursor-pointer group"
                     >
-                      {/* Left: Question Number */}
-                      <span className="font-mono font-bold text-xs sm:text-sm text-zinc-400 dark:text-zinc-500 pt-0.5 shrink-0 min-w-5 text-right">
+                      {/* Left: Question Number Circle (Green = Correct, Red = Mistake, Neutral = Unattempted) */}
+                      <div
+                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-mono text-xs sm:text-sm font-bold shrink-0 transition-all ${
+                          isCorrect
+                            ? "border-2 border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shadow-2xs"
+                            : isMistake
+                            ? "border-2 border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400 shadow-2xs"
+                            : "border border-zinc-200 dark:border-white/15 text-zinc-400 dark:text-zinc-500 bg-zinc-50/50 dark:bg-white/[0.02]"
+                        }`}
+                        title={isCorrect ? "Correctly solved" : isMistake ? "Mistake (Incorrect)" : "Unattempted"}
+                      >
                         {qNumber}
-                      </span>
+                      </div>
 
                       {/* Center: Question Statement & Metadata (NO BULKY OPTIONS) */}
                       <div className="flex-1 min-w-0 space-y-2">
@@ -574,29 +583,15 @@ export default function ChapterQuestionsView({
                           </div>
                         )}
 
-                        {/* Subline: Clean MARKS Metadata (no duplicate shift, no timing), Attempt Status Badge, Bookmark */}
-                        <div className="flex items-center gap-2.5 text-xs text-zinc-500 flex-wrap">
+                        {/* Subline: Clean Exam & Shift Metadata + Bookmark */}
+                        <div className="flex items-center justify-between text-xs text-zinc-500 pt-0.5">
                           <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
                             {formatExamShiftMetadata(examName, q.year, q.shift)}
                           </span>
 
-                          {/* Solved Status Pill */}
-                          {isCorrect && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                              <span>Correct</span>
-                            </span>
-                          )}
-                          {isMistake && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
-                              <XCircle className="w-3 h-3 text-rose-500" />
-                              <span>Mistake</span>
-                            </span>
-                          )}
-
                           <div
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center ml-auto"
+                            className="inline-flex items-center"
                           >
                             <BookmarkButton questionId={q.id} variant="compact" />
                           </div>
