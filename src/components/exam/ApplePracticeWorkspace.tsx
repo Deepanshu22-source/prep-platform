@@ -296,23 +296,33 @@ export default function ApplePracticeWorkspace({
   const paletteScrollRef = useRef<HTMLDivElement>(null);
   const activePaletteButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Pure horizontal auto-scroll: centers active question button without vertical page bounce or lag
+  // Precision horizontal auto-centering: uses getBoundingClientRect to guarantee active Q is centered
   useEffect(() => {
-    const container = paletteScrollRef.current;
-    const activeBtn = activePaletteButtonRef.current;
-    if (!container || !activeBtn) return;
+    const scrollPaletteToActive = (smooth: boolean = true) => {
+      const container = paletteScrollRef.current;
+      const activeBtn = activePaletteButtonRef.current;
+      if (!container || !activeBtn) return;
 
-    // Use container-relative coordinates directly for instant, purely horizontal centering
-    const containerWidth = container.clientWidth;
-    const buttonOffsetLeft = activeBtn.offsetLeft;
-    const buttonWidth = activeBtn.offsetWidth;
-    const targetScrollLeft = buttonOffsetLeft - (containerWidth / 2) + (buttonWidth / 2);
+      const containerRect = container.getBoundingClientRect();
+      const buttonRect = activeBtn.getBoundingClientRect();
 
-    container.scrollTo({
-      left: Math.max(0, targetScrollLeft),
-      behavior: "smooth",
-    });
-  }, [currentIndex]);
+      // Exact pixel position of the button inside the scroll track, immune to page margins and zoom
+      const absolutePositionInTrack = container.scrollLeft + (buttonRect.left - containerRect.left);
+      const targetScrollLeft = absolutePositionInTrack - (containerRect.width / 2) + (buttonRect.width / 2);
+
+      container.scrollTo({
+        left: Math.max(0, targetScrollLeft),
+        behavior: smooth ? "smooth" : "auto",
+      });
+    };
+
+    // Immediate smooth scroll on question switch
+    scrollPaletteToActive(true);
+
+    // Frame-aligned follow-up ensuring precision after browser DOM reflow
+    const rafId = requestAnimationFrame(() => scrollPaletteToActive(false));
+    return () => cancelAnimationFrame(rafId);
+  }, [currentIndex, questions.length]);
 
   const loadAiHintIfNeeded = (qId: string) => {
     if (dynamicHints[qId] || hintLoading[qId]) return;
@@ -729,7 +739,7 @@ export default function ApplePracticeWorkspace({
             {/* Scrollable Question Number Track (Auto-Centers Active Question) */}
             <div 
               ref={paletteScrollRef}
-              className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+              className="relative flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
             >
               {questions.map((q, qIdx) => {
                 const stat = telemetry[q.id];
