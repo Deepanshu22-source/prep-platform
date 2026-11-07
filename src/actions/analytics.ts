@@ -278,6 +278,7 @@ export interface YearProgressData {
   overall: {
     totalAttempted: number;
     totalBankQuestions: number;
+    totalShifts: number;
     percentage: number;
   };
   subjects: SubjectProgressItem[];
@@ -306,6 +307,7 @@ export interface MarksComparativeAnalyticsResult {
   overall: {
     totalAttempted: number;
     totalBankQuestions: number;
+    totalShifts: number;
     percentage: number;
   };
   subjects: SubjectProgressItem[];
@@ -380,6 +382,21 @@ export async function getMarksComparativeAnalytics(
       if (!bankMap[yr]) bankMap[yr] = {};
       bankMap[yr][q.subjectId] = q._count.id;
     }
+
+    // Fetch Distinct Shifts Per Year
+    const distinctShifts = phase
+      ? await prisma.question.groupBy({
+          by: ["year", "shift"],
+          where: { examPhaseId: phase.id }
+        })
+      : [];
+
+    const shiftsPerYear: Record<string, number> = {};
+    for (const s of distinctShifts) {
+      const yr = String(s.year || "Unknown");
+      shiftsPerYear[yr] = (shiftsPerYear[yr] || 0) + 1;
+    }
+    shiftsPerYear["All Years"] = distinctShifts.length;
 
     // 3. Fetch User Attempts & Telemetry (including question.year)
     const attempts = await prisma.attempt.findMany({
@@ -577,6 +594,7 @@ export async function getMarksComparativeAnalytics(
         overall: {
           totalAttempted: yrAttempted,
           totalBankQuestions: yrBank,
+          totalShifts: shiftsPerYear[yr] || 0,
           percentage: overallPct
         },
         subjects: subjectsResult,
@@ -598,7 +616,7 @@ export async function getMarksComparativeAnalytics(
     }
 
     const defaultYearData = progressByYear["All Years"] || {
-      overall: { totalAttempted: 0, totalBankQuestions: 0, percentage: 0 },
+      overall: { totalAttempted: 0, totalBankQuestions: 0, totalShifts: 0, percentage: 0 },
       subjects: [],
       detailedAnalysis: {
         weekly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },
@@ -626,7 +644,7 @@ export async function getMarksComparativeAnalytics(
       targetExam,
       availableYears: ["All Years"],
       progressByYear: {},
-      overall: { totalAttempted: 0, totalBankQuestions: 0, percentage: 0 },
+      overall: { totalAttempted: 0, totalBankQuestions: 0, totalShifts: 0, percentage: 0 },
       subjects: [],
       detailedAnalysis: {
         weekly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },

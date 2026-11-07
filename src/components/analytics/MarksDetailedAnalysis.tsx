@@ -146,6 +146,11 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
             <p className="text-[11px] text-zinc-400 mt-2 font-mono">
               {activeOverall.totalAttempted.toLocaleString()} / {activeOverall.totalBankQuestions.toLocaleString()} Qs Solved
             </p>
+            {activeOverall.totalShifts > 0 && (
+              <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
+                Across {activeOverall.totalShifts} Official Shifts
+              </p>
+            )}
           </div>
 
           {/* Right: Subject Progress Bars */}
