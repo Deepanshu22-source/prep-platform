@@ -85,6 +85,77 @@ function getSubjectColor(name: string) {
   return { text: "text-purple-500", bg: "bg-purple-500/10", border: "border-purple-500/20" };
 }
 
+function getExamDuration(examName: string, qCount: number): string {
+  const lower = (examName || "").toLowerCase();
+  if (lower.includes("jee")) return "180 Mins (3 Hrs)";
+  if (lower.includes("neet")) return "200 Mins (3h 20m)";
+  if (lower.includes("cgl") || lower.includes("chsl") || lower.includes("cpo")) {
+    if (lower.includes("tier 2") || lower.includes("tier-2")) return "135 Mins";
+    return "60 Mins (1 Hr)";
+  }
+  if (lower.includes("alp")) {
+    if (lower.includes("cbt 2") || lower.includes("cbt-2")) return "150 Mins";
+    return "60 Mins (1 Hr)";
+  }
+  if (lower.includes("ntpc")) {
+    return "90 Mins (1.5 Hrs)";
+  }
+  if (lower.includes("board") || lower.includes("cbse") || lower.includes("icse")) {
+    return "180 Mins (3 Hrs)";
+  }
+  if (qCount <= 50) return `${Math.round(qCount * 1.2)} Mins`;
+  if (qCount <= 100) return "60 Mins (1 Hr)";
+  return "180 Mins (3 Hrs)";
+}
+
+function formatPaperDisplay(paper: { name: string; shift?: string; year?: number; isBoard?: boolean; subjectName?: string }, currentExam: string) {
+  if (paper.isBoard) {
+    return {
+      title: paper.name,
+      timeSlot: "",
+      year: paper.year
+    };
+  }
+
+  let raw = paper.shift || paper.name || "";
+  if (currentExam && raw.toLowerCase().startsWith(currentExam.toLowerCase())) {
+    raw = raw.slice(currentExam.length).trim();
+    if (raw.startsWith("•") || raw.startsWith("-") || raw.startsWith(":")) {
+      raw = raw.slice(1).trim();
+    }
+  }
+
+  let timeSlot = "";
+  const timeMatch = raw.match(/\((?:[0-9]{1,2}:[0-9]{2}\s*(?:AM|PM)\s*-\s*[0-9]{1,2}:[0-9]{2}\s*(?:AM|PM))\)/i);
+  if (timeMatch) {
+    timeSlot = timeMatch[0].replace(/[()]/g, "").trim();
+    raw = raw.replace(timeMatch[0], "").trim();
+  }
+
+  const shiftMatch = raw.match(/Shift\s*([0-9A-Za-z]+)/i);
+  const shiftLabel = shiftMatch ? `Shift ${shiftMatch[1]}` : "";
+  const dateMatch = raw.match(/([0-9]{1,2}\s+[A-Za-z]+(?:\s+[0-9]{4})?)/);
+  const dateLabel = dateMatch ? dateMatch[1] : "";
+
+  let primaryTitle = "";
+  if (dateLabel && shiftLabel) {
+    if (paper.year && !dateLabel.includes(String(paper.year))) {
+      primaryTitle = `${dateLabel} ${paper.year} • ${shiftLabel}`;
+    } else {
+      primaryTitle = `${dateLabel} • ${shiftLabel}`;
+    }
+  } else if (raw) {
+    primaryTitle = raw.replace(/^(\d{4}\s*[•\s-]*)+/, "").replace(/\s*•\s*$/, "").trim();
+    if (!primaryTitle && paper.year) primaryTitle = `${paper.year} Official Shift`;
+  } else if (paper.year) {
+    primaryTitle = `${paper.year} Official Shift`;
+  } else {
+    primaryTitle = paper.name;
+  }
+
+  return { title: primaryTitle, timeSlot, year: paper.year };
+}
+
 // In-memory RAM cache for 0.00ms instantaneous phase switching in the browser
 const clientTaxonomyCache = new Map<string, any>();
 
@@ -1012,9 +1083,9 @@ export default function LibraryPage() {
             /* ───────────────────────────────────────────────────────────── */
             <>
               {/* Full Papers Workstation Header & Search/Sort */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+              <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <h2 className="hidden sm:flex text-sm sm:text-base font-bold text-zinc-900 dark:text-white items-center gap-2">
                     <span>
                       {selectedYearFilter !== "ALL"
                         ? `${selectedYearFilter} Official Shifts`
@@ -1026,36 +1097,46 @@ export default function LibraryPage() {
                       ({filteredFullPapers.length} Papers)
                     </span>
                   </h2>
-                </div>
 
-                {/* Instant Search Bar & Sort Controls */}
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <div className="relative flex-1 sm:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search shift (e.g. 24 Jan, Morning)..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
-                    />
+                  {/* Instant Search Bar & Sort Controls (Full Width on mobile) */}
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <div className="relative flex-1 sm:w-64">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={`Search shifts (e.g. 19 Sept, Shift 2)...`}
+                        className="w-full pl-8 pr-8 py-2 sm:py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                          title="Clear search"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSortBy(prev => prev === "ALPHA" ? "DEFAULT" : "ALPHA")}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer shrink-0"
+                      title="Change sort order"
+                    >
+                      <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
+                      <span className="hidden sm:inline">{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSortBy(prev => prev === "ALPHA" ? "DEFAULT" : "ALPHA")}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all cursor-pointer shrink-0"
-                    title="Change sort order"
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400" />
-                    <span className="hidden sm:inline">{sortBy === "ALPHA" ? "A to Z" : "Latest First"}</span>
-                  </button>
                 </div>
               </div>
 
-              {/* Featured / Latest Shift Banner */}
-              {filteredFullPapers.length > 0 && (
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-transparent border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              {/* Featured / Latest Shift Banner (Desktop only to prevent mobile duplication) */}
+              {filteredFullPapers.length > 0 && !searchQuery.trim() && selectedYearFilter === "ALL" && (
+                <div className="hidden sm:flex p-4 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-transparent border border-blue-500/20 items-center justify-between gap-3 shadow-xs">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                       <Sparkles className="w-5 h-5" />
@@ -1067,10 +1148,10 @@ export default function LibraryPage() {
                         </span>
                       </div>
                       <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
-                        {filteredFullPapers[0].name}
+                        {formatPaperDisplay(filteredFullPapers[0], targetExam || "").title}
                       </h3>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Full {filteredFullPapers[0].questionCount} Questions • Official Exam Timing • Instant TCS iON Simulation
+                        Full {filteredFullPapers[0].questionCount} Questions • {getExamDuration(targetExam || "", filteredFullPapers[0].questionCount)} • Instant TCS iON Simulation
                       </p>
                     </div>
                   </div>
@@ -1113,9 +1194,10 @@ export default function LibraryPage() {
               ) : (
                 <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
                   {filteredFullPapers.map((paper, idx) => {
-                    const qCount = paper.questionCount || 75;
-                    const durationMins = qCount >= 75 ? 180 : Math.round(qCount * 1.5);
-                    const durationText = durationMins >= 180 ? "180 Mins (3 Hrs)" : `${durationMins} Mins`;
+                    const qCount = paper.questionCount || 100;
+                    const durationText = getExamDuration(targetExam || "", qCount);
+                    const formatted = formatPaperDisplay(paper, targetExam || "");
+                    const isLatest = idx === 0 && !searchQuery.trim() && selectedYearFilter === "ALL";
 
                     return (
                       <div
@@ -1125,15 +1207,25 @@ export default function LibraryPage() {
                       >
                         {/* Left: Square Number Badge & Paper Name */}
                         <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-                          <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]">
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
+                            isLatest
+                              ? "bg-blue-600 text-white shadow-xs"
+                              : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]"
+                          }`}>
                             {idx + 1}
                           </div>
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                               <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2 break-words">
-                                {paper.name}
+                                {formatted.title}
                               </h3>
+
+                              {isLatest && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-semibold shrink-0">
+                                  Latest
+                                </span>
+                              )}
 
                               {paper.subjectName && paper.subjectName !== "Full Mock" && (
                                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-500/20 shrink-0">
@@ -1142,12 +1234,18 @@ export default function LibraryPage() {
                               )}
                             </div>
 
-                            <div className="flex items-center gap-2 mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
+                            <div className="flex items-center gap-1.5 sm:gap-2 mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 flex-wrap">
+                              {formatted.timeSlot && (
+                                <>
+                                  <span className="font-mono text-zinc-600 dark:text-zinc-300 font-medium">{formatted.timeSlot}</span>
+                                  <span>•</span>
+                                </>
+                              )}
                               <span className="font-mono font-medium">{qCount} Qs</span>
                               <span>•</span>
                               <span>{durationText}</span>
                               <span className="hidden xs:inline">•</span>
-                              <span className="text-emerald-600 dark:text-emerald-400 font-medium hidden xs:inline">Full Syllabus CBT</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium hidden xs:inline">Full CBT</span>
                             </div>
                           </div>
                         </div>
@@ -1183,7 +1281,7 @@ export default function LibraryPage() {
                             onClick={(e) => e.stopPropagation()}
                             className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
                           >
-                            <span><span className="hidden xs:inline">Attempt </span>Test</span>
+                            <span>Start<span className="hidden sm:inline"> Test</span></span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </Link>
                         </div>
