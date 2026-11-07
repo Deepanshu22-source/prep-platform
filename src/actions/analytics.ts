@@ -534,9 +534,10 @@ export async function getMarksComparativeAnalytics(
             const aDate = new Date(a.createdAt);
             if (aDate >= interval.start && aDate <= interval.end) {
               for (const t of a.telemetry) {
+                const matchSubject = Boolean(t.question?.subjectId && subjectIds.has(t.question.subjectId));
                 const matchYear = yr === "All Years" || String(t.question.year) === yr;
                 const matchDiff = diff === "ALL" || t.question.difficulty === diff;
-                if (matchYear && matchDiff) {
+                if (matchSubject && matchYear && matchDiff) {
                   count++;
                   totalTime += t.timeSpent || 0;
                   if (t.isCorrect) correct++;
@@ -563,9 +564,10 @@ export async function getMarksComparativeAnalytics(
             const aDate = new Date(a.createdAt);
             if (aDate >= interval.start && aDate <= interval.end) {
               for (const t of a.telemetry) {
+                const matchSubject = Boolean(t.question?.subjectId && subjectIds.has(t.question.subjectId));
                 const matchYear = yr === "All Years" || String(t.question.year) === yr;
                 const matchDiff = diff === "ALL" || t.question.difficulty === diff;
-                if (matchYear && matchDiff) {
+                if (matchSubject && matchYear && matchDiff) {
                   count++;
                   totalTime += t.timeSpent || 0;
                   if (t.isCorrect) correct++;

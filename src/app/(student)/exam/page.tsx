@@ -691,8 +691,34 @@ function ExamEngineContent() {
         onNavigate={navigateTo}
         onClearResponse={handleClearResponse}
         onSubmit={onInitiateSubmit}
-        onExit={() => {
+        onExit={async () => {
           if (confirm("Are you sure you want to exit? Your practice progress will be saved.")) {
+            // Persist any answered questions to database for real-time analytics synchronization
+            const answeredTelemetry = Object.entries(telemetry)
+              .filter(([_, t]) => t.selectedOption !== null && t.selectedOption !== undefined && t.selectedOption !== "")
+              .map(([qId, t]) => ({
+                questionId: qId,
+                selectedOption: t.selectedOption,
+                timeSpent: Math.max(1, t.timeSpent || 1),
+                isCorrect: Boolean(t.isCorrect),
+                visits: t.visits || 1,
+                swaps: t.swaps || 0,
+                markedReview: Boolean(t.isMarkedReview)
+              }));
+
+            if (user?.id && answeredTelemetry.length > 0) {
+              try {
+                await submitExamAttempt(
+                  user.id,
+                  examTitleOverride || targetExam,
+                  answeredTelemetry,
+                  totalSeconds,
+                  0
+                );
+              } catch (e) {
+                console.error("Auto-save practice telemetry on exit error:", e);
+              }
+            }
             router.push(mode === "reattempt" ? "/results" : mode === "revision" ? "/vault" : "/library");
           }
         }}
