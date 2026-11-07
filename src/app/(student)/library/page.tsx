@@ -28,7 +28,8 @@ import {
   Bookmark,
   Calendar,
   Clock,
-  Play
+  Play,
+  X
 } from "lucide-react";
 import DownloadPaperModal from "@/components/exam/DownloadPaperModal";
 import ChapterSprintModal from "@/components/exam/ChapterSprintModal";
@@ -522,23 +523,23 @@ export default function LibraryPage() {
     <div className="min-h-screen pb-32 px-4 sm:px-6 pt-5 max-w-7xl mx-auto font-sans antialiased">
       
       {/* ── 1. TOP HEADER & INSTANT PHASE SWITCHER (CLEAN & UNCLUTTERED) ── */}
-      <div className="mb-4 sm:mb-6 flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            Practice Library
+      <div className="mb-4 sm:mb-6 flex items-center justify-between gap-2 sm:gap-3 pb-3 sm:pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white shrink-0">
+            <span className="hidden xs:inline">Practice </span>Library
           </h1>
-          <span className="hidden sm:inline-block text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-black/[0.06] dark:border-white/[0.08]">
+          <span className="hidden md:inline-block text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-black/[0.06] dark:border-white/[0.08]">
             {targetExam || "Exam Prep"}
           </span>
 
           {/* Instant Phase Switcher for multi-tier exams (Tier 1 <-> Tier 2, CBT 1 <-> CBT 2, etc.) */}
           {phaseSiblings.length > 1 && (
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] gap-0.5">
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] gap-0.5 shrink-0">
               {phaseSiblings.map((p) => (
                 <button
                   key={p.name}
                   onClick={() => handlePhaseSwitch(p)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-2 sm:px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     p.active
                       ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
                       : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
@@ -557,7 +558,7 @@ export default function LibraryPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 px-2.5 sm:px-3 py-1.5 rounded-xl transition-colors shadow-xs"
           >
             <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden xs:inline">Custom</span> Builder
+            <span><span className="hidden xs:inline">Custom </span>Builder</span>
           </Link>
         </div>
       </div>
@@ -1120,40 +1121,40 @@ export default function LibraryPage() {
                       <div
                         key={`${paper.year}-${paper.shift}-${idx}`}
                         onClick={() => router.push(paper.url)}
-                        className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                        className="px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer gap-2.5 sm:gap-4"
                       >
                         {/* Left: Square Number Badge & Paper Name */}
-                        <div className="flex items-center gap-3.5 min-w-0 pr-2">
+                        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                           <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200/60 dark:border-white/[0.06]">
                             {idx + 1}
                           </div>
 
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                              <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2 break-words">
                                 {paper.name}
                               </h3>
 
                               {paper.subjectName && paper.subjectName !== "Full Mock" && (
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-500/20">
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-500/20 shrink-0">
                                   {paper.subjectName}
                                 </span>
                               )}
                             </div>
 
-                            <div className="flex items-center gap-2.5 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                              <span className="font-mono font-medium">{qCount} Questions</span>
+                            <div className="flex items-center gap-2 mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400">
+                              <span className="font-mono font-medium">{qCount} Qs</span>
                               <span>•</span>
                               <span>{durationText}</span>
-                              <span>•</span>
-                              <span className="text-emerald-600 dark:text-emerald-400 font-medium">Full Syllabus CBT</span>
+                              <span className="hidden xs:inline">•</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium hidden xs:inline">Full Syllabus CBT</span>
                             </div>
                           </div>
                         </div>
 
                         {/* Right: Actions */}
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          {/* PDF Action */}
+                        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                          {/* PDF Action - Desktop only to save mobile clutter */}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1169,7 +1170,7 @@ export default function LibraryPage() {
                                 questionCount: qCount,
                               });
                             }}
-                            className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="hidden sm:flex p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors items-center gap-1.5 cursor-pointer"
                             title="Save or Print PDF"
                           >
                             <FileDown className="w-3.5 h-3.5" />
@@ -1180,9 +1181,9 @@ export default function LibraryPage() {
                           <Link
                             href={paper.url}
                             onClick={(e) => e.stopPropagation()}
-                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                            className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
                           >
-                            <span>Attempt Full Test</span>
+                            <span><span className="hidden xs:inline">Attempt </span>Test</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </Link>
                         </div>
@@ -1199,8 +1200,8 @@ export default function LibraryPage() {
             <>
               {/* Workstation Header & Search (Sleek Apple Unified Toolbar) */}
               <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <h2 className="hidden sm:flex text-sm sm:text-base font-bold text-zinc-900 dark:text-white items-center gap-1.5 truncate">
                     <span>
                       {loading && dbChapters.length === 0
                         ? "Loading Chapters..."
@@ -1217,22 +1218,43 @@ export default function LibraryPage() {
                     </span>
                   </h2>
 
-                  {/* Instant Search Bar */}
-                  <div className="relative flex-1 max-w-[180px] sm:max-w-xs">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  {/* Instant Search Bar (Full width on mobile, sleek on desktop) */}
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search..."
-                      className="w-full pl-7 pr-2.5 py-1 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
+                      placeholder={`Search ${effectiveSubject ? effectiveSubject + ' ' : ''}chapters...`}
+                      className="w-full pl-8 pr-8 py-2 sm:py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
                     />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                        title="Clear search"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 {/* Filter Strip */}
-                <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none pt-1 border-t border-zinc-100 dark:border-white/[0.05]">
+                <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none pt-2 border-t border-zinc-100 dark:border-white/[0.05]">
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter("ALL")}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer whitespace-nowrap ${
+                        statusFilter === "ALL"
+                          ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent font-semibold shadow-xs"
+                          : "border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50"
+                      }`}
+                    >
+                      All ({activeSubjectChapters.length})
+                    </button>
                     <button
                       type="button"
                       onClick={() => setStatusFilter(prev => prev === "NOT_STARTED" ? "ALL" : "NOT_STARTED")}
@@ -1324,7 +1346,7 @@ export default function LibraryPage() {
                   <button
                     type="button"
                     onClick={() => setSortBy(prev => prev === "DEFAULT" ? "WEIGHTAGE" : prev === "WEIGHTAGE" ? "ALPHA" : "DEFAULT")}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium border border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 shrink-0 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800"
                   >
                     <ArrowUpDown className="w-3 h-3 text-zinc-400" />
                     <span>{sortBy === "WEIGHTAGE" ? "Weightage" : sortBy === "ALPHA" ? "A-Z" : "Default"}</span>
@@ -1414,10 +1436,10 @@ export default function LibraryPage() {
                             });
                           }
                         }}
-                        className="px-4 py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer"
+                        className="px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer gap-2.5 sm:gap-4"
                       >
                         {/* Left: Square Number Badge & Chapter Name */}
-                        <div className="flex items-center gap-3.5 min-w-0 pr-2">
+                        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                           <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
                             isCompleted
                               ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30"
@@ -1426,26 +1448,26 @@ export default function LibraryPage() {
                             {idx + 1}
                           </div>
 
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                              <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2 break-words">
                                 {chap.name}
                               </h3>
 
                               {showClassFilter && chap.classLevel && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400">
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-500 dark:text-zinc-400 shrink-0">
                                   Class {chap.classLevel}
                                 </span>
                               )}
 
                               {chap.status === "REDUCED" && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-medium">
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-medium shrink-0">
                                   Reduced
                                 </span>
                               )}
 
                               {chap.status === "REMOVED" && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium">
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium shrink-0">
                                   Removed
                                 </span>
                               )}
@@ -1454,11 +1476,11 @@ export default function LibraryPage() {
                         </div>
 
                         {/* Right: Year Weightage Chips + Solved Progress + Action Buttons */}
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                           
-                          {/* Weightage Trend Chips (MARKS style) */}
+                          {/* Weightage Trend Chips (MARKS style - desktop only) */}
                           {showWeightage && (w.y2026 > 0 || w.y2025 > 0) && (
-                            <div className="hidden sm:flex items-center gap-2 text-xs font-mono">
+                            <div className="hidden md:flex items-center gap-2 text-xs font-mono">
                               {w.y2026 > 0 && (
                                 <span className="flex items-center gap-0.5 text-zinc-700 dark:text-zinc-300 font-semibold bg-zinc-100 dark:bg-white/[0.05] px-2 py-0.5 rounded-md border border-zinc-200/60 dark:border-white/[0.06]">
                                   <span>2026: {w.y2026} Qs</span>
@@ -1467,7 +1489,7 @@ export default function LibraryPage() {
                                 </span>
                               )}
                               {w.y2025 > 0 && (
-                                <span className="text-zinc-500 dark:text-zinc-400 hidden md:inline">
+                                <span className="text-zinc-500 dark:text-zinc-400 hidden lg:inline">
                                   2025: {w.y2025} Qs
                                 </span>
                               )}
@@ -1475,8 +1497,8 @@ export default function LibraryPage() {
                           )}
 
                           {/* Solved Progress Counter */}
-                          <div className="flex items-center gap-1.5 min-w-16 justify-end text-right">
-                            <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400">
+                          <div className="flex items-center gap-1.5 justify-end text-right">
+                            <span className="text-xs font-mono font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
                               {solvedCount}/{totalQ} Qs
                             </span>
                             {savedProgressMap[chap.id]?.correct !== undefined && savedProgressMap[chap.id]!.correct! > 0 && (
@@ -1491,7 +1513,7 @@ export default function LibraryPage() {
                             )}
                           </div>
 
-                          {/* PDF Action */}
+                          {/* PDF Action - Desktop only to save mobile clutter */}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1505,7 +1527,7 @@ export default function LibraryPage() {
                                 questionCount: totalQ,
                               });
                             }}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors flex items-center gap-1 cursor-pointer"
+                            className="hidden sm:flex p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] transition-colors items-center gap-1 cursor-pointer"
                             title="Save as PDF"
                           >
                             <FileDown className="w-3.5 h-3.5" />
@@ -1514,25 +1536,22 @@ export default function LibraryPage() {
 
                           {/* Launch Sprint / Section Action */}
                           {activeMode === "SECTIONAL" ? (
-                            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
-                              <span>Start Section</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
+                            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5">
+                              <span className="hidden sm:inline">Start</span>
+                              <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-blue-600" />
                             </span>
                           ) : isCompleted ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-all">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                              <span>Mastered</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-all">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                              <span className="hidden sm:inline">Mastered</span>
                             </span>
                           ) : solvedCount > 0 ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 shadow-xs group-hover:scale-[1.02] transition-all">
-                              <span>Continue (Q{solvedCount + 1})</span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 shadow-xs group-hover:scale-[1.02] transition-all">
+                              <span className="hidden xs:inline">Q{solvedCount + 1}</span>
                               <ArrowRight className="w-3 h-3" />
                             </span>
                           ) : (
-                            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform hidden sm:inline-flex items-center gap-0.5">
-                              <span>Practice</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </span>
+                            <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all" />
                           )}
                         </div>
                       </div>
