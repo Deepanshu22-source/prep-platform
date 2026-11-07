@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   BarChart2,
@@ -35,60 +35,94 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
   const [difficulty, setDifficulty] = useState<"ALL" | "EASY" | "MEDIUM" | "HARD">("ALL");
   const [selectedYear, setSelectedYear] = useState<string>("All Years");
   const [isYearDropdownOpen, setIsYearDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsYearDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Available years dynamically supplied by database for this exam
+  const years = data.availableYears && data.availableYears.length > 0
+    ? data.availableYears
+    : ["All Years"];
+
+  // Active progress and analysis dataset according to the selected year
+  const activeYearData = data.progressByYear?.[selectedYear] || data.progressByYear?.["All Years"] || {
+    overall: data.overall,
+    subjects: data.subjects,
+    detailedAnalysis: data.detailedAnalysis
+  };
+
+  const activeOverall = activeYearData.overall;
+  const activeSubjects = activeYearData.subjects;
+  const activeDetailedAnalysis = activeYearData.detailedAnalysis || data.detailedAnalysis;
 
   // Active dataset according to timeframe & difficulty
   const periods = timeframe === "WEEKLY"
-    ? data.detailedAnalysis.weekly[difficulty] || []
-    : data.detailedAnalysis.monthly[difficulty] || [];
+    ? activeDetailedAnalysis.weekly[difficulty] || []
+    : activeDetailedAnalysis.monthly[difficulty] || [];
 
   // Current highlights
   const highlight = timeframe === "WEEKLY"
-    ? data.detailedAnalysis.currentWeeklyHighlight
-    : data.detailedAnalysis.currentMonthlyHighlight;
+    ? activeDetailedAnalysis.currentWeeklyHighlight
+    : activeDetailedAnalysis.currentMonthlyHighlight;
 
   // Max values for auto-scaling bar charts
   const maxAttempted = Math.max(...periods.map(p => p.attempted), 10);
   const maxTime = Math.max(...periods.map(p => p.timePerQ), 60);
 
-  const years = ["All Years", "2025", "2024", "2023", "2022"];
-
   return (
     <div className="space-y-6">
       
-      {/* ── 1. YOUR PROGRESS CARD (IDENTICAL TO MARKS APP) ────── */}
+      {/* ── 1. YOUR PROGRESS CARD (IDENTICAL TO MARKS APP, REAL-TIME YEAR CALIBRATED) ────── */}
       <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs">
         
         {/* Card Header */}
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
-            Your Progress
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+              Your Progress
+            </h2>
+            {selectedYear !== "All Years" && (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-bold">
+                {selectedYear} Papers
+              </span>
+            )}
+          </div>
 
           {/* Year Filter Dropdown */}
-          <div className="relative">
+          <div className="relative" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setIsYearDropdownOpen(!isYearDropdownOpen)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
             >
               <span>{selectedYear}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${isYearDropdownOpen ? "rotate-180" : ""}`} />
             </button>
 
             {isYearDropdownOpen && (
-              <div className="absolute right-0 mt-1 w-32 bg-white dark:bg-[#181924] rounded-xl border border-zinc-200 dark:border-white/10 shadow-xl py-1 z-20">
+              <div className="absolute right-0 mt-1 w-36 max-h-64 overflow-y-auto bg-white dark:bg-[#181924] rounded-xl border border-zinc-200 dark:border-white/10 shadow-2xl py-1 z-30">
                 {years.map(yr => (
                   <button
                     key={yr}
                     type="button"
                     onClick={() => { setSelectedYear(yr); setIsYearDropdownOpen(false); }}
-                    className={`w-full text-left px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`w-full text-left px-3 py-1.5 text-xs font-medium transition-colors flex items-center justify-between ${
                       selectedYear === yr
                         ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 font-bold"
                         : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.05]"
                     }`}
                   >
-                    {yr}
+                    <span>{yr}</span>
+                    {selectedYear === yr && <Check className="w-3.5 h-3.5 text-blue-500" />}
                   </button>
                 ))}
               </div>
@@ -102,24 +136,24 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
           {/* Left: Overall Completion Circle / Big Percentage */}
           <div className="md:col-span-3 flex flex-col justify-center border-b md:border-b-0 md:border-r border-zinc-100 dark:border-white/[0.06] pb-5 md:pb-0 md:pr-6">
             <div className="flex items-baseline gap-1">
-              <span className="text-5xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight">
-                {data.overall.percentage}%
+              <span className="text-5xl font-black text-blue-600 dark:text-blue-400 font-mono tracking-tight transition-all">
+                {activeOverall.percentage}%
               </span>
             </div>
             <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider mt-1">
               Overall
             </span>
             <p className="text-[11px] text-zinc-400 mt-2 font-mono">
-              {data.overall.totalAttempted.toLocaleString()} / {data.overall.totalBankQuestions.toLocaleString()} Qs Solved
+              {activeOverall.totalAttempted.toLocaleString()} / {activeOverall.totalBankQuestions.toLocaleString()} Qs Solved
             </p>
           </div>
 
           {/* Right: Subject Progress Bars */}
           <div className="md:col-span-9 space-y-4">
-            {data.subjects.length === 0 ? (
+            {activeSubjects.length === 0 ? (
               <p className="text-xs text-zinc-400">No subjects found for active exam target.</p>
             ) : (
-              data.subjects.map(subject => {
+              activeSubjects.map(subject => {
                 const barWidth = Math.min(100, subject.percentage);
                 return (
                   <div key={subject.id} className="space-y-1.5">
@@ -141,7 +175,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                     {/* Progress Track */}
                     <div className="h-2 w-full rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-700 ease-out"
+                        className="h-full rounded-full transition-all duration-500 ease-out"
                         style={{
                           width: `${barWidth}%`,
                           backgroundColor: subject.color
@@ -167,6 +201,11 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
             <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
               {targetExam} PYQs Detailed Attempt analysis
             </h3>
+            {selectedYear !== "All Years" && (
+              <p className="text-[11px] text-zinc-400 font-mono">
+                Filtered by {selectedYear} Official Paper Callset
+              </p>
+            )}
           </div>
 
           {/* Weekly vs Monthly Toggle */}

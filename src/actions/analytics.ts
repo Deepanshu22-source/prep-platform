@@ -274,10 +274,35 @@ export interface MetricPeriodItem {
   isCurrent: boolean;
 }
 
+export interface YearProgressData {
+  overall: {
+    totalAttempted: number;
+    totalBankQuestions: number;
+    percentage: number;
+  };
+  subjects: SubjectProgressItem[];
+  detailedAnalysis: {
+    weekly: Record<string, MetricPeriodItem[]>;
+    monthly: Record<string, MetricPeriodItem[]>;
+    currentWeeklyHighlight: {
+      attempted: number;
+      timePerQ: number;
+      accuracy: number;
+    };
+    currentMonthlyHighlight: {
+      attempted: number;
+      timePerQ: number;
+      accuracy: number;
+    };
+  };
+}
+
 export interface MarksComparativeAnalyticsResult {
   success: boolean;
   hasData: boolean;
   targetExam: string;
+  availableYears: string[];
+  progressByYear: Record<string, YearProgressData>;
   overall: {
     totalAttempted: number;
     totalBankQuestions: number;
@@ -329,7 +354,34 @@ export async function getMarksComparativeAnalytics(
     const subjects = phase?.subjects || [];
     const subjectIds = new Set(subjects.map(s => s.id));
 
-    // 2. Fetch User Attempts & Telemetry
+    // 2. Fetch Real Question Bank Counts Grouped by Year and Subject
+    const questionYearCounts = phase
+      ? await prisma.question.groupBy({
+          by: ["year", "subjectId"],
+          where: { examPhaseId: phase.id },
+          _count: { id: true }
+        })
+      : [];
+
+    const distinctYears = Array.from(
+      new Set(
+        questionYearCounts
+          .map(q => q.year)
+          .filter((y): y is number => typeof y === "number" && !isNaN(y) && y > 1990)
+      )
+    ).sort((a, b) => b - a);
+
+    const availableYears = ["All Years", ...distinctYears.map(String)];
+
+    // Bank map by year and subjectId: bankMap[yearStr][subjectId] = count
+    const bankMap: Record<string, Record<string, number>> = {};
+    for (const q of questionYearCounts) {
+      const yr = String(q.year || "Unknown");
+      if (!bankMap[yr]) bankMap[yr] = {};
+      bankMap[yr][q.subjectId] = q._count.id;
+    }
+
+    // 3. Fetch User Attempts & Telemetry (including question.year)
     const attempts = await prisma.attempt.findMany({
       where: { userId },
       select: {
@@ -341,6 +393,7 @@ export async function getMarksComparativeAnalytics(
             question: {
               select: {
                 id: true,
+                year: true,
                 difficulty: true,
                 subjectId: true,
                 subject: { select: { id: true, name: true } }
@@ -352,57 +405,36 @@ export async function getMarksComparativeAnalytics(
       orderBy: { createdAt: "desc" }
     });
 
-    // 3. Calculate Subject Mastery & Overall Progress
-    const subjectStats: Record<string, { attempted: number; correct: number }> = {};
+    // 4. Build User Solved & Accuracy Maps (Both Year-wise and All-years)
+    const userYearMap: Record<string, Record<string, { attempted: number; correct: number }>> = {};
+    const userAllYearsMap: Record<string, { attempted: number; correct: number }> = {};
     for (const s of subjects) {
-      subjectStats[s.id] = { attempted: 0, correct: 0 };
+      userAllYearsMap[s.id] = { attempted: 0, correct: 0 };
     }
-
-    let totalAttempted = 0;
-    const totalBankQuestions = subjects.reduce((sum, s) => sum + s._count.questions, 0);
 
     for (const a of attempts) {
       for (const t of a.telemetry) {
+        const yr = String(t.question?.year || "Unknown");
         const sId = t.question?.subjectId;
-        if (sId && subjectStats[sId]) {
-          subjectStats[sId].attempted++;
-          if (t.isCorrect) subjectStats[sId].correct++;
-          totalAttempted++;
+        if (sId && subjectIds.has(sId)) {
+          // By year
+          if (!userYearMap[yr]) userYearMap[yr] = {};
+          if (!userYearMap[yr][sId]) userYearMap[yr][sId] = { attempted: 0, correct: 0 };
+          userYearMap[yr][sId].attempted++;
+          if (t.isCorrect) userYearMap[yr][sId].correct++;
+
+          // All years
+          if (!userAllYearsMap[sId]) userAllYearsMap[sId] = { attempted: 0, correct: 0 };
+          userAllYearsMap[sId].attempted++;
+          if (t.isCorrect) userAllYearsMap[sId].correct++;
         }
       }
     }
 
-    const defaultColors = ["#F97316", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
-    const subjectsResult: SubjectProgressItem[] = subjects.map((s, idx) => {
-      const stats = subjectStats[s.id] || { attempted: 0, correct: 0 };
-      const pct = s._count.questions > 0 ? (stats.attempted / s._count.questions) * 100 : 0;
-      const acc = stats.attempted > 0 ? Math.round((stats.correct / stats.attempted) * 100) : 0;
-      
-      let color = defaultColors[idx % defaultColors.length];
-      const lower = s.name.toLowerCase();
-      if (lower.includes("physic") || lower.includes("quant")) color = "#F97316"; // Orange
-      else if (lower.includes("chem") || lower.includes("reason")) color = "#10B981"; // Green
-      else if (lower.includes("math") || lower.includes("comprehension") || lower.includes("english")) color = "#3B82F6"; // Blue
-      else if (lower.includes("aware") || lower.includes("general")) color = "#8B5CF6"; // Purple
-
-      return {
-        id: s.id,
-        name: s.name,
-        attempted: stats.attempted,
-        total: s._count.questions,
-        percentage: Number(pct.toFixed(2)),
-        accuracy: acc,
-        color
-      };
-    });
-
-    const overallPercentage = totalBankQuestions > 0 ? Number(((totalAttempted / totalBankQuestions) * 100).toFixed(2)) : 0;
-
-    // 4. Calculate 4-Week and 4-Month Temporal Comparisons
+    // 5. Build Temporal Windows (Weekly & Monthly)
     const now = new Date();
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    // 4 Weekly intervals ending today
     const weeklyIntervals: { label: string; start: Date; end: Date; isCurrent: boolean }[] = [];
     for (let i = 3; i >= 0; i--) {
       const end = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
@@ -411,7 +443,6 @@ export async function getMarksComparativeAnalytics(
       weeklyIntervals.push({ label, start, end, isCurrent: i === 0 });
     }
 
-    // 4 Monthly intervals ending current month
     const monthlyIntervals: { label: string; start: Date; end: Date; isCurrent: boolean }[] = [];
     for (let i = 3; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -422,96 +453,170 @@ export async function getMarksComparativeAnalytics(
     }
 
     const difficulties = ["ALL", "EASY", "MEDIUM", "HARD"];
-    const weeklyResult: Record<string, MetricPeriodItem[]> = {};
-    const monthlyResult: Record<string, MetricPeriodItem[]> = {};
+    const defaultColors = ["#F97316", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
 
-    for (const diff of difficulties) {
-      weeklyResult[diff] = weeklyIntervals.map(interval => {
-        let count = 0;
-        let totalTime = 0;
+    // 6. Precompute Data For Each Year in availableYears
+    const progressByYear: Record<string, YearProgressData> = {};
+
+    for (const yr of availableYears) {
+      let yrAttempted = 0;
+      let yrBank = 0;
+
+      const subjectsResult: SubjectProgressItem[] = subjects.map((s, idx) => {
+        let total = 0;
+        let attempted = 0;
         let correct = 0;
 
-        for (const a of attempts) {
-          const aDate = new Date(a.createdAt);
-          if (aDate >= interval.start && aDate <= interval.end) {
-            for (const t of a.telemetry) {
-              if (diff === "ALL" || t.question.difficulty === diff) {
-                count++;
-                totalTime += t.timeSpent || 0;
-                if (t.isCorrect) correct++;
-              }
-            }
-          }
+        if (yr === "All Years") {
+          total = s._count.questions;
+          attempted = userAllYearsMap[s.id]?.attempted || 0;
+          correct = userAllYearsMap[s.id]?.correct || 0;
+        } else {
+          total = bankMap[yr]?.[s.id] || 0;
+          attempted = userYearMap[yr]?.[s.id]?.attempted || 0;
+          correct = userYearMap[yr]?.[s.id]?.correct || 0;
         }
 
+        yrAttempted += attempted;
+        yrBank += total;
+
+        const pct = total > 0 ? (attempted / total) * 100 : 0;
+        const acc = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+
+        let color = defaultColors[idx % defaultColors.length];
+        const lower = s.name.toLowerCase();
+        if (lower.includes("physic") || lower.includes("quant")) color = "#F97316";
+        else if (lower.includes("chem") || lower.includes("reason")) color = "#10B981";
+        else if (lower.includes("math") || lower.includes("comprehension") || lower.includes("english")) color = "#3B82F6";
+        else if (lower.includes("aware") || lower.includes("general")) color = "#8B5CF6";
+
         return {
-          label: interval.label,
-          attempted: count,
-          timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
-          accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
-          isCurrent: interval.isCurrent
+          id: s.id,
+          name: s.name,
+          attempted,
+          total,
+          percentage: Number(pct.toFixed(2)),
+          accuracy: acc,
+          color
         };
       });
 
-      monthlyResult[diff] = monthlyIntervals.map(interval => {
-        let count = 0;
-        let totalTime = 0;
-        let correct = 0;
+      const overallPct = yrBank > 0 ? Number(((yrAttempted / yrBank) * 100).toFixed(2)) : 0;
 
-        for (const a of attempts) {
-          const aDate = new Date(a.createdAt);
-          if (aDate >= interval.start && aDate <= interval.end) {
-            for (const t of a.telemetry) {
-              if (diff === "ALL" || t.question.difficulty === diff) {
-                count++;
-                totalTime += t.timeSpent || 0;
-                if (t.isCorrect) correct++;
+      // Temporal attempt analysis for this year (or all years)
+      const weeklyResult: Record<string, MetricPeriodItem[]> = {};
+      const monthlyResult: Record<string, MetricPeriodItem[]> = {};
+
+      for (const diff of difficulties) {
+        weeklyResult[diff] = weeklyIntervals.map(interval => {
+          let count = 0;
+          let totalTime = 0;
+          let correct = 0;
+
+          for (const a of attempts) {
+            const aDate = new Date(a.createdAt);
+            if (aDate >= interval.start && aDate <= interval.end) {
+              for (const t of a.telemetry) {
+                const matchYear = yr === "All Years" || String(t.question.year) === yr;
+                const matchDiff = diff === "ALL" || t.question.difficulty === diff;
+                if (matchYear && matchDiff) {
+                  count++;
+                  totalTime += t.timeSpent || 0;
+                  if (t.isCorrect) correct++;
+                }
               }
             }
           }
-        }
 
-        return {
-          label: interval.label,
-          attempted: count,
-          timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
-          accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
-          isCurrent: interval.isCurrent
-        };
-      });
+          return {
+            label: interval.label,
+            attempted: count,
+            timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
+            accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
+            isCurrent: interval.isCurrent
+          };
+        });
+
+        monthlyResult[diff] = monthlyIntervals.map(interval => {
+          let count = 0;
+          let totalTime = 0;
+          let correct = 0;
+
+          for (const a of attempts) {
+            const aDate = new Date(a.createdAt);
+            if (aDate >= interval.start && aDate <= interval.end) {
+              for (const t of a.telemetry) {
+                const matchYear = yr === "All Years" || String(t.question.year) === yr;
+                const matchDiff = diff === "ALL" || t.question.difficulty === diff;
+                if (matchYear && matchDiff) {
+                  count++;
+                  totalTime += t.timeSpent || 0;
+                  if (t.isCorrect) correct++;
+                }
+              }
+            }
+          }
+
+          return {
+            label: interval.label,
+            attempted: count,
+            timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
+            accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
+            isCurrent: interval.isCurrent
+          };
+        });
+      }
+
+      const currentWeekItem = weeklyResult["ALL"][3];
+      const prevActiveWeek = [...weeklyResult["ALL"]].reverse().find(w => w.attempted > 0) || currentWeekItem;
+
+      const currentMonthItem = monthlyResult["ALL"][3];
+      const prevActiveMonth = [...monthlyResult["ALL"]].reverse().find(m => m.attempted > 0) || currentMonthItem;
+
+      progressByYear[yr] = {
+        overall: {
+          totalAttempted: yrAttempted,
+          totalBankQuestions: yrBank,
+          percentage: overallPct
+        },
+        subjects: subjectsResult,
+        detailedAnalysis: {
+          weekly: weeklyResult,
+          monthly: monthlyResult,
+          currentWeeklyHighlight: {
+            attempted: currentWeekItem.attempted > 0 ? currentWeekItem.attempted : prevActiveWeek.attempted,
+            timePerQ: currentWeekItem.attempted > 0 ? currentWeekItem.timePerQ : prevActiveWeek.timePerQ,
+            accuracy: currentWeekItem.attempted > 0 ? currentWeekItem.accuracy : prevActiveWeek.accuracy
+          },
+          currentMonthlyHighlight: {
+            attempted: currentMonthItem.attempted > 0 ? currentMonthItem.attempted : prevActiveMonth.attempted,
+            timePerQ: currentMonthItem.attempted > 0 ? currentMonthItem.timePerQ : prevActiveMonth.timePerQ,
+            accuracy: currentMonthItem.attempted > 0 ? currentMonthItem.accuracy : prevActiveMonth.accuracy
+          }
+        }
+      };
     }
 
-    // Determine current highlights (fallback to last active period if current week is zero)
-    const currentWeekItem = weeklyResult["ALL"][3];
-    const prevActiveWeek = [...weeklyResult["ALL"]].reverse().find(w => w.attempted > 0) || currentWeekItem;
-    
-    const currentMonthItem = monthlyResult["ALL"][3];
-    const prevActiveMonth = [...monthlyResult["ALL"]].reverse().find(m => m.attempted > 0) || currentMonthItem;
+    const defaultYearData = progressByYear["All Years"] || {
+      overall: { totalAttempted: 0, totalBankQuestions: 0, percentage: 0 },
+      subjects: [],
+      detailedAnalysis: {
+        weekly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },
+        monthly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },
+        currentWeeklyHighlight: { attempted: 0, timePerQ: 0, accuracy: 0 },
+        currentMonthlyHighlight: { attempted: 0, timePerQ: 0, accuracy: 0 }
+      }
+    };
 
     return {
       success: true,
-      hasData: attempts.length > 0 || totalBankQuestions > 0,
+      hasData: attempts.length > 0 || defaultYearData.overall.totalBankQuestions > 0,
       targetExam: phase?.name || normalizedTarget,
-      overall: {
-        totalAttempted,
-        totalBankQuestions,
-        percentage: overallPercentage
-      },
-      subjects: subjectsResult,
-      detailedAnalysis: {
-        weekly: weeklyResult,
-        monthly: monthlyResult,
-        currentWeeklyHighlight: {
-          attempted: currentWeekItem.attempted > 0 ? currentWeekItem.attempted : prevActiveWeek.attempted,
-          timePerQ: currentWeekItem.attempted > 0 ? currentWeekItem.timePerQ : prevActiveWeek.timePerQ,
-          accuracy: currentWeekItem.attempted > 0 ? currentWeekItem.accuracy : prevActiveWeek.accuracy
-        },
-        currentMonthlyHighlight: {
-          attempted: currentMonthItem.attempted > 0 ? currentMonthItem.attempted : prevActiveMonth.attempted,
-          timePerQ: currentMonthItem.attempted > 0 ? currentMonthItem.timePerQ : prevActiveMonth.timePerQ,
-          accuracy: currentMonthItem.attempted > 0 ? currentMonthItem.accuracy : prevActiveMonth.accuracy
-        }
-      }
+      availableYears,
+      progressByYear,
+      overall: defaultYearData.overall,
+      subjects: defaultYearData.subjects,
+      detailedAnalysis: defaultYearData.detailedAnalysis
     };
   } catch (error: any) {
     console.error("getMarksComparativeAnalytics Error:", error);
@@ -519,6 +624,8 @@ export async function getMarksComparativeAnalytics(
       success: false,
       hasData: false,
       targetExam,
+      availableYears: ["All Years"],
+      progressByYear: {},
       overall: { totalAttempted: 0, totalBankQuestions: 0, percentage: 0 },
       subjects: [],
       detailedAnalysis: {
