@@ -75,10 +75,10 @@ function ActivityHeatmapSkeleton() {
 }
 
 const DASHBOARD_TABS: SegmentOption[] = [
-  { id: "practice", label: "Practice Hub", icon: <Compass className="w-3.5 h-3.5" /> },
-  { id: "mastery", label: "Subject Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
-  { id: "habits", label: "Habits & Heatmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  { id: "pulse", label: "Exam Pulse", icon: <Radio className="w-3.5 h-3.5" /> },
+  { id: "practice", label: "Practice Hub", shortLabel: "Practice", icon: <Compass className="w-3.5 h-3.5" /> },
+  { id: "mastery", label: "Subject Mastery", shortLabel: "Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
+  { id: "habits", label: "Habits & Heatmap", shortLabel: "Habits", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+  { id: "pulse", label: "Exam Pulse", shortLabel: "Pulse", icon: <Radio className="w-3.5 h-3.5" /> },
 ];
 
 export default function DashboardPage() {
@@ -240,12 +240,13 @@ export default function DashboardPage() {
       </div>
 
       {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────── */}
-      <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3 overflow-x-auto scrollbar-none">
+      <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
         <AppleSegmentedControl
           options={DASHBOARD_TABS}
           activeId={activeTab}
           onChange={(id) => setActiveTab(id)}
           size="md"
+          className="w-full sm:w-auto"
         />
 
         <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono shrink-0">

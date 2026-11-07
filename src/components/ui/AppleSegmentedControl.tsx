@@ -5,6 +5,7 @@ import React from "react";
 export interface SegmentOption {
   id: string;
   label: string;
+  shortLabel?: string;
   icon?: React.ReactNode;
   count?: number | string;
 }
@@ -24,12 +25,12 @@ export default function AppleSegmentedControl({
   size = "md",
   className = "",
 }: AppleSegmentedControlProps) {
-  const containerPadding = size === "sm" ? "p-1 gap-1" : "p-1.5 gap-1.5";
-  const itemPadding = size === "sm" ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs";
+  const containerPadding = size === "sm" ? "p-1 gap-1" : "p-1 sm:p-1.5 gap-1 sm:gap-1.5";
+  const itemPadding = size === "sm" ? "px-2.5 sm:px-3 py-1 text-xs" : "px-2.5 sm:px-3.5 py-1.5 text-xs";
 
   return (
     <div
-      className={`inline-flex items-center rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
+      className={`inline-flex items-center rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
     >
       {options.map((option) => {
         const isActive = activeId === option.id;
@@ -39,11 +40,11 @@ export default function AppleSegmentedControl({
             type="button"
             onClick={() => onChange(option.id)}
             className={`
-              inline-flex items-center gap-1.5 rounded-lg font-medium whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer select-none
+              flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium whitespace-nowrap transition-all duration-150 cursor-pointer select-none
               ${itemPadding}
               ${
                 isActive
-                  ? "bg-white text-zinc-950 font-semibold shadow-xs"
+                  ? "bg-white dark:bg-white dark:text-zinc-950 text-zinc-950 font-semibold shadow-xs"
                   : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/50 dark:hover:bg-white/[0.04]"
               }
             `}
@@ -53,7 +54,14 @@ export default function AppleSegmentedControl({
                 {option.icon}
               </span>
             )}
-            <span>{option.label}</span>
+            <span className={option.shortLabel ? "hidden xs:inline sm:inline" : ""}>
+              {option.label}
+            </span>
+            {option.shortLabel && (
+              <span className="xs:hidden">
+                {option.shortLabel}
+              </span>
+            )}
             {option.count !== undefined && (
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
