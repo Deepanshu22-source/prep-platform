@@ -1,5 +1,5 @@
-// PrepPlatform PWA Service Worker (v2.0)
-const CACHE_NAME = 'prepplatform-v2';
+// PrepPlatform PWA Service Worker (v2.1)
+const CACHE_NAME = 'prepplatform-v2.1';
 
 // Static Shell & Navigation Assets for Instant Launch and Offline Resilience
 const PRECACHE_ASSETS = [
@@ -49,6 +49,11 @@ self.addEventListener('fetch', (event) => {
 
   // Ignore non-GET and cross-origin requests
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
+    return;
+  }
+
+  // During local development on localhost, bypass Service Worker cache to avoid stale React chunk bundling
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
     return;
   }
 
