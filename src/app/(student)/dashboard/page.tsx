@@ -9,8 +9,12 @@ import {
   Flame,
   Calendar,
   ArrowRight,
-  Sparkles,
+  Brain,
+  TrendingUp,
+  Radio,
+  Compass,
 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -24,15 +28,65 @@ import {
   ActivityStats,
   ActivityDay,
 } from "@/actions/userActivity";
+import DailyGoalRing from "@/components/DailyGoalRing";
+import ActivityHeatmap from "@/components/ActivityHeatmap";
+import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
+import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
+import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import HomeSubjectProgress from "@/components/dashboard/HomeSubjectProgress";
+import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
-const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v3";
+const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v4";
+
+function DailyGoalRingSkeleton() {
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs animate-pulse h-[220px]">
+      <div className="flex flex-col sm:flex-row items-center gap-6">
+        <div className="w-[130px] h-[130px] rounded-full border-8 border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center">
+          <div className="w-12 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
+        </div>
+        <div className="flex-1 w-full space-y-4">
+          <div className="w-28 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded-full" />
+          <div className="w-48 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
+          <div className="w-full max-w-md h-4 bg-black/[0.04] dark:bg-white/[0.05] rounded" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ActivityHeatmapSkeleton() {
+  return (
+    <div className="relative rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6 animate-pulse">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-white/[0.08]">
+        <div className="space-y-2">
+          <div className="w-48 h-5 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
+          <div className="w-72 h-3.5 bg-black/[0.04] dark:bg-white/[0.05] rounded" />
+        </div>
+      </div>
+      <div className="h-32 bg-black/[0.02] dark:bg-white/[0.02] rounded-xl border border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center">
+        <div className="flex items-center gap-2 text-zinc-500 dark:text-white/40 font-mono text-xs">
+          <span className="w-2 h-2 rounded-full bg-[#30D158] animate-ping" />
+          <span>Loading practice consistency matrix...</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const DASHBOARD_TABS: SegmentOption[] = [
+  { id: "practice", label: "Practice Hub", icon: <Compass className="w-3.5 h-3.5" /> },
+  { id: "mastery", label: "Subject Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
+  { id: "habits", label: "Habits & Heatmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+  { id: "pulse", label: "Exam Pulse", icon: <Radio className="w-3.5 h-3.5" /> },
+];
 
 export default function DashboardPage() {
   const { user, loading, targetExam } = useUser();
   const router = useRouter();
 
+  const [activeTab, setActiveTab] = useState<string>("practice");
   const [dailyGoal, setDailyGoal] = useState<number>(30);
   const [hasCachedData, setHasCachedData] = useState(false);
   const [activityStats, setActivityStats] = useState<ActivityStats>({
@@ -48,6 +102,7 @@ export default function DashboardPage() {
     accuracyYear: 0,
     goalAchievedToday: false,
   });
+  const [activityMap, setActivityMap] = useState<Record<string, ActivityDay>>({});
   const [analytics, setAnalytics] = useState<any>(null);
   const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -67,6 +122,7 @@ export default function DashboardPage() {
           const cached = JSON.parse(cachedRaw);
           if (cached && typeof cached === "object") {
             if (cached.stats) setActivityStats(cached.stats);
+            if (cached.activityMap) setActivityMap(cached.activityMap);
             if (cached.analytics) setAnalytics(cached.analytics);
             if (cached.marksData) setMarksData(cached.marksData);
             setHasCachedData(true);
@@ -89,6 +145,7 @@ export default function DashboardPage() {
 
         if (activityRes.success && activityRes.stats) {
           setActivityStats(activityRes.stats);
+          setActivityMap(activityRes.activityMap || {});
         }
 
         if (anly.success && anly.stats) {
@@ -106,6 +163,7 @@ export default function DashboardPage() {
               JSON.stringify({
                 timestamp: Date.now(),
                 stats: activityRes.stats,
+                activityMap: activityRes.activityMap,
                 analytics: anly.success ? anly : null,
                 marksData: comparative?.success ? comparative : null,
               })
@@ -139,6 +197,8 @@ export default function DashboardPage() {
     }
   };
 
+  const showSkeleton = statsLoading && !hasCachedData;
+
   const rawName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.email?.split("@")[0] ||
@@ -148,19 +208,17 @@ export default function DashboardPage() {
     ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")
     : rawName;
 
-  const goalPercent = Math.min(100, Math.round((activityStats.todayCount / dailyGoal) * 100));
-
   return (
-    <div className="space-y-6 max-w-5xl mx-auto py-2 font-sans">
+    <div className="space-y-6 max-w-6xl mx-auto py-2 font-sans">
       
-      {/* ── 1. QUIET HEADER ────────────────────────────────────────────── */}
+      {/* ── 1. QUIET, CLEAN HEADER ────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
             Welcome back, {userName}
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span>
+            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span> • 202 Official Shifts
           </p>
         </div>
 
@@ -176,177 +234,252 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── 2. HERO: CONTINUE WHERE YOU LEFT OFF ───────────────────────── */}
-      <ResumePracticeCard
-        targetExam={targetExam}
-        upNextFromAnalytics={analytics?.stats?.upNext}
-      />
+      {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────── */}
+      <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3 overflow-x-auto scrollbar-none">
+        <AppleSegmentedControl
+          options={DASHBOARD_TABS}
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id)}
+          size="md"
+        />
 
-      {/* ── 3. PRACTICE MODES (4 MINIMAL TILES, ZERO TEXT CLUTTER) ─────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        
-        {/* Full Mock */}
-        <Link
-          href="/exam?type=full"
-          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-3 group"
-        >
-          <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <Target className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              Full Mock
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              60m • 100 Qs
-            </div>
-          </div>
-        </Link>
-
-        {/* Sectional Drill */}
-        <Link
-          href="/exam?type=subject"
-          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-3 group"
-        >
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <BookOpen className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-              Sectional Drill
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              25m Speed
-            </div>
-          </div>
-        </Link>
-
-        {/* Chapter Practice */}
-        <Link
-          href={`/library?exam=${encodeURIComponent(targetExam)}`}
-          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-3 group"
-        >
-          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <Layers className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-              Chapter-Wise
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              NCERT Bank
-            </div>
-          </div>
-        </Link>
-
-        {/* My Mistakes */}
-        <Link
-          href="/mistakes"
-          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-3 group"
-        >
-          <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <AlertCircle className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-              My Mistakes
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              Error Vault
-            </div>
-          </div>
-        </Link>
-
+        <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span>
+            {activityStats.totalQuestionsYear > 0
+              ? `${activityStats.totalQuestionsYear.toLocaleString()} Qs Practiced`
+              : "Calibrated to TCS iON Shifts"}
+          </span>
+        </div>
       </div>
 
-      {/* ── 4. YOUR PROGRESS (MARKS-GRADE SYLLABUS OVERVIEW) ────────────── */}
-      <HomeSubjectProgress
-        targetExam={targetExam}
-        data={marksData}
-        isLoading={statsLoading && !hasCachedData}
-      />
-
-      {/* ── 5. TODAY'S TARGET & EXAM COUNTDOWN (COMPACT ROW) ───────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* ── 3. TAB VIEWS (EACH SECTION GETS DEDICATED, UNCLUTTERED BREATHING ROOM) ── */}
+      <AnimatePresence mode="wait">
         
-        {/* Card 1: Today's Practice Target */}
-        <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-              Daily Practice Target
-            </span>
-            <span className="text-xs font-mono font-bold text-zinc-600 dark:text-zinc-300">
-              {activityStats.todayCount} / {dailyGoal} Qs ({goalPercent}%)
-            </span>
-          </div>
-
-          <div className="w-full bg-zinc-100 dark:bg-white/[0.08] h-2 rounded-full overflow-hidden mb-3">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-              style={{ width: `${Math.max(2, goalPercent)}%` }}
+        {/* TAB 1: PRACTICE HUB (DEFAULT FOCUSED VIEW) */}
+        {activeTab === "practice" && (
+          <motion.div
+            key="tab-practice"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="space-y-6"
+          >
+            {/* 1-Click Resume Practice Hero */}
+            <ResumePracticeCard
+              targetExam={targetExam}
+              upNextFromAnalytics={analytics?.stats?.upNext}
             />
-          </div>
 
-          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-            <div className="flex items-center gap-1.5">
-              <span>Goal:</span>
-              {[15, 30, 50].map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => handleGoalChange(g)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors ${
-                    dailyGoal === g
-                      ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold"
-                      : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-white/[0.1]"
-                  }`}
-                >
-                  {g}
-                </button>
-              ))}
+            {/* Habit Ring + Exam Readiness Bento Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="lg:col-span-7 h-full">
+                {showSkeleton ? (
+                  <DailyGoalRingSkeleton />
+                ) : (
+                  <DailyGoalRing
+                    stats={activityStats}
+                    activityMap={activityMap}
+                    userId={user?.id}
+                    onGoalChange={handleGoalChange}
+                  />
+                )}
+              </div>
+
+              <div className="lg:col-span-5 h-full">
+                <ExamReadinessCard
+                  targetExam={targetExam}
+                  totalQuestionsSolved={activityStats.totalQuestionsYear}
+                  accuracy={activityStats.accuracyYear}
+                  predictedPercentile={analytics?.stats?.probability}
+                />
+              </div>
             </div>
 
-            <Link
-              href="/analytics"
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              View Analytics ➔
-            </Link>
-          </div>
-        </div>
+            {/* Quick Practice Mode Tiles (Clean, 1 Row) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Link
+                href="/exam?type=full"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-3 group"
+              >
+                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Target className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                    Full Mock
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                    60m • 100 Qs
+                  </div>
+                </div>
+              </Link>
 
-        {/* Card 2: Exam Target Details */}
-        <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-              Target Exam Session
-            </span>
-            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-              TCS iON Shift
-            </span>
-          </div>
+              <Link
+                href="/exam?type=subject"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-3 group"
+              >
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                    Sectional Drill
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                    25m Speed
+                  </div>
+                </div>
+              </Link>
 
-          <div>
-            <div className="text-sm font-bold text-zinc-900 dark:text-white">
-              {targetExam} 2026
+              <Link
+                href={`/library?exam=${encodeURIComponent(targetExam)}`}
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-3 group"
+              >
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                    Chapter-Wise
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                    NCERT Bank
+                  </div>
+                </div>
+              </Link>
+
+              <Link
+                href="/mistakes"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-3 group"
+              >
+                <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <AlertCircle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                    My Mistakes
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                    Error Vault
+                  </div>
+                </div>
+              </Link>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Sept 15, 2026 • ~312 days remaining
-            </p>
-          </div>
 
-          <div className="pt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 flex items-center justify-between border-t border-zinc-100 dark:border-white/[0.06] mt-3">
-            <span>202 Official Shifts (20,200 Qs)</span>
-            <Link
-              href={`/library?exam=${encodeURIComponent(targetExam)}`}
-              className="text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white font-sans font-medium"
-            >
-              Open Library ➔
-            </Link>
-          </div>
-        </div>
+            {/* MARKS-Grade Subject Mastery Progress */}
+            <HomeSubjectProgress
+              targetExam={targetExam}
+              data={marksData}
+              isLoading={statsLoading && !hasCachedData}
+            />
+          </motion.div>
+        )}
 
-      </div>
+        {/* TAB 2: SUBJECT MASTERY & WEAK-ZONE RADAR */}
+        {activeTab === "mastery" && (
+          <motion.div
+            key="tab-mastery"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="space-y-6"
+          >
+            <SubjectMasteryGrid
+              targetExam={targetExam}
+              subjectStats={analytics?.stats?.subjectStats}
+              isLoading={statsLoading}
+            />
+          </motion.div>
+        )}
+
+        {/* TAB 3: HABITS, CONSISTENCY & 365-DAY HEATMAP */}
+        {activeTab === "habits" && (
+          <motion.div
+            key="tab-habits"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="space-y-6"
+          >
+            {/* 3 Unified Apple Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Questions Solved
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
+                    {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">questions</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  Total questions practiced in past 365 days
+                </p>
+              </AppleCard>
+
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Average Accuracy
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-[#30D158] tracking-tight">
+                    {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">clean answers</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  High accuracy reduces negative marking risk
+                </p>
+              </AppleCard>
+
+              <AppleCard variant="default" padding="md">
+                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
+                  Active Study Days
+                </span>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-[#0A84FF] tracking-tight">
+                    {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
+                  </span>
+                  <span className="text-xs text-zinc-400 dark:text-white/40">days logged</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
+                  Consistent daily practice builds long-term recall
+                </p>
+              </AppleCard>
+            </div>
+
+            {/* 365-Day Activity Heatmap */}
+            {showSkeleton ? (
+              <ActivityHeatmapSkeleton />
+            ) : (
+              <ActivityHeatmap
+                activityMap={activityMap}
+                stats={activityStats}
+              />
+            )}
+          </motion.div>
+        )}
+
+        {/* TAB 4: EXAM PULSE (LIVE OFFICIAL BULLETINS) */}
+        {activeTab === "pulse" && (
+          <motion.div
+            key="tab-pulse"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="space-y-6"
+          >
+            <ExamPulseWidget targetExam={targetExam} />
+          </motion.div>
+        )}
+
+      </AnimatePresence>
 
     </div>
   );
