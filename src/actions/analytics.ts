@@ -291,11 +291,15 @@ export async function getUserPacingAnalyticsAction(userId: string) {
   try {
     const attempts = await prisma.attempt.findMany({
       where: { userId },
-      include: {
+      select: {
         telemetry: {
-          include: {
+          select: {
+            questionId: true,
+            timeSpent: true,
+            isCorrect: true,
+            studentAnswer: true,
             question: {
-              include: { chapter: true, subject: true }
+              select: { idealTime: true }
             }
           }
         }
@@ -398,11 +402,12 @@ export interface MarksComparativeAnalyticsResult {
 
 interface PhaseBankCache {
   timestamp: number;
+  phase: any;
   questionYearCounts: any[];
   distinctShifts: any[];
 }
 const phaseBankCache = new Map<string, PhaseBankCache>();
-const PHASE_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes cache for static archives
+const PHASE_CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour memory cache for static exam phase metadata
 
 export async function getMarksComparativeAnalytics(
   userId: string,
@@ -412,37 +417,30 @@ export async function getMarksComparativeAnalytics(
     const rawTarget = targetExam || "SSC CGL (Tier 1)";
     const normalizedTarget = decodeURIComponent(rawTarget).replace(/_/g, " ").trim();
 
-    // 1. Resolve Exam Phase & Subjects
-    const phase = await prisma.examPhase.findFirst({
-      where: {
-        OR: [
-          { name: { equals: normalizedTarget, mode: "insensitive" } },
-          { name: { contains: normalizedTarget, mode: "insensitive" } },
-          { name: { contains: rawTarget, mode: "insensitive" } }
-        ]
-      },
-      include: {
-        subjects: {
-          include: {
-            _count: { select: { questions: true, chapters: true } }
+    // 1. Resolve Exam Phase & Question Counts (In-Memory Cached)
+    let phaseData = phaseBankCache.get(normalizedTarget);
+    if (!phaseData || Date.now() - phaseData.timestamp >= PHASE_CACHE_TTL_MS) {
+      const phase = await prisma.examPhase.findFirst({
+        where: {
+          OR: [
+            { name: { equals: normalizedTarget, mode: "insensitive" } },
+            { name: { contains: normalizedTarget, mode: "insensitive" } },
+            { name: { contains: rawTarget, mode: "insensitive" } }
+          ]
+        },
+        include: {
+          subjects: {
+            include: {
+              _count: { select: { questions: true, chapters: true } }
+            }
           }
         }
-      }
-    });
+      });
 
-    const subjects = phase?.subjects || [];
-    const subjectIds = new Set(subjects.map(s => s.id));
+      let questionYearCounts: any[] = [];
+      let distinctShifts: any[] = [];
 
-    // 2. Fetch Real Question Bank Counts Grouped by Year and Subject (Parallelized + 30m Memory Cached)
-    let questionYearCounts: any[] = [];
-    let distinctShifts: any[] = [];
-
-    if (phase) {
-      const cached = phaseBankCache.get(phase.id);
-      if (cached && Date.now() - cached.timestamp < PHASE_CACHE_TTL_MS) {
-        questionYearCounts = cached.questionYearCounts;
-        distinctShifts = cached.distinctShifts;
-      } else {
+      if (phase) {
         [questionYearCounts, distinctShifts] = await Promise.all([
           prisma.question.groupBy({
             by: ["year", "subjectId"],
@@ -454,13 +452,20 @@ export async function getMarksComparativeAnalytics(
             where: { examPhaseId: phase.id }
           })
         ]);
-        phaseBankCache.set(phase.id, {
-          timestamp: Date.now(),
-          questionYearCounts,
-          distinctShifts
-        });
       }
+
+      phaseData = {
+        timestamp: Date.now(),
+        phase,
+        questionYearCounts,
+        distinctShifts
+      };
+      phaseBankCache.set(normalizedTarget, phaseData);
     }
+
+    const { phase, questionYearCounts, distinctShifts } = phaseData;
+    const subjects = phase?.subjects || [];
+    const subjectIds = new Set(subjects.map((s: any) => s.id));
 
     const distinctYears = Array.from(
       new Set(
@@ -501,8 +506,7 @@ export async function getMarksComparativeAnalytics(
                 id: true,
                 year: true,
                 difficulty: true,
-                subjectId: true,
-                subject: { select: { id: true, name: true } }
+                subjectId: true
               }
             }
           }
@@ -568,7 +572,7 @@ export async function getMarksComparativeAnalytics(
       let yrAttempted = 0;
       let yrBank = 0;
 
-      const subjectsResult: SubjectProgressItem[] = subjects.map((s, idx) => {
+      const subjectsResult: SubjectProgressItem[] = subjects.map((s: any, idx: number) => {
         let total = 0;
         let attempted = 0;
         let correct = 0;

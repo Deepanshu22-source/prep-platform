@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useUser } from "@/context/UserContext";
 import {
-  getDashboardAnalytics,
   getUserPacingAnalyticsAction,
   getMarksComparativeAnalytics,
   type MarksComparativeAnalyticsResult
@@ -15,55 +14,135 @@ import {
   Clock,
   XCircle,
   HelpCircle,
-  ArrowUpRight,
   Zap,
-  Target,
-  RotateCcw,
-  Sparkles
+  RotateCcw
 } from "lucide-react";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
 import MarksDetailedAnalysis from "@/components/analytics/MarksDetailedAnalysis";
 import { CognitivePacingReport } from "@/lib/analytics/pacing";
 
+const CACHE_KEY_PREFIX = "prepplatform_analytics_v5_";
+
 export default function AnalyticsPage() {
   const { user, targetExam, loading: userLoading } = useUser();
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [pacingReport, setPacingReport] = useState<CognitivePacingReport | null>(null);
-  const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+
+  // Instant 0ms hydration from localStorage cache
+  const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
+        if (raw) return JSON.parse(raw).marksData || null;
+      } catch {}
+    }
+    return null;
+  });
+
+  const [pacingReport, setPacingReport] = useState<CognitivePacingReport | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
+        if (raw) return JSON.parse(raw).pacingReport || null;
+      } catch {}
+    }
+    return null;
+  });
+
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
+        if (raw) return false;
+      } catch {}
+    }
+    return true;
+  });
+
+  // Calculate behavioral buckets directly from cognitive pacing telemetry
+  const buckets = useMemo(() => {
+    if (pacingReport?.quadrants) {
+      return {
+        perfect: pacingReport.quadrants.pacesetter?.count || 0,
+        overtime: pacingReport.quadrants.steadySolver?.count || 0,
+        wasted: pacingReport.quadrants.timeSink?.count || 0,
+        blindGuess: pacingReport.quadrants.blindGuess?.count || 0,
+      };
+    }
+    return { perfect: 0, overtime: 0, wasted: 0, blindGuess: 0 };
+  }, [pacingReport]);
 
   useEffect(() => {
-    async function fetchAllAnalytics() {
-      const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
-      setLoading(true);
-      try {
-        const [res, pacingRes, compRes] = await Promise.all([
-          getDashboardAnalytics(activeUserId),
-          getUserPacingAnalyticsAction(activeUserId),
-          getMarksComparativeAnalytics(activeUserId, targetExam)
-        ]);
+    // Prevent double/triple firing while user auth session is still hydrating
+    if (userLoading) return;
 
-        if (res.hasData) setAnalytics(res.stats);
-        if (pacingRes.hasData && pacingRes.report) {
-          setPacingReport(pacingRes.report);
+    let isMounted = true;
+    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+
+    // Only show full blocking loader if we have zero cached data to display
+    if (!marksData && !pacingReport) {
+      setLoading(true);
+    }
+
+    Promise.all([
+      getUserPacingAnalyticsAction(activeUserId),
+      getMarksComparativeAnalytics(activeUserId, targetExam)
+    ])
+      .then(([pacingRes, compRes]) => {
+        if (!isMounted) return;
+
+        let nextPacing = pacingReport;
+        let nextMarks = marksData;
+
+        if (pacingRes.success && pacingRes.report) {
+          nextPacing = pacingRes.report;
+          setPacingReport(nextPacing);
         }
         if (compRes.success) {
-          setMarksData(compRes);
+          nextMarks = compRes;
+          setMarksData(nextMarks);
         }
-      } catch (err) {
-        console.error("Failed to fetch analytics:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchAllAnalytics();
-  }, [user, targetExam]);
 
-  if (userLoading || loading) {
+        // Cache fresh telemetry in localStorage
+        try {
+          localStorage.setItem(
+            `${CACHE_KEY_PREFIX}${targetExam}`,
+            JSON.stringify({
+              marksData: nextMarks,
+              pacingReport: nextPacing
+            })
+          );
+        } catch {}
+
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch fresh analytics:", err);
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userLoading, user?.id, targetExam]);
+
+  // Loading skeleton when no cache exists
+  if (loading && !marksData) {
     return (
-      <div className="min-h-full pb-32 p-6 flex flex-col items-center justify-center pt-24 font-sans">
-        <div className="w-8 h-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin mb-4" />
-        <p className="text-xs text-zinc-500 font-medium">Calibrating attempt telemetry...</p>
+      <div className="min-h-full pb-36 max-w-5xl mx-auto px-4 sm:px-6 pt-6 font-sans space-y-8 animate-pulse">
+        <div className="border-b border-zinc-200/80 dark:border-white/[0.08] pb-6 space-y-2">
+          <div className="w-32 h-6 bg-zinc-200 dark:bg-white/[0.06] rounded-full" />
+          <div className="w-48 h-8 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
+          <div className="w-72 h-4 bg-zinc-100 dark:bg-white/[0.04] rounded" />
+        </div>
+
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-4 shadow-xs">
+          <div className="w-40 h-6 bg-zinc-200 dark:bg-white/[0.06] rounded" />
+          <div className="w-full h-4 bg-zinc-100 dark:bg-white/[0.04] rounded-full" />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-20 rounded-xl bg-zinc-100 dark:bg-white/[0.03]" />
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -120,7 +199,7 @@ export default function AnalyticsPage() {
         )}
 
         {/* Behavioral Buckets Section */}
-        {analytics?.buckets && (
+        {pacingReport && (
           <div>
             <div className="mb-3">
               <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
@@ -136,7 +215,7 @@ export default function AnalyticsPage() {
                 </div>
                 <p className="text-[10px] text-zinc-400 mb-3">Correct &lt; Ideal Time</p>
                 <p className="text-2xl sm:text-3xl font-bold text-emerald-500 font-mono">
-                  {analytics.buckets.perfect}
+                  {buckets.perfect}
                 </p>
               </div>
 
@@ -147,7 +226,7 @@ export default function AnalyticsPage() {
                 </div>
                 <p className="text-[10px] text-zinc-400 mb-3">Correct &gt; Ideal Time</p>
                 <p className="text-2xl sm:text-3xl font-bold text-amber-500 font-mono">
-                  {analytics.buckets.overtime}
+                  {buckets.overtime}
                 </p>
               </div>
 
@@ -158,7 +237,7 @@ export default function AnalyticsPage() {
                 </div>
                 <p className="text-[10px] text-zinc-400 mb-3">Wrong &gt; Ideal Time</p>
                 <p className="text-2xl sm:text-3xl font-bold text-rose-500 font-mono">
-                  {analytics.buckets.wasted}
+                  {buckets.wasted}
                 </p>
               </div>
 
@@ -169,7 +248,7 @@ export default function AnalyticsPage() {
                 </div>
                 <p className="text-[10px] text-zinc-400 mb-3">Wrong &lt; Cognitive Floor</p>
                 <p className="text-2xl sm:text-3xl font-bold text-orange-500 font-mono">
-                  {analytics.buckets.blindGuess}
+                  {buckets.blindGuess}
                 </p>
               </div>
             </div>
