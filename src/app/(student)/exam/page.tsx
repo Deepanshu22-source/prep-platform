@@ -420,6 +420,17 @@ function ExamEngineContent() {
             lastQuestionIndex: currentIndex + offset + 1,
             timestamp: Date.now()
           }));
+
+          localStorage.setItem("pp_last_practiced", JSON.stringify({
+            chapterId,
+            chapterName: activeQ?.chapter?.name || "Chapter Practice",
+            subjectName: activeQ?.subject?.name || "Quantitative Aptitude",
+            examName: effectiveExam,
+            totalCount: totalAvailableQuestions || questions.length,
+            solved: totalSolved,
+            lastQuestionIndex: currentIndex + offset + 1,
+            timestamp: Date.now()
+          }));
         } catch {}
       }
 

@@ -24,8 +24,8 @@ export async function getDashboardAnalytics(userId: string) {
             question: {
               select: {
                 idealTime: true,
-                subject: { select: { name: true } },
-                chapter: { select: { name: true } }
+                subject: { select: { id: true, name: true } },
+                chapter: { select: { id: true, name: true } }
               }
             }
           }
@@ -126,9 +126,14 @@ export async function getDashboardAnalytics(userId: string) {
     }
 
     // Determine "Up Next" based on the last question they interacted with
-    let upNext = {
+    let upNext: {
+      subject: string;
+      chapter: string;
+      chapterId?: string;
+      subjectId?: string;
+    } = {
       subject: "Quantitative Aptitude", // Fallback
-      chapter: "Geometry & Mensuration" // Fallback
+      chapter: "Profit, Loss & Discount" // Fallback
     };
     
     if (attempts[0] && attempts[0].telemetry.length > 0) {
@@ -136,7 +141,9 @@ export async function getDashboardAnalytics(userId: string) {
       if (lastQ.subject && lastQ.chapter) {
         upNext = {
           subject: lastQ.subject.name,
-          chapter: lastQ.chapter.name
+          subjectId: lastQ.subject.id,
+          chapter: lastQ.chapter.name,
+          chapterId: lastQ.chapter.id
         };
       }
     }

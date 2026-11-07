@@ -118,6 +118,21 @@ export default function ChapterQuestionsView({
         if (!isCancelled && res.questions) {
           setQuestions(res.questions);
           if (res.totalCount) setTotalCount(res.totalCount);
+          try {
+            const firstQ = res.questions[0];
+            const rawP = localStorage.getItem(`pp_ch_progress_${chapterId}`);
+            const prog = rawP ? JSON.parse(rawP) : null;
+            localStorage.setItem("pp_last_practiced", JSON.stringify({
+              chapterId,
+              chapterName: firstQ?.chapter?.name || "Chapter Practice",
+              subjectName: firstQ?.subject?.name || "Quantitative Aptitude",
+              examName,
+              totalCount: res.totalCount || res.questions.length,
+              solved: prog?.solved || 0,
+              lastQuestionIndex: prog?.lastQuestionIndex || 1,
+              timestamp: Date.now()
+            }));
+          } catch {}
         }
       } catch (err) {
         console.error("Failed to load chapter questions", err);
