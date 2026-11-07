@@ -34,7 +34,6 @@ import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
 import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
-import HomeSubjectProgress from "@/components/dashboard/HomeSubjectProgress";
 import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v4";
@@ -419,13 +418,6 @@ export default function DashboardPage() {
                 </div>
               </Link>
             </div>
-
-            {/* MARKS-Grade Subject Mastery Progress */}
-            <HomeSubjectProgress
-              targetExam={targetExam}
-              data={marksData}
-              isLoading={statsLoading && !hasCachedData}
-            />
           </motion.div>
         )}
 
