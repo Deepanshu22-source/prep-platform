@@ -148,7 +148,11 @@ export default function AnalyticsPage() {
 
       {/* ── 2. MARKS-STYLE SERENE DASHBOARD (PROGRESS + 3 BAR CHARTS + TIMELINE) ────── */}
       {marksData && (
-        <MarksDetailedAnalysis data={marksData} targetExam={targetExam || "Official"} />
+        <MarksDetailedAnalysis
+          data={marksData}
+          targetExam={targetExam || "Official"}
+          pacingReport={pacingReport}
+        />
       )}
 
       {/* ── 3. PREPPLATFORM KILLER DIAGNOSTICS: COGNITIVE PACING RADAR ────── */}
