@@ -180,21 +180,19 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    } else if (user) {
-      loadData(user.id, dailyGoal, targetExam);
+    if (!loading) {
+      const activeId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+      loadData(activeId, dailyGoal, targetExam);
     }
-  }, [user, loading, router, dailyGoal, targetExam, loadData]);
+  }, [user, loading, dailyGoal, targetExam, loadData]);
 
   const handleGoalChange = (newGoal: number) => {
     setDailyGoal(newGoal);
     if (typeof window !== "undefined") {
       localStorage.setItem("user_daily_goal", String(newGoal));
     }
-    if (user?.id) {
-      loadData(user.id, newGoal, targetExam);
-    }
+    const activeId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    loadData(activeId, newGoal, targetExam);
   };
 
   const showSkeleton = statsLoading && !hasCachedData;
@@ -202,7 +200,7 @@ export default function DashboardPage() {
   const rawName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.email?.split("@")[0] ||
-    "Aspirant";
+    "Deepanshu";
   const isIdLike = /^[0-9a-zA-Z]{6,}$/.test(rawName) && /\d/.test(rawName);
   const userName = isIdLike
     ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")

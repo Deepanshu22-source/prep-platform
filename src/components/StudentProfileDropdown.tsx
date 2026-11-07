@@ -70,7 +70,7 @@ export default function StudentProfileDropdown() {
   const initials = (
     user?.user_metadata?.full_name?.substring(0, 2) ||
     user?.email?.substring(0, 2) ||
-    "ST"
+    "DE"
   ).toUpperCase();
 
   return (
@@ -84,7 +84,7 @@ export default function StudentProfileDropdown() {
         aria-expanded={isOpen}
       >
         <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center font-bold text-[11px] shadow-xs group-hover:scale-105 transition-transform">
-          {loading ? ".." : initials}
+          {initials}
         </div>
         <ChevronDown
           className={`w-3 h-3 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-transform duration-200 ${

@@ -41,6 +41,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
+    // Failsafe timer: Guarantee loading state resolves within 600ms on all networks / devices
+    const timer = setTimeout(() => {
+      if (mounted) {
+        setLoading(false);
+      }
+    }, 600);
+
     // 1. Get initial session
     const getSession = async () => {
       try {
@@ -52,6 +59,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         console.warn("Auth session fetch error:", e);
       } finally {
         if (mounted) {
+          clearTimeout(timer);
           setLoading(false);
         }
       }
@@ -62,12 +70,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
         setUser(session?.user ?? null);
+        clearTimeout(timer);
         setLoading(false);
       }
     });
 
     return () => {
       mounted = false;
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, [supabase]);

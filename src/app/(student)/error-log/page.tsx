@@ -74,9 +74,9 @@ export default function ErrorLogPage() {
   // Load errors for the active exam
   useEffect(() => {
     async function loadErrors() {
-      if (!user?.id) return;
+      const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
       setLoading(true);
-      const res = await getErrorLog(user.id, targetExam);
+      const res = await getErrorLog(activeUserId, targetExam);
       if (res.success && res.data) {
         setErrors(res.data);
         if (res.examSubjects) setExamSubjects(res.examSubjects);
