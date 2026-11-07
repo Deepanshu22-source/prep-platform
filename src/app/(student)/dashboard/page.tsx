@@ -210,17 +210,19 @@ export default function DashboardPage() {
     <div className="space-y-6 max-w-6xl mx-auto py-2 font-sans">
       
       {/* ── 1. QUIET, CLEAN HEADER ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
             Welcome back, {userName}
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span> • 202 Official Shifts
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span>
+            <span className="hidden sm:inline"> • 202 Official Shifts</span>
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Desktop Badges */}
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
             <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
             <span>{activityStats.currentStreak} Day Streak</span>
@@ -229,6 +231,12 @@ export default function DashboardPage() {
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono border border-zinc-200/80 dark:border-white/[0.08]">
             <span>{activityStats.todayCount} / {dailyGoal} Qs Today</span>
           </div>
+        </div>
+
+        {/* Mobile Quick Streak Pill */}
+        <div className="sm:hidden flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+          <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
+          <span>{activityStats.currentStreak}d</span>
         </div>
       </div>
 
@@ -270,8 +278,8 @@ export default function DashboardPage() {
               upNextFromAnalytics={analytics?.stats?.upNext}
             />
 
-            {/* Habit Ring + Exam Readiness Bento Row */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Habit Ring + Exam Readiness Bento Row (Desktop md+ only) */}
+            <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               <div className="lg:col-span-7 h-full">
                 {showSkeleton ? (
                   <DailyGoalRingSkeleton />
@@ -297,20 +305,64 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {/* Quick Practice Mode Tiles (Clean, 1 Row) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {/* Mobile Serene Cupertino Focus Card (< md screens) */}
+            <div className="md:hidden p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#30D158] flex items-center justify-center font-bold font-mono text-xs shrink-0">
+                    {Math.min(100, Math.round((activityStats.todayCount / dailyGoal) * 100))}%
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-zinc-900 dark:text-white">
+                      Today&apos;s Target: {activityStats.todayCount} / {dailyGoal} Qs
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {activityStats.todayCount >= dailyGoal ? "Daily Goal Achieved! 🎯" : `${dailyGoal - activityStats.todayCount} questions remaining`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                    {analytics?.stats?.probability || "5%"} Prob.
+                  </span>
+                </div>
+              </div>
+
+              {/* Linear Progress Bar */}
+              <div className="w-full bg-zinc-100 dark:bg-white/[0.06] h-2 rounded-full overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                  style={{ width: `${Math.min(100, Math.max(4, (activityStats.todayCount / dailyGoal) * 100))}%` }}
+                />
+              </div>
+
+              {/* Subtle Exam Info Line */}
+              <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                <div className="flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5 text-blue-500" />
+                  <span>{targetExam}</span>
+                </div>
+                <div className="flex items-center gap-1 font-mono">
+                  <span>202 Official Shifts</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Practice Mode Tiles (Clean, Tight 2x2 on mobile, 4-col on desktop) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               <Link
                 href="/exam?type=full"
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-3 group"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
-                <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Target className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                     Full Mock
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     60m • 100 Qs
                   </div>
                 </div>
@@ -318,16 +370,16 @@ export default function DashboardPage() {
 
               <Link
                 href="/exam?type=subject"
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-3 group"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <BookOpen className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
                     Sectional Drill
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     25m Speed
                   </div>
                 </div>
@@ -335,33 +387,33 @@ export default function DashboardPage() {
 
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}`}
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-3 group"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
-                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Layers className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors truncate">
                     Chapter-Wise
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     NCERT Bank
                   </div>
                 </div>
               </Link>
 
               <Link
-                href="/mistakes"
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-3 group"
+                href="/error-log"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
-                <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <AlertCircle className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate">
                     My Mistakes
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     Error Vault
                   </div>
                 </div>

@@ -39,16 +39,16 @@ export default function HomeSubjectProgress({ targetExam, data, isLoading }: Pro
   }
 
   return (
-    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs">
+    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-4 sm:p-6 shadow-xs">
       
       {/* Header */}
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex items-center justify-between mb-4 sm:mb-5">
         <div className="flex items-center gap-2">
           <h2 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight">
             Your Progress
           </h2>
           {overall.totalBankQuestions > 0 && (
-            <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
+            <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono hidden xs:inline">
               • {overall.totalShifts} Shifts ({overall.totalBankQuestions.toLocaleString()} Qs)
             </span>
           )}
@@ -56,7 +56,7 @@ export default function HomeSubjectProgress({ targetExam, data, isLoading }: Pro
 
         <Link
           href="/analytics"
-          className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+          className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors shrink-0"
         >
           <span>Detailed Analysis</span>
           <ArrowRight className="w-3.5 h-3.5" />

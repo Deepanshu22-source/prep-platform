@@ -124,8 +124,8 @@ export default function ResumePracticeCard({
   const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}&chapterId=${encodeURIComponent(session.chapterId)}`;
 
   return (
-    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-4 sm:p-5 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
         
         {/* Left: Real Topic Info from DB */}
         <div className="space-y-1.5 flex-1 min-w-0">
@@ -143,31 +143,31 @@ export default function ResumePracticeCard({
           </h2>
 
           <div className="flex items-center gap-3 pt-0.5">
-            <div className="w-48 bg-zinc-100 dark:bg-white/[0.08] h-1.5 rounded-full overflow-hidden">
+            <div className="w-32 sm:w-48 bg-zinc-100 dark:bg-white/[0.08] h-1.5 rounded-full overflow-hidden shrink-0">
               <div
                 className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-500"
                 style={{ width: `${Math.max(3, percentage)}%` }}
               />
             </div>
-            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
+            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 truncate">
               {solved} / {total} Qs ({percentage}%)
             </span>
           </div>
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
           <Link
             href={libraryUrl}
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 shrink-0"
           >
             <Layers className="w-3.5 h-3.5 text-zinc-400" />
-            <span>Chapter Index</span>
+            <span className="hidden xs:inline">Chapter</span> Index
           </Link>
 
           <Link
             href={practiceUrl}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors inline-flex items-center gap-1.5"
+            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors inline-flex items-center justify-center gap-1.5"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Resume (Q#{nextQNum})</span>
