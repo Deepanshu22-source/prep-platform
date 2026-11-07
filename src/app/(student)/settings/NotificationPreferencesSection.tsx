@@ -204,27 +204,27 @@ export default function NotificationPreferencesSection() {
   );
 
   return (
-    <div className="mb-8">
-      <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 mb-3 flex items-center gap-2">
+    <div className="mb-6">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 mb-2 font-mono flex items-center gap-2">
         <Bell className="w-3.5 h-3.5 text-zinc-400" />
-        <span>Personalized Target Exam Subscriptions & Alerts</span>
-      </h3>
+        <span>Target Exam Alerts & Circulars</span>
+      </div>
 
       {savedSuccess && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Personalized alert settings saved! You will only receive updates matching your goals.</span>
+        <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-xs font-medium flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+          <span>Alert settings saved! You will only receive updates matching your goals.</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-medium flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+        <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      <div className="glass-panel rounded-2xl p-5 divide-y divide-black/[0.06] dark:divide-white/[0.06] space-y-5 shadow-xl">
+      <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs p-4 sm:p-5 divide-y divide-black/[0.04] dark:divide-white/[0.04] space-y-4">
         
         {/* 1. Target Exams Multi-Select Chips */}
         <div>

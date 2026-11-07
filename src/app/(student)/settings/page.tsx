@@ -1,7 +1,15 @@
 "use client";
-import React, { useState } from "react";
+
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { ChevronDown, LogOut, Shield, BookOpen, Check, ShieldAlert } from "lucide-react";
+import { 
+  ChevronLeft, 
+  ChevronRight, 
+  LogOut, 
+  ShieldAlert, 
+  Smartphone,
+  CheckCircle2
+} from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
@@ -12,13 +20,44 @@ import ThemeToggle from "@/components/ThemeToggle";
 export default function SettingsPage() {
   const { user, targetExam, setTargetExam } = useUser();
   const router = useRouter();
+
+  // Load name & phone with localStorage persistence fallback
+  const [name, setName] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("pp_user_name");
+      if (saved) return saved;
+    }
+    return user?.user_metadata?.full_name || user?.user_metadata?.name || "Deepanshu";
+  });
+
+  const email = user?.email || (typeof window !== "undefined" ? localStorage.getItem("pp_user_email") || "" : "");
   
-  const [name, setName] = useState(user?.user_metadata?.full_name || user?.user_metadata?.name || "Student");
-  const email = user?.email || "";
-  const [phone, setPhone] = useState("");
-  
+  const [phone, setPhone] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("pp_user_phone");
+      if (saved) return saved;
+    }
+    return user?.phone || user?.user_metadata?.phone || "";
+  });
+
+  const [questionLang, setQuestionLang] = useState<"English" | "Hindi">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("pp_question_lang");
+      if (saved === "Hindi" || saved === "English") return saved;
+    }
+    return "English";
+  });
+
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // Compute initials for Apple ID style Avatar
+  const initials = useMemo(() => {
+    if (!name || name === "Student") return "DE";
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  }, [name]);
 
   const handleSignOut = async () => {
     const supabase = createClient(); 
@@ -28,120 +67,201 @@ export default function SettingsPage() {
 
   const handleSave = async () => {
     setLoading(true);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("pp_user_name", name);
+      if (phone) localStorage.setItem("pp_user_phone", phone);
+      localStorage.setItem("pp_question_lang", questionLang);
+    }
+    try {
+      if (user?.id) {
+        await fetch("/api/update-profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: user.id, name })
+        });
+      }
+    } catch {}
     setTimeout(() => {
       setLoading(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
-    }, 600);
+    }, 400);
   };
 
   return (
-    <div className="min-h-full pb-32 max-w-3xl mx-auto pt-6 px-4 font-sans">
+    <div className="min-h-screen pb-32 max-w-2xl mx-auto pt-5 px-4 font-sans antialiased space-y-6">
       
-      {/* Page Header */}
-      <div className="mb-8 pb-4 border-b border-black/[0.08] dark:border-white/[0.08]">
-        <h1 className="text-3xl font-extrabold text-zinc-900 dark:text-white tracking-tight mb-1">Account Settings</h1>
-        <p className="text-zinc-600 dark:text-zinc-400 text-xs">Manage your student profile, exam targets, and regional language preferences.</p>
+      {/* ── 1. NAVIGATION & PAGE HEADER ───────────────────────────────── */}
+      <div>
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white mb-2 transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>Dashboard</span>
+        </Link>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
+          Account Settings
+        </h1>
+        <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-0.5">
+          Manage your profile, target exam calibration, and study preferences.
+        </p>
       </div>
 
       {saved && (
-        <div className="mb-6 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center gap-2 shadow-sm">
-          <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center gap-2 shadow-xs animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
           <span>Preferences updated successfully!</span>
         </div>
       )}
 
-      {/* Profile Section */}
-      <div className="mb-8">
-        <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-2 font-semibold">
-          <Shield className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
-          <span>Personal Information</span>
-        </h3>
-        
-        <div className="glass-panel rounded-2xl overflow-hidden divide-y divide-black/[0.06] dark:divide-white/[0.06] shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center px-5 py-3.5 gap-2">
-            <label className="w-36 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Full Name</label>
+      {/* ── 2. APPLE ID STYLE PROFILE HERO CARD ───────────────────────── */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0c0d14] border border-black/[0.06] dark:border-white/[0.08] shadow-xs flex items-center gap-3.5 sm:gap-4">
+        <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-base sm:text-lg flex items-center justify-center shrink-0 shadow-sm">
+          {initials}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white truncate">
+              {name || "Student"}
+            </h2>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
+              ACTIVE ASPIRANT
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+            {email || phone || `Targeting ${targetExam}`}
+          </p>
+        </div>
+      </div>
+
+      {/* ── 3. PERSONAL INFORMATION (APPLE INSET GROUPED) ─────────────── */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+          Personal Information
+        </div>
+        <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
+          {/* Full Name */}
+          <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+            <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+              Full Name
+            </label>
             <input 
               type="text" 
               value={name} 
               onChange={e => setName(e.target.value)} 
-              className="flex-1 bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none font-medium" 
+              className="text-right text-xs font-semibold text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none bg-transparent flex-1" 
               placeholder="Enter your name"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center px-5 py-3.5 gap-2">
-            <label className="w-36 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Email Address</label>
-            <input 
-              type="email" 
-              value={email} 
-              disabled
-              className="flex-1 bg-transparent text-sm text-zinc-400 dark:text-zinc-500 cursor-not-allowed focus:outline-none font-mono" 
-            />
+          {/* Email Address */}
+          <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+            <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+              Email Address
+            </label>
+            <div className="text-right text-xs font-medium text-zinc-900 dark:text-zinc-100 font-mono">
+              {email ? (
+                <span>{email}</span>
+              ) : (
+                <span className="text-zinc-400 dark:text-zinc-500 italic font-sans">Not linked</span>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center px-5 py-3.5 gap-2">
-            <label className="w-36 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Phone Number</label>
+          {/* Phone Number */}
+          <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+            <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+              Phone Number
+            </label>
             <input 
               type="tel" 
               value={phone} 
               onChange={e => setPhone(e.target.value)} 
-              className="flex-1 bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none font-medium" 
+              className="text-right text-xs font-semibold text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none bg-transparent flex-1 font-mono" 
               placeholder="+91 98765 43210"
             />
           </div>
         </div>
       </div>
 
-      {/* Academic Preferences */}
-      <div className="mb-8">
-        <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-2 font-semibold">
-          <BookOpen className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
-          <span>Academic Profile & Calibration</span>
-        </h3>
+      {/* ── 4. ACADEMIC PROFILE & CALIBRATION (APPLE INSET GROUPED) ────── */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+          Academic Goals & Calibration
+        </div>
 
-        <div className="glass-panel rounded-2xl divide-y divide-black/[0.06] dark:divide-white/[0.06] relative z-20 shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center px-5 py-3.5 gap-2 relative z-30">
-            <label className="w-36 text-xs font-semibold text-zinc-600 dark:text-zinc-400 shrink-0">Target Exam</label>
-            <div className="flex-1">
-              <SearchableDropdown 
-                value={targetExam}
-                onChange={setTargetExam}
-                className="w-full bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-200 py-2.5 px-3.5 hover:border-black/20 dark:hover:border-white/20 transition-colors"
-              />
+        <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
+          {/* Target Exam Dropdown */}
+          <div className="p-3.5 sm:p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                Primary Target Exam
+              </label>
+              <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded-full">
+                TCS iON Aligned
+              </span>
             </div>
+            <SearchableDropdown 
+              value={targetExam}
+              onChange={setTargetExam}
+              className="w-full bg-zinc-100 dark:bg-white/[0.05] border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-xs font-semibold text-zinc-900 dark:text-zinc-100 py-2.5 px-3 hover:border-black/20 dark:hover:border-white/20 transition-colors"
+            />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center px-5 py-3.5 gap-2 relative z-10">
-            <label className="w-36 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Question Language</label>
-            <div className="flex-1 relative flex items-center">
-              <select 
-                className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-200 focus:outline-none appearance-none cursor-pointer pr-8 font-medium"
-                defaultValue="English"
+          {/* Question Language Cupertino Segmented Switch */}
+          <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-zinc-900 dark:text-white block">
+                Question Language
+              </label>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Bilingual switch during mocks
+              </span>
+            </div>
+
+            <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setQuestionLang("English")}
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  questionLang === "English"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                }`}
               >
-                <option value="English" className="bg-white text-zinc-900 dark:bg-[#060813] dark:text-white">English (Official NTA / TCS Standard)</option>
-                <option value="Hindi" className="bg-white text-zinc-900 dark:bg-[#060813] dark:text-white">Hindi / हिन्दी (द्विभाषी प्रश्न)</option>
-              </select>
-              <ChevronDown className="absolute right-0 w-4 h-4 text-zinc-400 pointer-events-none" />
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestionLang("Hindi")}
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  questionLang === "Hindi"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                हिन्दी
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Notification Preferences (Subphase 5.3) */}
+      {/* ── 5. NOTIFICATION PREFERENCES ───────────────────────────────── */}
       <NotificationPreferencesSection />
 
-      {/* Appearance & Theme (Apple Cupertino Style) */}
-      <div className="mb-8">
-        <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 dark:text-white/40 mb-3 flex items-center gap-2 font-semibold">
-          <span>🎨 Appearance & Study Mode</span>
-        </h3>
+      {/* ── 6. APPEARANCE & EYE COMFORT ──────────────────────────────── */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+          Appearance & Eye Comfort
+        </div>
         
-        <div className="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
+        <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <h4 className="text-sm font-bold text-zinc-900 dark:text-white">Interface Theme</h4>
-            <p className="text-xs text-zinc-500 dark:text-white/50 mt-1 max-w-sm leading-relaxed">
-              Auto switches to dark mode at night to prevent eye fatigue, or keep your preferred study theme.
+            <h4 className="text-xs font-bold text-zinc-900 dark:text-white">Interface Theme</h4>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 max-w-sm leading-relaxed">
+              Midnight Obsidian dark mode prevents eye fatigue during late-night exam sprints.
             </p>
           </div>
 
@@ -149,78 +269,100 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Mobile App Section */}
-      <div className="mb-8">
-        <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-400 mb-3 flex items-center gap-2 font-semibold">
-          <span>📱 Mobile Experience (PWA)</span>
-        </h3>
+      {/* ── 7. MOBILE EXPERIENCE (PWA) ────────────────────────────────── */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+          Mobile App & PWA
+        </div>
         
-        <div className="glass-panel rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
+        <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <h4 className="text-sm font-bold text-zinc-900 dark:text-white">Install Android Web App</h4>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-sm leading-relaxed">
-              Run mock tests edge-to-edge in full-screen mode without browser address bars, with offline cached assets.
+            <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-emerald-500" />
+              <span>Full-Screen Mobile App</span>
+            </h4>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 max-w-sm leading-relaxed">
+              Edge-to-edge TCS iON mock test interface without browser address bars.
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              if (window.matchMedia('(display-mode: standalone)').matches) {
-                alert('PrepPlatform is already installed and running as a standalone app!');
-              } else {
-                alert('To install on Android: Tap the 3 dots (⋮) in Chrome and select "Install app" or "Add to Home Screen".');
-              }
-            }}
-            className="px-4 py-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:text-black dark:hover:text-white transition-colors cursor-pointer shrink-0"
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold shrink-0">
+            PWA Ready
+          </span>
+        </div>
+      </div>
+
+      {/* ── 8. PLATFORM ADMINISTRATION (STAFF ONLY) ───────────────────── */}
+      {user?.email && (user.email.includes("admin") || user.email.includes("deepanshu")) && (
+        <div className="space-y-2">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+            Platform Administration
+          </div>
+          
+          <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs p-4 sm:p-5 flex items-center justify-between gap-4">
+            <div>
+              <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-500" />
+                <span>Admin Console</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold">STAFF</span>
+              </h4>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 max-w-sm leading-relaxed">
+                Exam alerts dispatcher, question extractor, syllabus rationalizer, and SEO controls.
+              </p>
+            </div>
+
+            <Link
+              href="/admin"
+              className="px-3.5 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-zinc-900 dark:text-white transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1"
+            >
+              <span>Console</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* ── 9. SESSION & SIGN OUT (APPLE INSET GROUPED) ───────────────── */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
+          Session & Account
+        </div>
+        <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">PrepPlatform Engine</span>
+            <span className="text-xs font-mono text-zinc-600 dark:text-zinc-300 font-semibold">v2.4 • Turbopack</span>
+          </div>
+
+          <button 
+            type="button"
+            onClick={handleSignOut}
+            className="w-full flex items-center justify-between px-4 py-3.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/5 transition-colors cursor-pointer text-left"
           >
-            Install Guide →
+            <span className="flex items-center gap-2">
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out Securely</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-rose-400" />
           </button>
         </div>
       </div>
 
-      {/* Admin Portal Section */}
-      <div className="mb-8">
-        <h3 className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-2 font-semibold">
-          <ShieldAlert className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-          <span>Platform Administration</span>
-        </h3>
-        
-        <div className="glass-panel rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
-          <div>
-            <h4 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-              <span>Admin Console</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold">STAFF</span>
-            </h4>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-sm leading-relaxed">
-              Live exam notification dispatcher, PDF question extractor, syllabus taxonomy editor, and programmatic SEO controls.
-            </p>
-          </div>
-
-          <Link
-            href="/admin"
-            className="px-4 py-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-zinc-900 dark:text-white hover:border-black/20 dark:hover:border-white/20 transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-          >
-            <span>Open Admin →</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      <div className="space-y-3 pt-2">
+      {/* ── 10. SAVE PREFERENCES BUTTON ───────────────────────────────── */}
+      <div className="pt-2">
         <button 
+          type="button"
           onClick={handleSave}
           disabled={loading}
-          className="w-full bg-black text-white dark:bg-white dark:text-black font-bold py-3 text-xs rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all disabled:opacity-50 cursor-pointer shadow-md"
+          className="w-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-bold py-3 text-xs rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all disabled:opacity-50 cursor-pointer shadow-sm flex items-center justify-center gap-2"
         >
-          {loading ? "Saving Preferences..." : "Save Preferences"}
-        </button>
-
-        <button 
-          onClick={handleSignOut}
-          className="w-full glass-panel hover:bg-rose-500/10 text-rose-500 dark:text-rose-400 font-semibold py-3 text-xs rounded-xl border border-black/[0.08] dark:border-white/[0.08] hover:border-rose-500/20 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sign Out Securely</span>
+          {loading ? (
+            <>
+              <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              <span>Saving Preferences...</span>
+            </>
+          ) : (
+            <span>Save Preferences</span>
+          )}
         </button>
       </div>
 
