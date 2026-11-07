@@ -15,95 +15,81 @@ import {
   TrendingUp,
   Brain,
 } from "lucide-react";
-import type { SubjectMasteryStat } from "@/actions/analytics";
+import type { SubjectMasteryStat, SubjectProgressItem } from "@/actions/analytics";
 
-interface SubjectMeta {
-  name: string;
-  icon: React.ElementType;
-  color: string;
-  borderColor: string;
-  progressColor: string;
-  targetMarks: string;
-  chaptersCount: number;
-}
-
-const EXAM_SUBJECT_CONFIGS: Record<string, SubjectMeta[]> = {
-  // UPSC Civil Services
-  upsc: [
-    { name: "Indian Polity & Governance", icon: BookOpen, color: "text-blue-400", borderColor: "border-blue-500/30", progressColor: "from-blue-500 to-indigo-500", targetMarks: "GS Paper 1 (25 Qs)", chaptersCount: 22 },
-    { name: "History & Indian Heritage", icon: Compass, color: "text-amber-400", borderColor: "border-amber-500/30", progressColor: "from-amber-500 to-orange-500", targetMarks: "GS Paper 1 (20 Qs)", chaptersCount: 26 },
-    { name: "Geography & Environment", icon: Atom, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "GS Paper 1 (22 Qs)", chaptersCount: 24 },
-    { name: "Indian Economy & Current Affairs", icon: TrendingUp, color: "text-purple-400", borderColor: "border-purple-500/30", progressColor: "from-purple-500 to-pink-500", targetMarks: "GS Paper 1 (18 Qs)", chaptersCount: 20 },
-    { name: "CSAT Aptitude & Reasoning", icon: Calculator, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-teal-500", targetMarks: "Paper 2 Qualifying", chaptersCount: 16 },
-  ],
-  // Medical
-  medical: [
-    { name: "Physics", icon: Atom, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-blue-500", targetMarks: "180 Marks (45 Qs)", chaptersCount: 28 },
-    { name: "Chemistry", icon: FlaskConical, color: "text-amber-400", borderColor: "border-amber-500/30", progressColor: "from-amber-500 to-orange-500", targetMarks: "180 Marks (45 Qs)", chaptersCount: 30 },
-    { name: "Botany", icon: Dna, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "180 Marks (45 Qs)", chaptersCount: 22 },
-    { name: "Zoology", icon: Dna, color: "text-rose-400", borderColor: "border-rose-500/30", progressColor: "from-rose-500 to-pink-500", targetMarks: "180 Marks (45 Qs)", chaptersCount: 22 },
-  ],
-  // Engineering
-  engineering: [
-    { name: "Physics", icon: Atom, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-blue-500", targetMarks: "100 Marks (25 Qs)", chaptersCount: 30 },
-    { name: "Chemistry", icon: FlaskConical, color: "text-amber-400", borderColor: "border-amber-500/30", progressColor: "from-amber-500 to-orange-500", targetMarks: "100 Marks (25 Qs)", chaptersCount: 32 },
-    { name: "Mathematics", icon: Calculator, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "100 Marks (25 Qs)", chaptersCount: 32 },
-  ],
-  // SSC
-  ssc: [
-    { name: "Quantitative Aptitude", icon: Calculator, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "50 Marks (25 Qs)", chaptersCount: 18 },
-    { name: "Reasoning & Intelligence", icon: Binary, color: "text-violet-400", borderColor: "border-violet-500/30", progressColor: "from-violet-500 to-purple-500", targetMarks: "50 Marks (25 Qs)", chaptersCount: 16 },
-    { name: "English Comprehension", icon: Languages, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-blue-500", targetMarks: "50 Marks (25 Qs)", chaptersCount: 14 },
-    { name: "General Awareness (GS)", icon: Compass, color: "text-amber-400", borderColor: "border-amber-500/30", progressColor: "from-amber-500 to-orange-500", targetMarks: "50 Marks (25 Qs)", chaptersCount: 20 },
-  ],
-  // Railways
-  railways: [
-    { name: "General Awareness & Current", icon: Compass, color: "text-amber-400", borderColor: "border-amber-500/30", progressColor: "from-amber-500 to-orange-500", targetMarks: "40 Qs (TCS iON)", chaptersCount: 24 },
-    { name: "Mathematics", icon: Calculator, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "30 Qs (TCS iON)", chaptersCount: 18 },
-    { name: "General Intelligence & Reasoning", icon: Binary, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-blue-500", targetMarks: "30 Qs (TCS iON)", chaptersCount: 16 },
-  ],
-  // Banking
-  banking: [
-    { name: "Quantitative Aptitude", icon: Calculator, color: "text-emerald-400", borderColor: "border-emerald-500/30", progressColor: "from-emerald-500 to-teal-500", targetMarks: "35 Qs (20 Min Sectional)", chaptersCount: 18 },
-    { name: "Reasoning Ability", icon: Binary, color: "text-violet-400", borderColor: "border-violet-500/30", progressColor: "from-violet-500 to-purple-500", targetMarks: "35 Qs (20 Min Sectional)", chaptersCount: 16 },
-    { name: "English Language", icon: Languages, color: "text-cyan-400", borderColor: "border-cyan-500/30", progressColor: "from-cyan-500 to-blue-500", targetMarks: "30 Qs (20 Min Sectional)", chaptersCount: 14 },
-  ],
-};
-
-export interface SubjectMasteryGridProps {
+interface SubjectMasteryGridProps {
   targetExam: string;
   subjectStats?: Record<string, SubjectMasteryStat> | null;
+  subjectsData?: SubjectProgressItem[] | null;
   isLoading?: boolean;
+}
+
+// Icon mapper based on real subject name
+function getSubjectIcon(name: string) {
+  const lower = name.toLowerCase();
+  if (lower.includes("math") || lower.includes("quant") || lower.includes("aptitude") || lower.includes("calcul")) {
+    return Calculator;
+  }
+  if (lower.includes("reason") || lower.includes("intell") || lower.includes("logic")) {
+    return Binary;
+  }
+  if (lower.includes("english") || lower.includes("verbal") || lower.includes("language") || lower.includes("comprehen")) {
+    return Languages;
+  }
+  if (lower.includes("physic")) {
+    return Atom;
+  }
+  if (lower.includes("chem")) {
+    return FlaskConical;
+  }
+  if (lower.includes("bio") || lower.includes("botany") || lower.includes("zoology")) {
+    return Dna;
+  }
+  if (lower.includes("polity") || lower.includes("govern") || lower.includes("history")) {
+    return BookOpen;
+  }
+  if (lower.includes("econom")) {
+    return TrendingUp;
+  }
+  return Compass;
 }
 
 export default function SubjectMasteryGrid({
   targetExam,
   subjectStats,
+  subjectsData,
   isLoading = false,
 }: SubjectMasteryGridProps) {
   const subjects = useMemo(() => {
-    const lower = targetExam.toLowerCase();
-    if (lower.includes("upsc") || lower.includes("civil") || lower.includes("ias") || lower.includes("cse")) {
-      return EXAM_SUBJECT_CONFIGS.upsc;
+    if (subjectsData && subjectsData.length > 0) {
+      return subjectsData;
     }
-    if (lower.includes("neet") || lower.includes("medical") || lower.includes("aiims")) {
-      return EXAM_SUBJECT_CONFIGS.medical;
-    }
-    if (lower.includes("jee") || lower.includes("engineering") || lower.includes("bitsat")) {
-      return EXAM_SUBJECT_CONFIGS.engineering;
-    }
-    if (lower.includes("ssc") || lower.includes("cgl") || lower.includes("chsl")) {
-      return EXAM_SUBJECT_CONFIGS.ssc;
-    }
-    if (lower.includes("rrb") || lower.includes("railway") || lower.includes("ntpc") || lower.includes("alp")) {
-      return EXAM_SUBJECT_CONFIGS.railways;
-    }
-    if (lower.includes("bank") || lower.includes("ibps") || lower.includes("sbi") || lower.includes("clerk") || lower.includes("po")) {
-      return EXAM_SUBJECT_CONFIGS.banking;
-    }
-    // Default to Medical or SSC
-    return EXAM_SUBJECT_CONFIGS.medical;
-  }, [targetExam]);
+    return [];
+  }, [subjectsData]);
+
+  if (isLoading && subjects.length === 0) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-44 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-5" />
+        ))}
+      </div>
+    );
+  }
+
+  if (subjects.length === 0) {
+    return (
+      <div className="apple-card p-6 text-center">
+        <Brain className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+          No Subjects Configured for {targetExam}
+        </h3>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+          Please select an active exam with official syllabus data in PostgreSQL.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -111,7 +97,7 @@ export default function SubjectMasteryGrid({
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <Brain className="w-4 h-4 text-[#30D158]" />
+          <Brain className="w-4 h-4 text-emerald-600 dark:text-[#30D158]" />
           <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
             Subject Mastery & Weak-Zone Radar
           </h2>
@@ -126,7 +112,7 @@ export default function SubjectMasteryGrid({
         </Link>
       </div>
 
-      {/* Grid */}
+      {/* Grid of Real Database Subjects */}
       <div
         className={`grid gap-4 ${
           subjects.length === 5
@@ -136,10 +122,10 @@ export default function SubjectMasteryGrid({
             : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
         }`}
       >
-        {subjects.map((sub, idx) => {
-          const Icon = sub.icon;
+        {subjects.map((sub) => {
+          const Icon = getSubjectIcon(sub.name);
 
-          // Resolve matching telemetry stat from database
+          // Resolve matching telemetry stat from database if available
           let stat: SubjectMasteryStat | null = null;
           if (subjectStats) {
             if (subjectStats[sub.name]) {
@@ -156,12 +142,12 @@ export default function SubjectMasteryGrid({
             }
           }
 
-          const hasAttempted = Boolean(stat && stat.totalAttempted > 0);
-          const masteryPercent = hasAttempted ? stat!.accuracy : 0;
-          const attemptedCount = hasAttempted ? stat!.totalAttempted : 0;
-          const correctCount = hasAttempted ? stat!.correct : 0;
+          const hasAttempted = (sub.attempted > 0) || Boolean(stat && stat.totalAttempted > 0);
+          const masteryPercent = stat ? stat.accuracy : sub.accuracy;
+          const attemptedCount = stat ? stat.totalAttempted : sub.attempted;
+          const correctCount = stat ? stat.correct : Math.round((sub.accuracy / 100) * sub.attempted);
 
-          // Status Badges conforming to Apple HIG & Truthful Telemetry
+          // Status Badges conforming to Apple HIG & Truthful Database Telemetry
           let statusBadge = {
             label: "Not Started",
             color: "text-zinc-500 dark:text-zinc-400 bg-zinc-500/10 border-zinc-500/20",
@@ -190,32 +176,43 @@ export default function SubjectMasteryGrid({
             }
           }
 
+          const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}&subject=${encodeURIComponent(sub.name)}`;
+
           return (
             <div
-              key={idx}
+              key={sub.id || sub.name}
               className="apple-card p-5 flex flex-col justify-between group transition-all duration-200 shadow-sm"
             >
               <div>
-                {/* Header: Icon & Marks */}
+                {/* Header: Real DB Chapters Count & Icon */}
                 <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="w-9 h-9 rounded-[12px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center">
-                    <Icon className="w-4 h-4 text-zinc-800 dark:text-white" />
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                    style={{
+                      backgroundColor: `${sub.color}15`,
+                      borderColor: `${sub.color}30`,
+                      color: sub.color,
+                    }}
+                  >
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <span className="text-[11px] text-zinc-500 dark:text-white/50 px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] font-medium">
-                    {sub.chaptersCount} Ch
-                  </span>
+                  {sub.chaptersCount > 0 && (
+                    <span className="text-[11px] text-zinc-500 dark:text-white/50 px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] font-mono font-medium">
+                      {sub.chaptersCount} Ch
+                    </span>
+                  )}
                 </div>
 
-                {/* Subject Title */}
-                <h3 className="font-semibold text-zinc-900 dark:text-white text-sm transition-colors">
+                {/* Real Subject Title */}
+                <h3 className="font-semibold text-zinc-900 dark:text-white text-sm transition-colors truncate">
                   {sub.name}
                 </h3>
-                <p className="text-xs text-zinc-500 dark:text-white/50 mt-0.5">
-                  {sub.targetMarks}
+                <p className="text-xs text-zinc-500 dark:text-white/50 mt-0.5 font-mono">
+                  {sub.total.toLocaleString()} Shift Questions
                 </p>
               </div>
 
-              {/* Mastery Bar */}
+              {/* Mastery Bar from Database Telemetry */}
               <div className="mt-5 pt-3.5 border-t border-black/[0.08] dark:border-white/[0.08]">
                 <div className="flex items-center justify-between text-xs mb-2">
                   <div className="flex items-center gap-1.5">
@@ -231,14 +228,17 @@ export default function SubjectMasteryGrid({
 
                 <div className="w-full bg-black/[0.06] dark:bg-white/[0.08] h-2 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${statusBadge.barColor}`}
-                    style={{ width: `${hasAttempted ? Math.max(5, masteryPercent) : 0}%` }}
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${hasAttempted ? Math.max(5, masteryPercent) : 0}%`,
+                      backgroundColor: sub.color || undefined,
+                    }}
                   />
                 </div>
 
                 <div className="mt-3.5 flex items-center justify-between">
                   <Link
-                    href={`/library?exam=${encodeURIComponent(targetExam)}`}
+                    href={libraryUrl}
                     className="text-xs font-medium text-zinc-700 dark:text-white/70 hover:text-black dark:hover:text-white inline-flex items-center gap-1 transition-colors"
                   >
                     <span>{hasAttempted ? "Practice Questions" : "Start Practice"}</span>

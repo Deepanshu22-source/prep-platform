@@ -24,6 +24,8 @@ interface ResumePracticeCardProps {
     chapter: string;
     chapterId?: string;
     subjectId?: string;
+    totalInChapter?: number;
+    solvedInChapter?: number;
   } | null;
 }
 
@@ -38,6 +40,7 @@ export default function ResumePracticeCard({
     if (typeof window === "undefined") return;
 
     try {
+      // 1. Try reading the real last practiced session from local storage ledger
       const raw = localStorage.getItem("pp_last_practiced");
       if (raw) {
         const parsed: LastPracticedSession = JSON.parse(raw);
@@ -45,7 +48,7 @@ export default function ResumePracticeCard({
           const rawP = localStorage.getItem(`pp_ch_progress_${parsed.chapterId}`);
           if (rawP) {
             const prog = JSON.parse(rawP);
-            parsed.solved = prog.solved || parsed.solved || 0;
+            parsed.solved = typeof prog.solved === "number" ? prog.solved : parsed.solved;
             if (prog.lastQuestionIndex) {
               parsed.lastQuestionIndex = prog.lastQuestionIndex;
             }
@@ -56,59 +59,75 @@ export default function ResumePracticeCard({
         return;
       }
 
-      if (upNextFromAnalytics?.chapter) {
+      // 2. Use real database analytics "upNext"
+      if (upNextFromAnalytics && upNextFromAnalytics.chapterId) {
         setSession({
           examName: targetExam,
           type: "chapter",
-          chapterId: upNextFromAnalytics.chapterId || "",
+          chapterId: upNextFromAnalytics.chapterId,
           chapterName: upNextFromAnalytics.chapter,
-          subjectName: upNextFromAnalytics.subject || "Quantitative Aptitude",
-          totalCount: 475,
-          solved: 15,
-          lastQuestionIndex: 16,
+          subjectName: upNextFromAnalytics.subject,
+          totalCount: upNextFromAnalytics.totalInChapter || 0,
+          solved: upNextFromAnalytics.solvedInChapter || 0,
+          lastQuestionIndex: (upNextFromAnalytics.solvedInChapter || 0) + 1,
           timestamp: Date.now(),
         });
         setIsHydrated(true);
         return;
       }
 
-      setSession({
-        examName: targetExam,
-        type: "chapter",
-        chapterId: "",
-        chapterName: "Profit, Loss & Discount",
-        subjectName: "Quantitative Aptitude",
-        totalCount: 475,
-        solved: 15,
-        lastQuestionIndex: 16,
-        timestamp: Date.now(),
-      });
       setIsHydrated(true);
     } catch {
       setIsHydrated(true);
     }
   }, [targetExam, upNextFromAnalytics]);
 
-  if (!isHydrated || !session) return null;
+  if (!isHydrated) {
+    return (
+      <div className="h-24 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs animate-pulse" />
+    );
+  }
+
+  // If no practice session exists yet in DB or localStorage
+  if (!session || !session.chapterId) {
+    const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}`;
+    return (
+      <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+            Start Your Preparation
+          </span>
+          <h2 className="text-base font-bold text-zinc-900 dark:text-white mt-0.5">
+            Begin Chapter Practice for {targetExam}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Select any chapter from the syllabus library to start solving authentic shift questions.
+          </p>
+        </div>
+        <Link
+          href={libraryUrl}
+          className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 shrink-0"
+        >
+          <span>Explore Chapters</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    );
+  }
 
   const solved = session.solved || 0;
-  const total = session.totalCount || 475;
-  const percentage = Math.min(100, Math.round((solved / total) * 100 * 10) / 10);
-  const nextQNum = Math.min(total, (session.lastQuestionIndex || solved) + 1);
+  const total = session.totalCount || 0;
+  const percentage = total > 0 ? Math.min(100, Math.round((solved / total) * 100 * 10) / 10) : 0;
+  const nextQNum = total > 0 ? Math.min(total, (session.lastQuestionIndex || solved) + 1) : 1;
 
-  const practiceUrl = session.chapterId
-    ? `/exam?type=chapter&chapterId=${encodeURIComponent(session.chapterId)}&startIndex=${Math.max(0, nextQNum - 1)}`
-    : `/library?exam=${encodeURIComponent(targetExam)}`;
-
-  const libraryUrl = session.chapterId
-    ? `/library?exam=${encodeURIComponent(targetExam)}&chapterId=${encodeURIComponent(session.chapterId)}`
-    : `/library?exam=${encodeURIComponent(targetExam)}`;
+  const practiceUrl = `/exam?type=chapter&chapterId=${encodeURIComponent(session.chapterId)}&startIndex=${Math.max(0, nextQNum - 1)}`;
+  const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}&chapterId=${encodeURIComponent(session.chapterId)}`;
 
   return (
     <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         
-        {/* Left: Topic Info */}
+        {/* Left: Real Topic Info from DB */}
         <div className="space-y-1.5 flex-1 min-w-0">
           <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

@@ -139,7 +139,7 @@ export default function DashboardPage() {
       try {
         const [activityRes, anly, comparative] = await Promise.all([
           getUserDailyActivityAction(userId, { dailyGoal: currentGoal }),
-          getDashboardAnalytics(userId).catch(() => ({ success: false, stats: null })),
+          getDashboardAnalytics(userId, exam).catch(() => ({ success: false, stats: null })),
           getMarksComparativeAnalytics(userId, exam).catch(() => null),
         ]);
 
@@ -293,6 +293,8 @@ export default function DashboardPage() {
                   totalQuestionsSolved={activityStats.totalQuestionsYear}
                   accuracy={activityStats.accuracyYear}
                   predictedPercentile={analytics?.stats?.probability}
+                  totalBankQuestions={marksData?.overall?.totalBankQuestions}
+                  totalShifts={marksData?.overall?.totalShifts}
                 />
               </div>
             </div>
@@ -390,6 +392,7 @@ export default function DashboardPage() {
             <SubjectMasteryGrid
               targetExam={targetExam}
               subjectStats={analytics?.stats?.subjectStats}
+              subjectsData={marksData?.subjects}
               isLoading={statsLoading}
             />
           </motion.div>

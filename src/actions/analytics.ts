@@ -8,7 +8,7 @@ export interface SubjectMasteryStat {
   accuracy: number;
 }
 
-export async function getDashboardAnalytics(userId: string) {
+export async function getDashboardAnalytics(userId: string, targetExam: string = "SSC CGL (Tier 1)") {
   try {
     // 1. Fetch all attempts and telemetry for the user (optimized light selection)
     const attempts = await prisma.attempt.findMany({
@@ -35,7 +35,53 @@ export async function getDashboardAnalytics(userId: string) {
     });
 
     if (attempts.length === 0) {
-      return { success: true, hasData: false };
+      const normalizedTarget = decodeURIComponent(targetExam).replace(/_/g, " ").trim();
+      const phase = await prisma.examPhase.findFirst({
+        where: {
+          OR: [
+            { name: { equals: normalizedTarget, mode: "insensitive" } },
+            { name: { contains: normalizedTarget, mode: "insensitive" } }
+          ]
+        },
+        include: {
+          subjects: {
+            include: {
+              chapters: {
+                include: {
+                  _count: { select: { questions: true } }
+                },
+                take: 1
+              }
+            },
+            take: 1
+          }
+        }
+      });
+
+      const firstSub = phase?.subjects[0];
+      const firstCh = firstSub?.chapters[0];
+
+      return {
+        success: true,
+        hasData: false,
+        stats: {
+          totalAttempts: 0,
+          totalQuestions: 0,
+          accuracy: 0,
+          probability: "0.0",
+          buckets: { perfect: 0, overtime: 0, wasted: 0, blindGuess: 0, normalIncorrect: 0 },
+          recentScores: [],
+          upNext: {
+            subject: firstSub?.name || "General Intelligence",
+            subjectId: firstSub?.id,
+            chapter: firstCh?.name || "Topic Practice",
+            chapterId: firstCh?.id,
+            totalInChapter: firstCh?._count?.questions || 0,
+            solvedInChapter: 0
+          },
+          subjectStats: {}
+        }
+      };
     }
 
     // 2. Initialize Behavioral Buckets
@@ -131,19 +177,34 @@ export async function getDashboardAnalytics(userId: string) {
       chapter: string;
       chapterId?: string;
       subjectId?: string;
+      totalInChapter: number;
+      solvedInChapter: number;
     } = {
-      subject: "Quantitative Aptitude", // Fallback
-      chapter: "Profit, Loss & Discount" // Fallback
+      subject: "Quantitative Aptitude",
+      chapter: "Profit, Loss & Discount",
+      totalInChapter: 0,
+      solvedInChapter: 0
     };
     
     if (attempts[0] && attempts[0].telemetry.length > 0) {
       const lastQ = attempts[0].telemetry[0].question;
       if (lastQ.subject && lastQ.chapter) {
+        const chapterId = lastQ.chapter.id;
+        const totalInChapter = await prisma.question.count({ where: { chapterId } });
+        const solvedInChapter = await prisma.telemetry.count({
+          where: {
+            attempt: { userId },
+            question: { chapterId }
+          }
+        });
+
         upNext = {
           subject: lastQ.subject.name,
           subjectId: lastQ.subject.id,
           chapter: lastQ.chapter.name,
-          chapterId: lastQ.chapter.id
+          chapterId,
+          totalInChapter,
+          solvedInChapter
         };
       }
     }
@@ -268,6 +329,7 @@ export interface SubjectProgressItem {
   name: string;
   attempted: number;
   total: number;
+  chaptersCount: number;
   percentage: number;
   accuracy: number;
   color: string;
@@ -354,7 +416,7 @@ export async function getMarksComparativeAnalytics(
       include: {
         subjects: {
           include: {
-            _count: { select: { questions: true } }
+            _count: { select: { questions: true, chapters: true } }
           }
         }
       }
@@ -519,6 +581,7 @@ export async function getMarksComparativeAnalytics(
           name: s.name,
           attempted,
           total,
+          chaptersCount: s._count?.chapters || 0,
           percentage: Number(pct.toFixed(2)),
           accuracy: acc,
           color

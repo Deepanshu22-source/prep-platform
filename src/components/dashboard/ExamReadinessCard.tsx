@@ -19,25 +19,24 @@ interface ExamReadinessCardProps {
   totalQuestionsSolved?: number;
   accuracy?: number;
   predictedPercentile?: string;
+  totalBankQuestions?: number;
+  totalShifts?: number;
 }
 
-// Exam cycle and date lookup
-const EXAM_DATES: Record<string, { date: string; label: string; daysLeft: number; totalQs: string }> = {
-  "NEET UG": { date: "May 3, 2026", label: "NTA National Shift", daysLeft: 193, totalQs: "7,235" },
-  "NEET UG 2026": { date: "May 3, 2026", label: "NTA National Shift", daysLeft: 193, totalQs: "7,235" },
-  "JEE Main": { date: "Jan 24, 2026", label: "Session 1 Official Shift", daysLeft: 94, totalQs: "15,733" },
-  "JEE Main 2026": { date: "Jan 24, 2026", label: "Session 1 Official Shift", daysLeft: 94, totalQs: "15,733" },
-  "SSC CGL (Tier 1)": { date: "Sept 15, 2026", label: "TCS iON Shift Session", daysLeft: 312, totalQs: "20,200" },
-  "SSC CHSL (Tier 1)": { date: "July 10, 2026", label: "TCS iON Shift Session", daysLeft: 245, totalQs: "24,000" },
-  "SSC GD Constable": { date: "Jan 10, 2027", label: "Paramilitary CBT Shift", daysLeft: 420, totalQs: "32,000" },
-  "SSC MTS": { date: "Oct 20, 2026", label: "Non-Technical Shift", daysLeft: 345, totalQs: "19,650" },
-  "RRB NTPC Graduate (CBT 1)": { date: "June 18, 2026", label: "TCS iON Central Phase", daysLeft: 220, totalQs: "19,940" },
-  "RRB NTPC Undergraduate (CBT 1)": { date: "June 24, 2026", label: "TCS iON Central Phase", daysLeft: 226, totalQs: "22,000" },
-  "RRB Group D": { date: "Oct 15, 2026", label: "TCS iON Shift Session", daysLeft: 340, totalQs: "32,100" },
-  "RRB ALP (CBT 1)": { date: "Nov 25, 2026", label: "ALP Central CBT Shift", daysLeft: 380, totalQs: "39 Chapters" },
-  "RRB ALP (CBT 2)": { date: "Feb 10, 2027", label: "ALP Trade Test Shift", daysLeft: 460, totalQs: "83 Chapters" },
-  "IBPS PO (Prelims)": { date: "Oct 12, 2026", label: "IBPS Prelims Slot", daysLeft: 330, totalQs: "2,500" },
-  "CBSE Class 12th Board (Science)": { date: "Feb 15, 2026", label: "Official CBSE Term Exam", daysLeft: 110, totalQs: "18,102" },
+// Official Exam Timelines (Days dynamically computed against current wall clock)
+const EXAM_SCHEDULES: Record<string, { dateStr: string; targetDate: Date; label: string }> = {
+  "NEET UG": { dateStr: "May 3, 2026", targetDate: new Date("2026-05-03T09:00:00Z"), label: "NTA National Shift" },
+  "JEE Main": { dateStr: "Jan 24, 2026", targetDate: new Date("2026-01-24T09:00:00Z"), label: "Session 1 Official Shift" },
+  "SSC CGL (Tier 1)": { dateStr: "Sept 15, 2026", targetDate: new Date("2026-09-15T09:00:00Z"), label: "TCS iON Shift Session" },
+  "SSC CHSL (Tier 1)": { dateStr: "July 10, 2026", targetDate: new Date("2026-07-10T09:00:00Z"), label: "TCS iON Shift Session" },
+  "SSC GD Constable": { dateStr: "Jan 10, 2027", targetDate: new Date("2027-01-10T09:00:00Z"), label: "Paramilitary CBT Shift" },
+  "SSC MTS": { dateStr: "Oct 20, 2026", targetDate: new Date("2026-10-20T09:00:00Z"), label: "Non-Technical Shift" },
+  "RRB NTPC Graduate (CBT 1)": { dateStr: "June 18, 2026", targetDate: new Date("2026-06-18T09:00:00Z"), label: "TCS iON Central Phase" },
+  "RRB NTPC Undergraduate (CBT 1)": { dateStr: "June 24, 2026", targetDate: new Date("2026-06-24T09:00:00Z"), label: "TCS iON Central Phase" },
+  "RRB Group D": { dateStr: "Oct 15, 2026", targetDate: new Date("2026-10-15T09:00:00Z"), label: "TCS iON Shift Session" },
+  "RRB ALP (CBT 1)": { dateStr: "Nov 25, 2026", targetDate: new Date("2026-11-25T09:00:00Z"), label: "ALP Central CBT Shift" },
+  "IBPS PO (Prelims)": { dateStr: "Oct 12, 2026", targetDate: new Date("2026-10-12T09:00:00Z"), label: "IBPS Prelims Slot" },
+  "CBSE Class 12th Board (Science)": { dateStr: "Feb 15, 2026", targetDate: new Date("2026-02-15T09:00:00Z"), label: "Official CBSE Term Exam" },
 };
 
 export default function ExamReadinessCard({
@@ -45,18 +44,34 @@ export default function ExamReadinessCard({
   totalQuestionsSolved = 0,
   accuracy = 0,
   predictedPercentile,
+  totalBankQuestions = 0,
+  totalShifts = 0,
 }: ExamReadinessCardProps) {
   const meta = useMemo(() => {
-    // Find closest match or default
-    for (const [key, val] of Object.entries(EXAM_DATES)) {
+    let matched = {
+      dateStr: "2026 Session",
+      targetDate: new Date("2026-09-15T09:00:00Z"),
+      label: "Official CBT Shift",
+    };
+
+    for (const [key, val] of Object.entries(EXAM_SCHEDULES)) {
       if (targetExam.toLowerCase().includes(key.toLowerCase())) {
-        return val;
+        matched = val;
+        break;
       }
     }
-    return { date: "2026 Session", label: "Official CBT Shift", daysLeft: 180, totalQs: "263,617" };
+
+    const diffMs = matched.targetDate.getTime() - Date.now();
+    const daysLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+
+    return {
+      date: matched.dateStr,
+      label: matched.label,
+      daysLeft,
+    };
   }, [targetExam]);
 
-  // Derived readiness score (out of 100)
+  // Derived readiness score (out of 100) based on user telemetry
   const readinessScore = useMemo(() => {
     if (predictedPercentile && Number(predictedPercentile) > 0) {
       return Math.round(Number(predictedPercentile));
@@ -75,12 +90,14 @@ export default function ExamReadinessCard({
     return { label: "Initial Calibration", color: "text-zinc-500 dark:text-white/50" };
   }, [readinessScore]);
 
+  const totalBankDisplay = totalBankQuestions > 0 ? totalBankQuestions.toLocaleString() : "Official";
+
   return (
     <div className="apple-card p-6 flex flex-col justify-between h-full relative overflow-hidden">
       
       <div className="relative z-10 space-y-5">
         
-        {/* Top Header: National Exam Focus & Days Countdown */}
+        {/* Top Header: National Exam Focus & Real Wall-Clock Days Countdown */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="text-xs font-semibold text-zinc-900 dark:text-white uppercase tracking-wider font-mono">
             {meta.label}
@@ -108,7 +125,7 @@ export default function ExamReadinessCard({
               </span>
             </div>
             <p className="text-[11px] text-zinc-500 dark:text-white/50 mt-1">
-              Calibrated against {meta.totalQs} verified shift questions & NTA pacing standards.
+              Calibrated against {totalBankDisplay} verified shift questions {totalShifts > 0 ? `(${totalShifts} shifts) ` : ""}& TCS iON pacing standards.
             </p>
           </div>
 

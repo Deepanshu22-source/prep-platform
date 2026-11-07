@@ -19,20 +19,24 @@ export default function HomeSubjectProgress({ targetExam, data, isLoading }: Pro
   }
 
   const overall = data?.overall || {
-    totalAttempted: 15,
-    totalBankQuestions: 20200,
-    totalShifts: 202,
-    percentage: 0.07,
+    totalAttempted: 0,
+    totalBankQuestions: 0,
+    totalShifts: 0,
+    percentage: 0,
   };
 
-  const subjects = data?.subjects && data.subjects.length > 0
-    ? data.subjects
-    : [
-        { id: "1", name: "Quantitative Aptitude", attempted: 15, total: 5050, percentage: 0.3, accuracy: 40, color: "#F97316" },
-        { id: "2", name: "General Intelligence and Reasoning", attempted: 0, total: 5050, percentage: 0, accuracy: 0, color: "#10B981" },
-        { id: "3", name: "General Awareness", attempted: 0, total: 5050, percentage: 0, accuracy: 0, color: "#8B5CF6" },
-        { id: "4", name: "English Comprehension", attempted: 0, total: 5050, percentage: 0, accuracy: 0, color: "#3B82F6" },
-      ];
+  const subjects = data?.subjects || [];
+
+  if (subjects.length === 0) {
+    return (
+      <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs">
+        <h2 className="text-base font-bold text-zinc-900 dark:text-white">Your Progress</h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+          Loading syllabus subjects for {targetExam} from database...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs">
@@ -43,9 +47,11 @@ export default function HomeSubjectProgress({ targetExam, data, isLoading }: Pro
           <h2 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight">
             Your Progress
           </h2>
-          <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
-            • {overall.totalShifts} Shifts ({overall.totalBankQuestions.toLocaleString()} Qs)
-          </span>
+          {overall.totalBankQuestions > 0 && (
+            <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
+              • {overall.totalShifts} Shifts ({overall.totalBankQuestions.toLocaleString()} Qs)
+            </span>
+          )}
         </div>
 
         <Link
@@ -73,7 +79,7 @@ export default function HomeSubjectProgress({ targetExam, data, isLoading }: Pro
           </span>
         </div>
 
-        {/* Right: Subject Bars in a 2x2 Clean Grid */}
+        {/* Right: Real Subject Bars from PostgreSQL Database */}
         <div className="md:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
           {subjects.map((sub: SubjectProgressItem) => {
             const isAttempted = sub.attempted > 0;
