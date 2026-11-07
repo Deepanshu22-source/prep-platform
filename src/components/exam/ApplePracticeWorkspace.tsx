@@ -296,18 +296,22 @@ export default function ApplePracticeWorkspace({
   const paletteScrollRef = useRef<HTMLDivElement>(null);
   const activePaletteButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Auto-scroll the horizontal question strip so the current question is always centered
+  // Pure horizontal auto-scroll: centers active question button without vertical page bounce or lag
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (activePaletteButtonRef.current && paletteScrollRef.current) {
-        activePaletteButtonRef.current.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-          inline: "center",
-        });
-      }
-    }, 50);
-    return () => clearTimeout(timer);
+    const container = paletteScrollRef.current;
+    const activeBtn = activePaletteButtonRef.current;
+    if (!container || !activeBtn) return;
+
+    // Use container-relative coordinates directly for instant, purely horizontal centering
+    const containerWidth = container.clientWidth;
+    const buttonOffsetLeft = activeBtn.offsetLeft;
+    const buttonWidth = activeBtn.offsetWidth;
+    const targetScrollLeft = buttonOffsetLeft - (containerWidth / 2) + (buttonWidth / 2);
+
+    container.scrollTo({
+      left: Math.max(0, targetScrollLeft),
+      behavior: "smooth",
+    });
   }, [currentIndex]);
 
   const loadAiHintIfNeeded = (qId: string) => {
@@ -637,7 +641,7 @@ export default function ApplePracticeWorkspace({
 
       {/* ── 2. CENTERED READING CANVAS ─────────────────────────────────── */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-28 flex flex-col justify-between">
-        <div className="space-y-6">
+        <div key={activeQuestion.id || currentIndex} className="space-y-6 animate-in fade-in duration-150">
           
           {/* Question Metadata Row */}
           <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
@@ -725,7 +729,7 @@ export default function ApplePracticeWorkspace({
             {/* Scrollable Question Number Track (Auto-Centers Active Question) */}
             <div 
               ref={paletteScrollRef}
-              className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+              className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
             >
               {questions.map((q, qIdx) => {
                 const stat = telemetry[q.id];
