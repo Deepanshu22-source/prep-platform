@@ -77,6 +77,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
   // Max values for auto-scaling bar charts
   const maxAttempted = Math.max(...periods.map(p => p.attempted), 10);
   const maxTime = Math.max(...periods.map(p => p.timePerQ), 60);
+  const totalAttemptedInPeriod = periods.reduce((sum, p) => sum + p.attempted, 0);
 
   return (
     <div className="space-y-6">
@@ -191,24 +192,30 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
 
       </div>
 
-      {/* ── 2. DETAILED ATTEMPT ANALYSIS SECTION (MATCHING MARKS APP) ────── */}
-      <div className="space-y-4">
+      {/* ── 2. PERFORMANCE TRENDS MASTER CARD ────── */}
+      <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-xs space-y-5">
         
         {/* Section Header & Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-100 dark:border-white/[0.06]">
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+              <span className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400 font-bold">
+                Performance Telemetry
+              </span>
+            </div>
+            <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight mt-1">
               Performance Trends
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
               {selectedYear !== "All Years"
                 ? `Filtered by ${selectedYear} official paper callset`
-                : `Last 4 ${timeframe === "WEEKLY" ? "weeks" : "months"} velocity across difficulty tiers`}
+                : `Attempt velocity, speed, and accuracy tracked over 4 ${timeframe === "WEEKLY" ? "weeks" : "months"}`}
             </p>
           </div>
 
-          {/* Weekly vs Monthly Toggle */}
-          <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/[0.08] self-start sm:self-auto">
+          {/* Weekly vs Monthly Segmented Toggle */}
+          <div className="inline-flex p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/[0.08] self-start sm:self-auto shrink-0">
             <button
               type="button"
               onClick={() => setTimeframe("WEEKLY")}
@@ -235,8 +242,11 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
         </div>
 
         {/* Difficulty Filter Chips */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <span className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mr-1 hidden sm:inline">
+              Difficulty:
+            </span>
             {(
               [
                 { id: "ALL", label: "All" },
@@ -251,10 +261,10 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                   key={chip.id}
                   type="button"
                   onClick={() => setDifficulty(chip.id)}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${
                     isActive
                       ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-bold shadow-xs"
-                      : "bg-white dark:bg-[#12131A] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                      : "bg-zinc-50/70 dark:bg-white/[0.03] text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-white/[0.08] hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                   }`}
                 >
                   <span>{chip.label}</span>
@@ -264,34 +274,44 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
             })}
           </div>
 
-          <span className="text-[11px] font-mono text-zinc-400 shrink-0 hidden sm:inline-block">
-            4-period benchmark
+          <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 shrink-0">
+            4-{timeframe === "WEEKLY" ? "Week" : "Month"} Window
           </span>
         </div>
 
-        {/* ── 3. THREE CLEAN BAR CHART CARDS ────── */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* ── 3. THREE STRUCTURED METRIC CARDS ────── */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           
           {/* Card 1: Qs Attempted */}
-          <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-zinc-50/70 dark:bg-white/[0.02] rounded-xl border border-zinc-200/70 dark:border-white/[0.06] p-4 flex flex-col justify-between hover:border-zinc-300 dark:hover:border-white/10 transition-colors">
             <div>
-              <div className="flex items-start justify-between gap-2 mb-6">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-                  Qs Attempted
-                </span>
+              <div className="flex items-start justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                    <BarChart2 className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <span className="text-xs font-bold text-zinc-900 dark:text-white block">
+                      Qs Attempted
+                    </span>
+                    <span className="text-[10px] text-zinc-400">
+                      Volume per {timeframe === "WEEKLY" ? "week" : "month"}
+                    </span>
+                  </div>
+                </div>
+
                 <div className="text-right">
                   <div className="text-base font-bold text-zinc-900 dark:text-white font-mono">
                     {highlight.attempted} Qs
                   </div>
                   <div className="text-[10px] text-zinc-400">
-                    solved this {timeframe === "WEEKLY" ? "week" : "month"}
+                    solved current
                   </div>
                 </div>
               </div>
 
               {/* Chart Canvas */}
-              <div className="h-32 relative flex items-end justify-between gap-3 px-2 pt-4 pb-1 border-b border-zinc-100 dark:border-white/[0.06]">
-                {/* Horizontal Dashed Gridlines */}
+              <div className="h-28 relative flex items-end justify-between gap-3 px-2 pt-3 pb-1 border-b border-zinc-200/60 dark:border-white/[0.06]">
                 <div className="absolute inset-x-0 top-2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
                 <div className="absolute inset-x-0 top-1/2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
 
@@ -300,17 +320,15 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                   const isCurrent = p.isCurrent;
                   return (
                     <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end group relative">
-                      {/* Tooltip on Hover */}
                       <div className="opacity-0 group-hover:opacity-100 pointer-events-none absolute -top-7 bg-zinc-900 text-white text-[10px] px-2 py-0.5 rounded shadow-lg transition-opacity font-mono z-10 whitespace-nowrap">
                         {p.attempted} Qs
                       </div>
 
-                      {/* Bar */}
                       <div
                         className={`w-3.5 sm:w-4 rounded-t-sm transition-all duration-300 ${
                           isCurrent
                             ? "bg-violet-600 dark:bg-violet-500 shadow-xs shadow-violet-500/20"
-                            : "bg-violet-400 dark:bg-violet-700/60 group-hover:bg-violet-500"
+                            : "bg-violet-400/80 dark:bg-violet-700/60 group-hover:bg-violet-500"
                         }`}
                         style={{ height: `${heightPct}%` }}
                       />
@@ -335,27 +353,45 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                 ))}
               </div>
             </div>
+
+            <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+              <span>Window Total</span>
+              <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                {totalAttemptedInPeriod} Qs solved
+              </span>
+            </div>
           </div>
 
           {/* Card 2: Time Per Qs */}
-          <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-zinc-50/70 dark:bg-white/[0.02] rounded-xl border border-zinc-200/70 dark:border-white/[0.06] p-4 flex flex-col justify-between hover:border-zinc-300 dark:hover:border-white/10 transition-colors">
             <div>
-              <div className="flex items-start justify-between gap-2 mb-6">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-                  Time Per Qs
-                </span>
+              <div className="flex items-start justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <span className="text-xs font-bold text-zinc-900 dark:text-white block">
+                      Time Per Qs
+                    </span>
+                    <span className="text-[10px] text-zinc-400">
+                      Pacing velocity
+                    </span>
+                  </div>
+                </div>
+
                 <div className="text-right">
                   <div className="text-base font-bold text-zinc-900 dark:text-white font-mono">
                     {formatDuration(highlight.timePerQ)}
                   </div>
                   <div className="text-[10px] text-zinc-400">
-                    This {timeframe === "WEEKLY" ? "week" : "month"}&apos;s average
+                    current avg
                   </div>
                 </div>
               </div>
 
               {/* Chart Canvas */}
-              <div className="h-32 relative flex items-end justify-between gap-3 px-2 pt-4 pb-1 border-b border-zinc-100 dark:border-white/[0.06]">
+              <div className="h-28 relative flex items-end justify-between gap-3 px-2 pt-3 pb-1 border-b border-zinc-200/60 dark:border-white/[0.06]">
                 <div className="absolute inset-x-0 top-2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
                 <div className="absolute inset-x-0 top-1/2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
 
@@ -372,7 +408,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                         className={`w-3.5 sm:w-4 rounded-t-sm transition-all duration-300 ${
                           isCurrent
                             ? "bg-pink-500 dark:bg-pink-400 shadow-xs shadow-pink-500/20"
-                            : "bg-pink-300 dark:bg-pink-700/60 group-hover:bg-pink-400"
+                            : "bg-pink-400/80 dark:bg-pink-700/60 group-hover:bg-pink-400"
                         }`}
                         style={{ height: `${heightPct}%` }}
                       />
@@ -397,27 +433,45 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                 ))}
               </div>
             </div>
+
+            <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+              <span>Benchmark Target</span>
+              <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                ≤ 60s per Q
+              </span>
+            </div>
           </div>
 
           {/* Card 3: Accuracy */}
-          <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
+          <div className="bg-zinc-50/70 dark:bg-white/[0.02] rounded-xl border border-zinc-200/70 dark:border-white/[0.06] p-4 flex flex-col justify-between hover:border-zinc-300 dark:hover:border-white/10 transition-colors">
             <div>
-              <div className="flex items-start justify-between gap-2 mb-6">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-                  Accuracy
-                </span>
+              <div className="flex items-start justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <span className="text-xs font-bold text-zinc-900 dark:text-white block">
+                      Accuracy Rate
+                    </span>
+                    <span className="text-[10px] text-zinc-400">
+                      Precision metric
+                    </span>
+                  </div>
+                </div>
+
                 <div className="text-right">
                   <div className="text-base font-bold text-zinc-900 dark:text-white font-mono">
                     {highlight.accuracy}%
                   </div>
                   <div className="text-[10px] text-zinc-400">
-                    This {timeframe === "WEEKLY" ? "week" : "month"}&apos;s average
+                    current avg
                   </div>
                 </div>
               </div>
 
               {/* Chart Canvas */}
-              <div className="h-32 relative flex items-end justify-between gap-3 px-2 pt-4 pb-1 border-b border-zinc-100 dark:border-white/[0.06]">
+              <div className="h-28 relative flex items-end justify-between gap-3 px-2 pt-3 pb-1 border-b border-zinc-200/60 dark:border-white/[0.06]">
                 <div className="absolute inset-x-0 top-2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
                 <div className="absolute inset-x-0 top-1/2 border-b border-dashed border-zinc-200/60 dark:border-white/[0.06] pointer-events-none" />
 
@@ -434,7 +488,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                         className={`w-3.5 sm:w-4 rounded-t-sm transition-all duration-300 ${
                           isCurrent
                             ? "bg-teal-500 dark:bg-teal-400 shadow-xs shadow-teal-500/20"
-                            : "bg-teal-300 dark:bg-teal-700/60 group-hover:bg-teal-400"
+                            : "bg-teal-400/80 dark:bg-teal-700/60 group-hover:bg-teal-400"
                         }`}
                         style={{ height: `${heightPct}%` }}
                       />
@@ -458,6 +512,13 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
                   </span>
                 ))}
               </div>
+            </div>
+
+            <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+              <span>Cutoff Standard</span>
+              <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                ≥ 80% accuracy
+              </span>
             </div>
           </div>
 
