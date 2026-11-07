@@ -451,52 +451,56 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
-            {/* 3 Unified Apple Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <AppleCard variant="default" padding="md">
-                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-                  Questions Solved
-                </span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
-                    {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
+            {/* 3 Unified Apple Metrics Strip */}
+            <div className="rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs p-3.5 sm:p-5">
+              <div className="grid grid-cols-3 divide-x divide-zinc-100 dark:divide-white/[0.06] text-center items-center">
+                
+                {/* Metric 1: Solved */}
+                <div className="px-1 sm:px-3">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    Questions
                   </span>
-                  <span className="text-xs text-zinc-400 dark:text-white/40">questions</span>
+                  <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
+                    <span className="text-xl sm:text-3xl font-bold font-mono text-zinc-900 dark:text-white tracking-tight">
+                      {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
+                    Past 365 Days
+                  </span>
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-                  Total questions practiced in past 365 days
-                </p>
-              </AppleCard>
 
-              <AppleCard variant="default" padding="md">
-                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-                  Average Accuracy
-                </span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-[#30D158] tracking-tight">
-                    {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
+                {/* Metric 2: Accuracy */}
+                <div className="px-1 sm:px-3">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    Accuracy
                   </span>
-                  <span className="text-xs text-zinc-400 dark:text-white/40">clean answers</span>
+                  <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
+                    <span className="text-xl sm:text-3xl font-bold font-mono text-emerald-600 dark:text-[#30D158] tracking-tight">
+                      {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
+                    Clean Answers
+                  </span>
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-                  High accuracy reduces negative marking risk
-                </p>
-              </AppleCard>
 
-              <AppleCard variant="default" padding="md">
-                <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-                  Active Study Days
-                </span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-[#0A84FF] tracking-tight">
-                    {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
+                {/* Metric 3: Active Days */}
+                <div className="px-1 sm:px-3">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
+                    Study Days
                   </span>
-                  <span className="text-xs text-zinc-400 dark:text-white/40">days logged</span>
+                  <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
+                    <span className="text-xl sm:text-3xl font-bold font-mono text-blue-600 dark:text-[#0A84FF] tracking-tight">
+                      {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
+                    Days Logged
+                  </span>
                 </div>
-                <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-                  Consistent daily practice builds long-term recall
-                </p>
-              </AppleCard>
+
+              </div>
             </div>
 
             {/* 365-Day Activity Heatmap */}

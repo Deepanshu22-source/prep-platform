@@ -154,91 +154,93 @@ export default function ActivityHeatmap({ activityMap, stats }: ActivityHeatmapP
   };
 
   return (
-    <div className="apple-card p-6 space-y-6 font-sans">
+    <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-4 sm:space-y-6 font-sans">
       {/* 1. APPLE CONSISTENCY HEADER & 365-DAY ARCHIVE TOGGLE */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-black/[0.08] dark:border-white/[0.08]">
-        <div>
+      <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-zinc-100 dark:border-white/[0.06]">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#30D158]" />
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-white tracking-tight">
-              Weekly Habit & Practice Consistency
+            <Calendar className="w-4 h-4 text-emerald-600 dark:text-[#30D158] shrink-0" />
+            <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white tracking-tight truncate">
+              Weekly Practice Rhythm
             </h3>
           </div>
-          <p className="text-xs text-zinc-500 dark:text-white/50 mt-0.5">
-            Maintain your daily rhythm — steady daily practice builds long-term recall.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 hidden xs:block truncate">
+            Maintain your daily rhythm — steady practice builds long-term recall
           </p>
         </div>
 
         <button
           onClick={() => setShowYearGrid((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-zinc-700 dark:text-white/80 hover:text-black dark:hover:text-white bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] transition-all cursor-pointer self-start sm:self-auto shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200/70 dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] transition-all cursor-pointer shrink-0"
         >
-          <span>{showYearGrid ? "Hide 365-Day Heatmap" : "View 365-Day Heatmap"}</span>
+          <span>{showYearGrid ? "Hide Matrix" : "365-Day Matrix"}</span>
           {showYearGrid ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
       </div>
 
       {/* 2. APPLE 7-DAY HABIT TRACKER (Current Week: Mon - Sun) */}
-      <div className="grid grid-cols-7 gap-2 sm:gap-3">
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-3">
         {currentWeekDays.map((day) => {
           const isDone = day.count > 0;
           return (
             <div
               key={day.dateKey}
-              className={`flex flex-col items-center justify-between py-3 px-1.5 sm:px-2 rounded-2xl border transition-all text-center ${
+              className={`flex flex-col items-center justify-between py-2 sm:py-3 px-1 sm:px-2 rounded-2xl border transition-all text-center min-h-[94px] sm:min-h-[110px] ${
                 day.isToday
-                  ? "bg-[#30D158]/[0.06] border-[#30D158]/40 shadow-sm"
-                  : "bg-black/[0.02] dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06]"
+                  ? "bg-emerald-500/[0.08] border-emerald-500/40 shadow-xs ring-1 ring-emerald-500/20"
+                  : "bg-zinc-50/80 dark:bg-white/[0.02] border-zinc-200/60 dark:border-white/[0.06]"
               }`}
             >
               <div className="space-y-0.5">
                 <span
                   className={`text-[10px] sm:text-[11px] font-bold tracking-wider uppercase block ${
                     day.isToday
-                      ? "text-[#30D158]"
-                      : "text-zinc-500 dark:text-white/40"
+                      ? "text-emerald-600 dark:text-[#30D158]"
+                      : "text-zinc-500 dark:text-zinc-400"
                   }`}
                 >
                   {day.label}
                 </span>
-                <span className="text-[11px] font-mono text-zinc-400 dark:text-white/40">
+                <span className="text-[10px] sm:text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
                   {day.dayNumber}
                 </span>
               </div>
 
               {/* Status Indicator */}
-              <div className="my-2.5">
+              <div className="my-1 sm:my-2">
                 {day.isFuture ? (
-                  <div className="w-8 h-8 rounded-full border border-dashed border-black/15 dark:border-white/15 flex items-center justify-center text-zinc-300 dark:text-white/20">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-dashed border-zinc-300 dark:border-white/20 flex items-center justify-center text-zinc-300 dark:text-white/20">
                     <span className="text-[10px]">•</span>
                   </div>
                 ) : isDone ? (
-                  <div className="w-8 h-8 rounded-full bg-[#30D158]/15 border border-[#30D158] text-[#30D158] flex items-center justify-center shadow-sm">
-                    <Check className="w-4 h-4 stroke-[2.5]" />
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-500/15 border border-emerald-500 text-emerald-600 dark:text-[#30D158] flex items-center justify-center shadow-xs">
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   </div>
                 ) : day.isToday ? (
-                  <div className="w-8 h-8 rounded-full border-2 border-[#30D158] flex items-center justify-center">
-                    <span className="w-2 h-2 rounded-full bg-[#30D158] animate-ping" />
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-emerald-500 flex items-center justify-center">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                   </div>
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center text-zinc-400 dark:text-white/30">
+                  <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-center text-zinc-400 dark:text-zinc-500">
                     <span className="text-xs font-mono">—</span>
                   </div>
                 )}
               </div>
 
               {/* Solved Count or Rest */}
-              <div>
+              <div className="pb-0.5">
                 {day.isFuture ? (
-                  <span className="text-[10px] sm:text-[11px] text-zinc-400 dark:text-white/30">
+                  <span className="text-[10px] sm:text-[11px] text-zinc-400 dark:text-zinc-500 font-mono">
                     —
                   </span>
                 ) : isDone ? (
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#30D158]">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 dark:text-[#30D158] font-mono">
                     {day.count} Qs
                   </span>
                 ) : (
-                  <span className="text-[10px] sm:text-[11px] text-zinc-400 dark:text-white/35 font-medium">
+                  <span className={`text-[10px] sm:text-[11px] font-medium ${
+                    day.isToday ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-zinc-400 dark:text-zinc-500"
+                  }`}>
                     {day.isToday ? "Pending" : "Rest"}
                   </span>
                 )}
