@@ -549,7 +549,9 @@ export async function getMarksComparativeAnalytics(
     for (let i = 3; i >= 0; i--) {
       const end = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
       const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const label = `${start.getDate()} ${monthNames[start.getMonth()]}-${end.getDate()} ${monthNames[end.getMonth()]}`;
+      const label = i === 0 
+        ? "Current" 
+        : `${start.getDate()}-${end.getDate()} ${monthNames[end.getMonth()]}`;
       weeklyIntervals.push({ label, start, end, isCurrent: i === 0 });
     }
 

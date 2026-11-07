@@ -86,24 +86,18 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
         
         {/* Card Header */}
         <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
-              Your Progress
-            </h2>
-            {selectedYear !== "All Years" && (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-bold">
-                {selectedYear} Papers
-              </span>
-            )}
-          </div>
+          <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+            Your Progress
+          </h2>
 
           {/* Year Filter Dropdown */}
           <div className="relative" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setIsYearDropdownOpen(!isYearDropdownOpen)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer bg-zinc-50/50 dark:bg-white/[0.02]"
             >
+              <Calendar className="w-3.5 h-3.5 text-zinc-400" />
               <span>{selectedYear}</span>
               <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${isYearDropdownOpen ? "rotate-180" : ""}`} />
             </button>
@@ -204,13 +198,13 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
-              {targetExam} PYQs Detailed Attempt analysis
+              Performance Trends
             </h3>
-            {selectedYear !== "All Years" && (
-              <p className="text-[11px] text-zinc-400 font-mono">
-                Filtered by {selectedYear} Official Paper Callset
-              </p>
-            )}
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {selectedYear !== "All Years"
+                ? `Filtered by ${selectedYear} official paper callset`
+                : `Last 4 ${timeframe === "WEEKLY" ? "weeks" : "months"} velocity across difficulty tiers`}
+            </p>
           </div>
 
           {/* Weekly vs Monthly Toggle */}
@@ -218,7 +212,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
             <button
               type="button"
               onClick={() => setTimeframe("WEEKLY")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 timeframe === "WEEKLY"
                   ? "bg-white dark:bg-[#1C1E2D] text-zinc-900 dark:text-white shadow-xs font-bold"
                   : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
@@ -229,7 +223,7 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
             <button
               type="button"
               onClick={() => setTimeframe("MONTHLY")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 timeframe === "MONTHLY"
                   ? "bg-white dark:bg-[#1C1E2D] text-zinc-900 dark:text-white shadow-xs font-bold"
                   : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
@@ -241,37 +235,38 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
         </div>
 
         {/* Difficulty Filter Chips */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {(
-            [
-              { id: "ALL", label: "All Qs" },
-              { id: "EASY", label: "Easy Qs" },
-              { id: "MEDIUM", label: "Moderate Qs" },
-              { id: "HARD", label: "Tough Qs" },
-            ] as const
-          ).map(chip => {
-            const isActive = difficulty === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setDifficulty(chip.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                  isActive
-                    ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-bold"
-                    : "bg-white dark:bg-[#12131A] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
-                }`}
-              >
-                <span>{chip.label}</span>
-                {isActive && <Check className="w-3.5 h-3.5 text-blue-500" />}
-              </button>
-            );
-          })}
-        </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            {(
+              [
+                { id: "ALL", label: "All" },
+                { id: "EASY", label: "Easy" },
+                { id: "MEDIUM", label: "Moderate" },
+                { id: "HARD", label: "Tough" },
+              ] as const
+            ).map(chip => {
+              const isActive = difficulty === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setDifficulty(chip.id)}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${
+                    isActive
+                      ? "bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-bold shadow-xs"
+                      : "bg-white dark:bg-[#12131A] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-white/[0.08] hover:bg-zinc-50 dark:hover:bg-white/[0.04]"
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  {isActive && <Check className="w-3 h-3 text-blue-500" />}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Period Context Subtitle */}
-        <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          Last 4 {timeframe === "WEEKLY" ? "weeks" : "months"} comparison
+          <span className="text-[11px] font-mono text-zinc-400 shrink-0 hidden sm:inline-block">
+            4-period benchmark
+          </span>
         </div>
 
         {/* ── 3. THREE CLEAN BAR CHART CARDS ────── */}
@@ -325,9 +320,16 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
               </div>
 
               {/* X-Axis Labels */}
-              <div className="flex justify-between gap-1 mt-2 px-1">
+              <div className="flex justify-between gap-0.5 mt-2 px-0.5">
                 {periods.map((p, idx) => (
-                  <span key={idx} className="flex-1 text-center text-[10px] font-mono text-zinc-400 truncate">
+                  <span
+                    key={idx}
+                    className={`flex-1 text-center text-[9px] sm:text-[10px] font-mono leading-none ${
+                      p.isCurrent
+                        ? "text-zinc-900 dark:text-zinc-200 font-bold"
+                        : "text-zinc-400 dark:text-zinc-500"
+                    }`}
+                  >
                     {p.label}
                   </span>
                 ))}
@@ -380,9 +382,16 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
               </div>
 
               {/* X-Axis Labels */}
-              <div className="flex justify-between gap-1 mt-2 px-1">
+              <div className="flex justify-between gap-0.5 mt-2 px-0.5">
                 {periods.map((p, idx) => (
-                  <span key={idx} className="flex-1 text-center text-[10px] font-mono text-zinc-400 truncate">
+                  <span
+                    key={idx}
+                    className={`flex-1 text-center text-[9px] sm:text-[10px] font-mono leading-none ${
+                      p.isCurrent
+                        ? "text-zinc-900 dark:text-zinc-200 font-bold"
+                        : "text-zinc-400 dark:text-zinc-500"
+                    }`}
+                  >
                     {p.label}
                   </span>
                 ))}
@@ -435,9 +444,16 @@ export default function MarksDetailedAnalysis({ data, targetExam }: Props) {
               </div>
 
               {/* X-Axis Labels */}
-              <div className="flex justify-between gap-1 mt-2 px-1">
+              <div className="flex justify-between gap-0.5 mt-2 px-0.5">
                 {periods.map((p, idx) => (
-                  <span key={idx} className="flex-1 text-center text-[10px] font-mono text-zinc-400 truncate">
+                  <span
+                    key={idx}
+                    className={`flex-1 text-center text-[9px] sm:text-[10px] font-mono leading-none ${
+                      p.isCurrent
+                        ? "text-zinc-900 dark:text-zinc-200 font-bold"
+                        : "text-zinc-400 dark:text-zinc-500"
+                    }`}
+                  >
                     {p.label}
                   </span>
                 ))}

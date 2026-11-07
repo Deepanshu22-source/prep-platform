@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/context/UserContext";
 import {
@@ -10,18 +10,13 @@ import {
 } from "@/actions/analytics";
 import {
   Activity,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  HelpCircle,
-  Zap,
   RotateCcw
 } from "lucide-react";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
 import MarksDetailedAnalysis from "@/components/analytics/MarksDetailedAnalysis";
 import { CognitivePacingReport } from "@/lib/analytics/pacing";
 
-const CACHE_KEY_PREFIX = "prepplatform_analytics_v5_";
+const CACHE_KEY_PREFIX = "prepplatform_analytics_v6_";
 
 export default function AnalyticsPage() {
   const { user, targetExam, loading: userLoading } = useUser();
@@ -56,19 +51,6 @@ export default function AnalyticsPage() {
     }
     return true;
   });
-
-  // Calculate behavioral buckets directly from cognitive pacing telemetry
-  const buckets = useMemo(() => {
-    if (pacingReport?.quadrants) {
-      return {
-        perfect: pacingReport.quadrants.pacesetter?.count || 0,
-        overtime: pacingReport.quadrants.steadySolver?.count || 0,
-        wasted: pacingReport.quadrants.timeSink?.count || 0,
-        blindGuess: pacingReport.quadrants.blindGuess?.count || 0,
-      };
-    }
-    return { perfect: 0, overtime: 0, wasted: 0, blindGuess: 0 };
-  }, [pacingReport]);
 
   useEffect(() => {
     // Prevent double/triple firing while user auth session is still hydrating
@@ -164,31 +146,15 @@ export default function AnalyticsPage() {
         </p>
       </div>
 
-      {/* ── 2. MARKS-STYLE SERENE DASHBOARD (PROGRESS + 3 BAR CHARTS) ────── */}
+      {/* ── 2. MARKS-STYLE SERENE DASHBOARD (PROGRESS + 3 BAR CHARTS + TIMELINE) ────── */}
       {marksData && (
         <MarksDetailedAnalysis data={marksData} targetExam={targetExam || "Official"} />
       )}
 
       {/* ── 3. PREPPLATFORM KILLER DIAGNOSTICS: COGNITIVE PACING RADAR ────── */}
-      <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-6">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 mb-1">
-            <Zap className="w-4 h-4 fill-current" />
-            <span>Deep Cognitive Telemetry</span>
-          </div>
-          <h3 className="text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
-            Cognitive Pacing & Behavioral Breakdown
-          </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Real-time speed vs. accuracy calibration and blind guesswork detection against TCS & NTA cognitive benchmark thresholds.
-          </p>
-        </div>
-
-        {/* Pacing Quadrant Chart */}
+      <div className="pt-2 space-y-6">
         {pacingReport ? (
-          <div className="mb-6">
-            <PacingQuadrantChart report={pacingReport} />
-          </div>
+          <PacingQuadrantChart report={pacingReport} />
         ) : (
           <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-dashed border-zinc-200 dark:border-white/[0.08] text-center">
             <Activity className="w-6 h-6 text-zinc-400 mx-auto mb-2" />
@@ -198,79 +164,27 @@ export default function AnalyticsPage() {
           </div>
         )}
 
-        {/* Behavioral Buckets Section */}
-        {pacingReport && (
-          <div>
-            <div className="mb-3">
-              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
-                Behavioral Time Buckets
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Perfect</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                </div>
-                <p className="text-[10px] text-zinc-400 mb-3">Correct &lt; Ideal Time</p>
-                <p className="text-2xl sm:text-3xl font-bold text-emerald-500 font-mono">
-                  {buckets.perfect}
-                </p>
-              </div>
-
-              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Overtime</span>
-                  <Clock className="w-4 h-4 text-amber-500" />
-                </div>
-                <p className="text-[10px] text-zinc-400 mb-3">Correct &gt; Ideal Time</p>
-                <p className="text-2xl sm:text-3xl font-bold text-amber-500 font-mono">
-                  {buckets.overtime}
-                </p>
-              </div>
-
-              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Wasted</span>
-                  <XCircle className="w-4 h-4 text-rose-500" />
-                </div>
-                <p className="text-[10px] text-zinc-400 mb-3">Wrong &gt; Ideal Time</p>
-                <p className="text-2xl sm:text-3xl font-bold text-rose-500 font-mono">
-                  {buckets.wasted}
-                </p>
-              </div>
-
-              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Blind Guess</span>
-                  <HelpCircle className="w-4 h-4 text-orange-500" />
-                </div>
-                <p className="text-[10px] text-zinc-400 mb-3">Wrong &lt; Cognitive Floor</p>
-                <p className="text-2xl sm:text-3xl font-bold text-orange-500 font-mono">
-                  {buckets.blindGuess}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Actionable Re-attempt Weak Areas Banner */}
-        <div className="bg-gradient-to-r from-rose-50 to-orange-50 dark:from-rose-950/20 dark:to-orange-950/20 rounded-2xl p-5 border border-rose-200/80 dark:border-rose-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h4 className="text-sm font-bold text-rose-950 dark:text-rose-200">
-              Recover Lost Marks From Wasted & Guess Questions
-            </h4>
-            <p className="text-xs text-rose-800/80 dark:text-rose-300/80 mt-0.5">
-              Launch an immediate adaptive sprint targeting only your incorrect & overtime questions.
-            </p>
+        <div className="bg-white dark:bg-[#12131A] rounded-2xl p-5 border border-rose-200/80 dark:border-rose-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <RotateCcw className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Recover Lost Marks from Weak Questions
+              </h4>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Launch an immediate adaptive sprint targeting only your incorrect & overtime questions.
+              </p>
+            </div>
           </div>
           <Link
             href="/error-log"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
             <span>Open Mistake Vault</span>
+            <RotateCcw className="w-3.5 h-3.5" />
           </Link>
         </div>
 

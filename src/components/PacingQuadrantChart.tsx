@@ -5,10 +5,8 @@ import {
   Zap,
   Clock,
   AlertTriangle,
-  Flame,
   ChevronDown,
   ChevronUp,
-  HelpCircle,
   TrendingUp,
   ShieldAlert,
   ArrowRight
@@ -61,47 +59,47 @@ export default function PacingQuadrantChart({
   const activeQuestions = getActiveQuadrantQuestions();
 
   return (
-    <div className="rounded-2xl glass-panel p-6 sm:p-8 shadow-2xl space-y-6 font-sans">
+    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-xs space-y-5 font-sans">
       
       {/* 1. HEADER & HIGH-LEVEL PACING SCORE */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-white/[0.06]">
         <div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-semibold">
-              Cognitive Time Telemetry
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
+              Cognitive Telemetry
             </span>
           </div>
-          <h3 className="text-xl font-bold text-white tracking-tight mt-1">
-            Cognitive Pacing & "Blind Guess" Radar
+          <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight mt-1">
+            Cognitive Pacing Radar
           </h3>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Classifies every question into 4 behavioral speed & accuracy quadrants. Click any quadrant to inspect questions.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Speed vs. accuracy calibration against exam benchmarks. Tap any quadrant to inspect questions.
           </p>
         </div>
 
         {/* Pacing Score & Potential Boost */}
-        <div className="flex items-center gap-3">
-          <div className="px-4 py-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-right">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="px-3.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.08] text-right">
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 block font-semibold">
               Pacing Score
             </span>
             <div className="flex items-baseline gap-1 justify-end">
-              <span className="text-2xl font-bold text-white font-mono">{pacingScore}</span>
-              <span className="text-xs text-zinc-500 font-mono">/ 100</span>
+              <span className="text-xl font-bold text-zinc-900 dark:text-white font-mono">{pacingScore}</span>
+              <span className="text-xs text-zinc-400 font-mono">/100</span>
             </div>
           </div>
 
           {netScoreImpact.potentialScoreBoost > 0 && (
-            <div className="px-4 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-right">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 block font-semibold">
+            <div className="px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/20 text-right">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block font-semibold">
                 Potential Boost
               </span>
               <div className="flex items-baseline gap-1 justify-end">
-                <span className="text-2xl font-bold text-emerald-300 font-mono">
+                <span className="text-xl font-bold text-emerald-600 dark:text-emerald-300 font-mono">
                   +{netScoreImpact.potentialScoreBoost}
                 </span>
-                <span className="text-xs text-emerald-400 font-mono">marks</span>
+                <span className="text-xs text-emerald-600/80 dark:text-emerald-400 font-mono">marks</span>
               </div>
             </div>
           )}
@@ -109,184 +107,196 @@ export default function PacingQuadrantChart({
       </div>
 
       {/* 2. THE 2x2 COGNITIVE PACING MATRIX */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         
-        {/* QUADRANT 1: PACESETTER (Top Left: Fast & Correct) */}
+        {/* QUADRANT 1: PACESETTER (Fast & Correct) */}
         <button
+          type="button"
           onClick={() => toggleQuadrant("PACESETTER")}
-          className={`text-left p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group cursor-pointer ${
+          className={`text-left p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
             selectedQuadrant === "PACESETTER"
-              ? "bg-gradient-to-br from-emerald-950/50 via-emerald-900/20 to-transparent border-emerald-400/80 shadow-[0_0_30px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/50"
-              : "glass-panel glass-panel-hover border-white/[0.08] hover:border-emerald-500/40 hover:shadow-[0_0_20px_rgba(16,185,129,0.15)]"
+              ? "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-500 ring-2 ring-emerald-500/20"
+              : "bg-zinc-50/50 dark:bg-white/[0.02] border-zinc-200/80 dark:border-white/[0.06] hover:bg-zinc-100/60 dark:hover:bg-white/[0.04]"
           }`}
         >
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]">
-                <Zap className="w-4 h-4" />
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Zap className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Pacesetter
+                </span>
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                  🚀 Pacesetters
-                </h4>
-                <p className="text-[11px] text-zinc-400 font-mono">Fast & 100% Correct (≤ Ideal)</p>
-              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold hidden sm:inline-block">
+                Fast & Correct
+              </span>
             </div>
 
-            <div className="text-right">
-              <span className="text-2xl font-black text-emerald-400 font-mono drop-shadow-[0_0_8px_rgba(52,211,153,0.4)]">
+            <div className="flex items-baseline justify-between gap-1 my-1">
+              <span className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
                 {quadrants.pacesetter.count}
               </span>
-              <span className="text-[11px] text-zinc-500 block font-mono">
-                {quadrants.pacesetter.percentage}% of test
+              <span className="text-[11px] font-mono text-zinc-400">
+                {quadrants.pacesetter.percentage}%
               </span>
             </div>
+            
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+              Solved ≤ Ideal timer
+            </p>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed">
-            Questions answered within the target timer. These create your strategic time cushion for hard sections.
-          </p>
-
-          <div className="mt-3 flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-2.5 border-t border-white/[0.08]">
-            <span>Total Time: {Math.round(quadrants.pacesetter.totalTimeSpent / 60)}m {quadrants.pacesetter.totalTimeSpent % 60}s</span>
-            <span className="text-emerald-400 flex items-center gap-1 font-sans font-semibold">
-              {selectedQuadrant === "PACESETTER" ? "Hide list" : "View questions"}
-              {selectedQuadrant === "PACESETTER" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+            <span>{Math.round(quadrants.pacesetter.totalTimeSpent / 60)}m spent</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-sans font-semibold flex items-center gap-0.5">
+              {selectedQuadrant === "PACESETTER" ? "Hide" : "Inspect"}
+              {selectedQuadrant === "PACESETTER" ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </span>
           </div>
         </button>
 
-        {/* QUADRANT 2: STEADY SOLVER (Top Right: Slow & Correct) */}
+        {/* QUADRANT 2: STEADY SOLVER (Slow & Correct) */}
         <button
+          type="button"
           onClick={() => toggleQuadrant("STEADY_SOLVER")}
-          className={`text-left p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group cursor-pointer ${
+          className={`text-left p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
             selectedQuadrant === "STEADY_SOLVER"
-              ? "bg-gradient-to-br from-cyan-950/50 via-cyan-900/20 to-transparent border-cyan-400/80 shadow-[0_0_30px_rgba(6,182,212,0.25)] ring-1 ring-cyan-400/50"
-              : "glass-panel glass-panel-hover border-white/[0.08] hover:border-cyan-500/40 hover:shadow-[0_0_20px_rgba(6,182,212,0.15)]"
+              ? "bg-sky-50/80 dark:bg-sky-950/30 border-sky-500 ring-2 ring-sky-500/20"
+              : "bg-zinc-50/50 dark:bg-white/[0.02] border-zinc-200/80 dark:border-white/[0.06] hover:bg-zinc-100/60 dark:hover:bg-white/[0.04]"
           }`}
         >
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.25)]">
-                <Clock className="w-4 h-4" />
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Clock className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Steady Solver
+                </span>
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
-                  🧘 Steady Solvers
-                </h4>
-                <p className="text-[11px] text-zinc-400 font-mono">Correct but Overtime (&gt; Ideal)</p>
-              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold hidden sm:inline-block">
+                Overtime
+              </span>
             </div>
 
-            <div className="text-right">
-              <span className="text-2xl font-black text-cyan-400 font-mono drop-shadow-[0_0_8px_rgba(6,182,212,0.4)]">
+            <div className="flex items-baseline justify-between gap-1 my-1">
+              <span className="text-2xl sm:text-3xl font-extrabold text-sky-600 dark:text-sky-400 font-mono">
                 {quadrants.steadySolver.count}
               </span>
-              <span className="text-[11px] text-zinc-500 block font-mono">
-                {quadrants.steadySolver.percentage}% of test
+              <span className="text-[11px] font-mono text-zinc-400">
+                {quadrants.steadySolver.percentage}%
               </span>
             </div>
+            
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+              Correct &gt; Ideal timer
+            </p>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed">
-            Sound conceptual understanding, but heavy execution time tax. Needs shortcut methods and formula drills.
-          </p>
-
-          <div className="mt-3 flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-2.5 border-t border-white/[0.08]">
-            <span>Total Time: {Math.round(quadrants.steadySolver.totalTimeSpent / 60)}m {quadrants.steadySolver.totalTimeSpent % 60}s</span>
-            <span className="text-cyan-400 flex items-center gap-1 font-sans font-semibold">
-              {selectedQuadrant === "STEADY_SOLVER" ? "Hide list" : "View questions"}
-              {selectedQuadrant === "STEADY_SOLVER" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+            <span>{Math.round(quadrants.steadySolver.totalTimeSpent / 60)}m spent</span>
+            <span className="text-sky-600 dark:text-sky-400 font-sans font-semibold flex items-center gap-0.5">
+              {selectedQuadrant === "STEADY_SOLVER" ? "Hide" : "Inspect"}
+              {selectedQuadrant === "STEADY_SOLVER" ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </span>
           </div>
         </button>
 
-        {/* QUADRANT 3: BLIND / RUSHED GUESS (Bottom Left: Fast & Wrong) */}
+        {/* QUADRANT 3: BLIND GUESS (Fast & Wrong) */}
         <button
+          type="button"
           onClick={() => toggleQuadrant("BLIND_GUESS")}
-          className={`text-left p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group cursor-pointer ${
+          className={`text-left p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
             selectedQuadrant === "BLIND_GUESS"
-              ? "bg-gradient-to-br from-amber-950/50 via-amber-900/20 to-transparent border-amber-400/80 shadow-[0_0_30px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/50"
-              : "glass-panel glass-panel-hover border-white/[0.08] hover:border-amber-500/40 hover:shadow-[0_0_20px_rgba(245,158,11,0.15)]"
+              ? "bg-amber-50/80 dark:bg-amber-950/30 border-amber-500 ring-2 ring-amber-500/20"
+              : "bg-zinc-50/50 dark:bg-white/[0.02] border-zinc-200/80 dark:border-white/[0.06] hover:bg-zinc-100/60 dark:hover:bg-white/[0.04]"
           }`}
         >
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]">
-                <AlertTriangle className="w-4 h-4" />
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-6 h-6 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Blind Guess
+                </span>
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">
-                  ⚡ Blind / Rushed Guesses
-                </h4>
-                <p className="text-[11px] text-zinc-400 font-mono">Fast & Wrong (≤ 15s Panic)</p>
-              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold hidden sm:inline-block">
+                Rush Panic
+              </span>
             </div>
 
-            <div className="text-right">
-              <span className="text-2xl font-black text-amber-400 font-mono drop-shadow-[0_0_8px_rgba(245,158,11,0.4)]">
+            <div className="flex items-baseline justify-between gap-1 my-1">
+              <span className="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400 font-mono">
                 {quadrants.blindGuess.count}
               </span>
-              <span className="text-[11px] text-zinc-500 block font-mono">
-                {quadrants.blindGuess.percentage}% of test
+              <span className="text-[11px] font-mono text-zinc-400">
+                {quadrants.blindGuess.percentage}%
               </span>
             </div>
+            
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+              Wrong ≤ 15s Panic
+            </p>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed">
-            Impulsive guesses made under time panic. Resulted in direct negative marking penalties.
-          </p>
-
-          <div className="mt-3 flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-2.5 border-t border-white/[0.08]">
-            <span>Penalty: -{netScoreImpact.negativeMarksFromRushedGuesses} marks lost</span>
-            <span className="text-amber-400 flex items-center gap-1 font-sans font-semibold">
-              {selectedQuadrant === "BLIND_GUESS" ? "Hide list" : "View questions"}
-              {selectedQuadrant === "BLIND_GUESS" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+            <span>-{netScoreImpact.negativeMarksFromRushedGuesses}m penalty</span>
+            <span className="text-amber-600 dark:text-amber-400 font-sans font-semibold flex items-center gap-0.5">
+              {selectedQuadrant === "BLIND_GUESS" ? "Hide" : "Inspect"}
+              {selectedQuadrant === "BLIND_GUESS" ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </span>
           </div>
         </button>
 
-        {/* QUADRANT 4: TIME SINK TRAP (Bottom Right: Slow & Wrong) */}
+        {/* QUADRANT 4: TIME SINK (Slow & Wrong) */}
         <button
+          type="button"
           onClick={() => toggleQuadrant("TIME_SINK")}
-          className={`text-left p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden group cursor-pointer ${
+          className={`text-left p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
             selectedQuadrant === "TIME_SINK"
-              ? "bg-gradient-to-br from-rose-950/50 via-rose-900/20 to-transparent border-rose-400/80 shadow-[0_0_30px_rgba(244,63,94,0.25)] ring-1 ring-rose-400/50"
-              : "glass-panel glass-panel-hover border-white/[0.08] hover:border-rose-500/40 hover:shadow-[0_0_20px_rgba(244,63,94,0.15)]"
+              ? "bg-rose-50/80 dark:bg-rose-950/30 border-rose-500 ring-2 ring-rose-500/20"
+              : "bg-zinc-50/50 dark:bg-white/[0.02] border-zinc-200/80 dark:border-white/[0.06] hover:bg-zinc-100/60 dark:hover:bg-white/[0.04]"
           }`}
         >
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.25)]">
-                <ShieldAlert className="w-4 h-4" />
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-6 h-6 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                  Time Sink
+                </span>
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-white group-hover:text-rose-300 transition-colors">
-                  🛑 Time Sink Traps
-                </h4>
-                <p className="text-[11px] text-zinc-400 font-mono">Slow & Wrong (&gt; 1.5x Ideal)</p>
-              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold hidden sm:inline-block">
+                Exam Trap
+              </span>
             </div>
 
-            <div className="text-right">
-              <span className="text-2xl font-black text-rose-400 font-mono drop-shadow-[0_0_8px_rgba(244,63,94,0.4)]">
+            <div className="flex items-baseline justify-between gap-1 my-1">
+              <span className="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400 font-mono">
                 {quadrants.timeSink.count}
               </span>
-              <span className="text-[11px] text-zinc-500 block font-mono">
-                {quadrants.timeSink.percentage}% of test
+              <span className="text-[11px] font-mono text-zinc-400">
+                {quadrants.timeSink.percentage}%
               </span>
             </div>
+            
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight">
+              Wrong &gt; 1.5x Ideal
+            </p>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed">
-            The worst exam trap: high time investment with zero return and negative marking. Must be skipped early.
-          </p>
-
-          <div className="mt-3 flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-2.5 border-t border-white/[0.08]">
-            <span>Wasted: {Math.round(netScoreImpact.timeWastedOnTrapsSeconds / 60)}m ({netScoreImpact.marksLostToTimeSinks} marks lost)</span>
-            <span className="text-rose-400 flex items-center gap-1 font-sans font-semibold">
-              {selectedQuadrant === "TIME_SINK" ? "Hide list" : "View questions"}
-              {selectedQuadrant === "TIME_SINK" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <div className="mt-3 pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-400">
+            <span>{Math.round(netScoreImpact.timeWastedOnTrapsSeconds / 60)}m wasted</span>
+            <span className="text-rose-600 dark:text-rose-400 font-sans font-semibold flex items-center gap-0.5">
+              {selectedQuadrant === "TIME_SINK" ? "Hide" : "Inspect"}
+              {selectedQuadrant === "TIME_SINK" ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </span>
           </div>
         </button>
@@ -295,16 +305,16 @@ export default function PacingQuadrantChart({
 
       {/* 3. DRILL-DOWN EXPANDED QUESTION LIST */}
       {selectedQuadrant && (
-        <div className="p-5 rounded-2xl glass-panel space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200/80 dark:border-white/[0.08] space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <span>Questions in this category ({activeQuestions.length})</span>
+            <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <span>{selectedQuadrant.replace("_", " ")} Questions ({activeQuestions.length})</span>
             </h4>
 
             {attemptId && (
               <Link
                 href={`/exam?mode=reattempt&attemptId=${attemptId}&filter=incorrect`}
-                className="text-xs text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1"
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold inline-flex items-center gap-1"
               >
                 <span>Re-Attempt Weak Questions</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -315,47 +325,47 @@ export default function PacingQuadrantChart({
           {activeQuestions.length === 0 ? (
             <p className="text-xs text-zinc-500 py-2">No questions recorded in this quadrant.</p>
           ) : (
-            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-zinc-800">
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
               {activeQuestions.map((q, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:border-white/[0.12] transition-colors"
+                  className="p-3 rounded-lg bg-white dark:bg-[#181924] border border-zinc-200/70 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-[10px] text-zinc-500">Q#{idx + 1}</span>
+                    <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                      <span className="font-mono text-[10px] text-zinc-400 font-semibold">Q#{idx + 1}</span>
                       {q.subjectName && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/[0.05] text-zinc-300 font-mono">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-300 font-medium">
                           {q.subjectName}
                         </span>
                       )}
                       {q.chapterName && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-white/[0.05] text-zinc-300 font-mono">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-300 font-medium truncate max-w-[140px]">
                           {q.chapterName}
                         </span>
                       )}
                     </div>
-                    <p className="text-zinc-200 truncate">
+                    <p className="text-zinc-800 dark:text-zinc-200 truncate">
                       {q.questionText || `Question ID: ${q.questionId}`}
                     </p>
                   </div>
 
                   {/* Time vs Ideal Telemetry Pill */}
-                  <div className="flex items-center gap-2.5 flex-shrink-0 font-mono text-[11px]">
-                    <span className="text-zinc-400">
-                      Spent: <strong className="text-white">{q.timeSpent}s</strong>
+                  <div className="flex items-center gap-2 flex-shrink-0 font-mono text-[11px]">
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      Spent: <strong className="text-zinc-900 dark:text-white">{q.timeSpent}s</strong>
                     </span>
-                    <span className="text-zinc-600">/</span>
-                    <span className="text-zinc-400">
-                      Ideal: <strong className="text-zinc-300">{q.idealTime}s</strong>
+                    <span className="text-zinc-300 dark:text-zinc-700">/</span>
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      Ideal: <strong className="text-zinc-700 dark:text-zinc-300">{q.idealTime}s</strong>
                     </span>
 
                     {q.timeDelta > 0 ? (
-                      <span className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold text-[10px]">
                         +{q.timeDelta}s slow
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold text-[10px]">
                         {Math.abs(q.timeDelta)}s fast
                       </span>
                     )}
@@ -369,14 +379,14 @@ export default function PacingQuadrantChart({
 
       {/* 4. AI COACHING STRATEGIC ADVICE */}
       {coachingTips.length > 0 && (
-        <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/60 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-300">
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
-            <span>AI Strategic Pacing Directives</span>
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.02] border border-zinc-200/60 dark:border-white/[0.06] space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>AI Strategic Directives</span>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {coachingTips.map((tip, idx) => (
-              <p key={idx} className="text-xs text-zinc-400 leading-relaxed pl-5 relative before:content-['•'] before:absolute before:left-1 before:text-zinc-600">
+              <p key={idx} className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed pl-4 relative before:content-['•'] before:absolute before:left-1 before:text-zinc-400">
                 {tip}
               </p>
             ))}
