@@ -396,6 +396,14 @@ export interface MarksComparativeAnalyticsResult {
   };
 }
 
+interface PhaseBankCache {
+  timestamp: number;
+  questionYearCounts: any[];
+  distinctShifts: any[];
+}
+const phaseBankCache = new Map<string, PhaseBankCache>();
+const PHASE_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes cache for static archives
+
 export async function getMarksComparativeAnalytics(
   userId: string,
   targetExam: string = "SSC CGL (Tier 1)"
@@ -425,19 +433,39 @@ export async function getMarksComparativeAnalytics(
     const subjects = phase?.subjects || [];
     const subjectIds = new Set(subjects.map(s => s.id));
 
-    // 2. Fetch Real Question Bank Counts Grouped by Year and Subject
-    const questionYearCounts = phase
-      ? await prisma.question.groupBy({
-          by: ["year", "subjectId"],
-          where: { examPhaseId: phase.id },
-          _count: { id: true }
-        })
-      : [];
+    // 2. Fetch Real Question Bank Counts Grouped by Year and Subject (Parallelized + 30m Memory Cached)
+    let questionYearCounts: any[] = [];
+    let distinctShifts: any[] = [];
+
+    if (phase) {
+      const cached = phaseBankCache.get(phase.id);
+      if (cached && Date.now() - cached.timestamp < PHASE_CACHE_TTL_MS) {
+        questionYearCounts = cached.questionYearCounts;
+        distinctShifts = cached.distinctShifts;
+      } else {
+        [questionYearCounts, distinctShifts] = await Promise.all([
+          prisma.question.groupBy({
+            by: ["year", "subjectId"],
+            where: { examPhaseId: phase.id },
+            _count: { id: true }
+          }),
+          prisma.question.groupBy({
+            by: ["year", "shift"],
+            where: { examPhaseId: phase.id }
+          })
+        ]);
+        phaseBankCache.set(phase.id, {
+          timestamp: Date.now(),
+          questionYearCounts,
+          distinctShifts
+        });
+      }
+    }
 
     const distinctYears = Array.from(
       new Set(
         questionYearCounts
-          .map(q => q.year)
+          .map((q: any) => q.year)
           .filter((y): y is number => typeof y === "number" && !isNaN(y) && y > 1990)
       )
     ).sort((a, b) => b - a);
@@ -451,14 +479,6 @@ export async function getMarksComparativeAnalytics(
       if (!bankMap[yr]) bankMap[yr] = {};
       bankMap[yr][q.subjectId] = q._count.id;
     }
-
-    // Fetch Distinct Shifts Per Year
-    const distinctShifts = phase
-      ? await prisma.question.groupBy({
-          by: ["year", "shift"],
-          where: { examPhaseId: phase.id }
-        })
-      : [];
 
     const shiftsPerYear: Record<string, number> = {};
     for (const s of distinctShifts) {

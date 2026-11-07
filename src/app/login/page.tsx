@@ -76,7 +76,7 @@ const ACADEMIC_STAGES = [
   { id: "College / Graduate", label: "College / Graduate" }
 ];
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
@@ -607,5 +607,19 @@ export default function LoginPage() {
         <p>© 2026 PrepPlatform. Precision Exam Simulator & Analytics Engine.</p>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F2F2F7] dark:bg-[#060813] flex items-center justify-center p-6 text-zinc-500">
+          <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+        </div>
+      }
+    >
+      <LoginForm />
+    </React.Suspense>
   );
 }
