@@ -126,8 +126,8 @@ export default function PwaInstallPrompt() {
           <div className="flex-1 min-w-0">
             <h4 className="text-xs font-semibold text-white tracking-tight flex items-center gap-1.5">
               <span>Install PrepPlatform</span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                PWA App
+              <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                Fast & Free
               </span>
             </h4>
             <p className="text-[11px] text-zinc-400 leading-snug truncate mt-0.5">

@@ -194,8 +194,8 @@ export default function StudentProfileDropdown() {
                 <Smartphone className="w-4 h-4 text-blue-500" />
                 <span className="font-medium">Install App</span>
               </div>
-              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                PWA
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                Mobile
               </span>
             </button>
           </div>
