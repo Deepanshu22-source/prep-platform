@@ -13,7 +13,7 @@ import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
 import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal";
 import ApplePracticeWorkspace from "@/components/exam/ApplePracticeWorkspace";
-import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2, Grid3X3, X } from "lucide-react";
 
 
 // Define the shape of our Telemetry tracking object
@@ -81,6 +81,7 @@ function ExamEngineContent() {
   const isBoardExamActive = isBoardExam(examTitleOverride || targetExam);
   const [sessionToken] = useState<string>(() => "bsess_" + Math.random().toString(36).substring(2, 10));
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [isMobilePaletteOpen, setIsMobilePaletteOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -931,6 +932,17 @@ function ExamEngineContent() {
             <span className="text-[10px] uppercase font-mono tracking-wider text-emerald-400 font-bold">Time Left:</span>
             <span className="text-base sm:text-lg font-mono font-bold text-emerald-300">{formatTime(totalSeconds)}</span>
           </div>
+
+          {/* MOBILE QUESTION PALETTE & SUBMIT TRIGGER */}
+          <button
+            type="button"
+            onClick={() => setIsMobilePaletteOpen(true)}
+            className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/20 active:scale-95 transition-all shadow-xs"
+            title="Open Question Palette & Submit Test"
+          >
+            <Grid3X3 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{currentIndex + 1}/{questions.length}</span>
+          </button>
         </div>
       </header>
 
@@ -1280,9 +1292,19 @@ function ExamEngineContent() {
             </div>
 
             <div className="flex items-center space-x-2">
+              {/* Mobile Palette Trigger Button */}
+              <button 
+                type="button"
+                onClick={() => setIsMobilePaletteOpen(true)}
+                className="lg:hidden bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/20 font-bold px-3.5 sm:px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1.5 active:scale-95"
+              >
+                <Grid3X3 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Palette</span>
+              </button>
+
               <button 
                 onClick={() => navigateTo(currentIndex + 1)}
-                className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-extrabold px-6 sm:px-8 py-2.5 rounded-xl shadow-lg shadow-emerald-950/40 text-xs sm:text-sm tracking-wide transition-all cursor-pointer flex items-center gap-1.5 active:scale-[0.98]"
+                className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-extrabold px-5 sm:px-8 py-2.5 rounded-xl shadow-lg shadow-emerald-950/40 text-xs sm:text-sm tracking-wide transition-all cursor-pointer flex items-center gap-1.5 active:scale-[0.98]"
               >
                 <span>Save & Next</span>
                 <ChevronRight className="w-4 h-4 text-black" />
@@ -1395,6 +1417,104 @@ function ExamEngineContent() {
             ).length
           }
         />
+      )}
+
+      {/* 5. MOBILE CBT QUESTION PALETTE & SUBMISSION DRAWER */}
+      {isMobilePaletteOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div 
+            className="fixed inset-0" 
+            onClick={() => setIsMobilePaletteOpen(false)} 
+          />
+          <div className="relative z-10 bg-[#0e101a] border-t border-white/[0.12] rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {/* Drawer Header */}
+            <div className="p-4 border-b border-white/[0.08] flex items-center justify-between shrink-0 bg-white/[0.02]">
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="font-bold text-sm text-white">Question Palette ({questions.length} Qs)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobilePaletteOpen(false)}
+                className="p-1.5 rounded-full text-zinc-400 hover:text-white bg-white/[0.05]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Status Counts Pill Bar */}
+            <div className="p-3 bg-white/[0.02] border-b border-white/[0.06] shrink-0 grid grid-cols-2 xs:grid-cols-4 gap-2 text-[11px] font-semibold text-zinc-300">
+              <div className="flex items-center"><div className="w-3 h-3 rounded-md bg-emerald-500 mr-1.5 shrink-0" /> Answered ({Object.values(telemetry).filter(t => t.status === "ATTEMPTED").length})</div>
+              <div className="flex items-center"><div className="w-3 h-3 rounded-md bg-rose-500/40 border border-rose-500/50 mr-1.5 shrink-0" /> Unanswered</div>
+              <div className="flex items-center"><div className="w-3 h-3 rounded-md bg-amber-500/40 border border-amber-500/50 mr-1.5 shrink-0" /> Review ({Object.values(telemetry).filter(t => t.isMarkedReview).length})</div>
+              <div className="flex items-center"><div className="w-3 h-3 rounded-md bg-white/[0.05] border border-white/20 mr-1.5 shrink-0" /> Not Visited</div>
+            </div>
+
+            {/* Question Buttons Grid */}
+            <div className="p-4 overflow-y-auto max-h-[45vh] flex-1">
+              <div className="grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 gap-2.5">
+                {questions.map((q, idx) => {
+                  const stat = telemetry[q.id];
+                  let colorClass = "bg-white/[0.04] border border-white/[0.08] text-zinc-400";
+                  let indicator = null;
+
+                  if (stat?.status === "ATTEMPTED") {
+                    colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm";
+                  } else if (stat?.status === "UNATTEMPTED") {
+                    colorClass = "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+                  }
+
+                  if (stat?.isMarkedReview) {
+                    colorClass = "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                    if (stat?.status === "ATTEMPTED") {
+                      indicator = <div className="w-2 h-2 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />;
+                    }
+                  }
+
+                  const isCurrent = idx === currentIndex;
+
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        navigateTo(idx);
+                        setIsMobilePaletteOpen(false);
+                      }}
+                      className={`relative h-11 flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all border ${colorClass} ${
+                        isCurrent ? "ring-2 ring-emerald-400 ring-offset-2 ring-offset-[#0e101a] scale-105" : ""
+                      }`}
+                    >
+                      {idx + 1}
+                      {indicator}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Submit Action */}
+            <div className="p-4 border-t border-white/[0.08] bg-black/60 shrink-0 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsMobilePaletteOpen(false)}
+                className="flex-1 py-3 rounded-xl border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white"
+              >
+                Resume Test
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobilePaletteOpen(false);
+                  onInitiateSubmit();
+                }}
+                className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold py-3 rounded-xl shadow-lg shadow-emerald-950/40 text-xs tracking-wider uppercase transition-all"
+              >
+                Submit Test
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

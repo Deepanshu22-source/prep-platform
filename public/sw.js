@@ -1,5 +1,5 @@
-// PrepPlatform PWA Service Worker (v2.1)
-const CACHE_NAME = 'prepplatform-v2.1';
+// PrepPlatform PWA Service Worker (v3.0 Mobile-Optimized)
+const CACHE_NAME = 'prepplatform-v3.0-mobile';
 
 // Static Shell & Navigation Assets for Instant Launch and Offline Resilience
 const PRECACHE_ASSETS = [
@@ -17,24 +17,26 @@ const PRECACHE_ASSETS = [
   '/icons/favicon-32x32.png'
 ];
 
-// Install: Cache essential assets immediately
+// Install: Cache essential assets immediately and skip waiting
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('Pre-cache error (non-fatal):', err);
       });
-    }).then(() => self.skipWaiting())
+    })
   );
 });
 
-// Activate: Clean up old caches and claim clients immediately
+// Activate: Delete ALL legacy caches immediately and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
           if (cacheName !== CACHE_NAME) {
+            console.log('Purging legacy cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
@@ -43,7 +45,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch: Smart caching strategy
+// Fetch: Smart caching strategy with instant dev bypass & Network-First JS
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
@@ -52,20 +54,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // During local development on localhost, bypass Service Worker cache to avoid stale React chunk bundling
-  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+  // Bypass Service Worker completely on local/private IPs and dev hosts for 100% real-time HMR
+  const isLocalOrPrivate = 
+    url.hostname === 'localhost' || 
+    url.hostname === '127.0.0.1' || 
+    url.hostname.startsWith('10.') || 
+    url.hostname.startsWith('192.168.') ||
+    url.hostname.startsWith('172.') ||
+    url.hostname.endsWith('.local');
+
+  if (isLocalOrPrivate) {
     return;
   }
 
-  // 1. Static assets (images, icons, styles, fonts, scripts): Cache-first
+  // 1. Next.js chunks & scripts: ALWAYS Network-first so code updates take effect instantly
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.js')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // 2. Static media assets (icons, images, fonts): Cache-first with network fallback
   if (
     url.pathname.startsWith('/icons/') || 
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.endsWith('.png') || 
     url.pathname.endsWith('.svg') ||
-    url.pathname.endsWith('.css') ||
-    url.pathname.endsWith('.woff2') ||
-    url.pathname.endsWith('.js')
+    url.pathname.endsWith('.woff2')
   ) {
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
@@ -86,12 +109,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. HTML navigation requests: Network-first with offline fallback to cached pages
+  // 3. HTML navigation requests: Network-first with offline fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          // Cache successful page navigations for offline reading
           if (networkResponse && networkResponse.status === 200) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
@@ -103,7 +125,6 @@ self.addEventListener('fetch', (event) => {
         .catch(() => {
           return caches.match(event.request).then((cachedResponse) => {
             if (cachedResponse) return cachedResponse;
-            // Fallback to cached dashboard if navigating offline
             return caches.match('/dashboard');
           });
         })
@@ -111,7 +132,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Default: Network-first
+  // 4. Default: Network-first
   event.respondWith(
     fetch(event.request).catch(() => {
       return caches.match(event.request);

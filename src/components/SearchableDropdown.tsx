@@ -80,7 +80,7 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
 
       {/* THE SEARCHABLE DROPDOWN MENU */}
       {isOpen && (
-        <div className="absolute top-full left-0 z-[9999] w-full min-w-[320px] mt-2 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl flex flex-col backdrop-blur-xl">
+        <div className="fixed sm:absolute inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:left-0 sm:min-w-[320px] max-w-[calc(100vw-24px)] z-[9999] mt-2 bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl flex flex-col backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
           <div className="p-2.5 border-b border-zinc-900 bg-zinc-950">
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-zinc-500 text-xs">🔍</span>

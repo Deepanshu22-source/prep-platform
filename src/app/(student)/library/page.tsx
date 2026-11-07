@@ -632,8 +632,128 @@ export default function LibraryPage() {
             </div>
           </div>
 
-          {/* Vertical Subject / Paper Selector Stack */}
-          <div className="space-y-1.5">
+          {/* ── MOBILE HORIZONTAL PILL CAROUSEL (< lg screens) ── */}
+          <div className="lg:hidden">
+            {activeMode === "FULL" ? (
+              availableFullSubjects.length > 0 ? (
+                <div className="-mx-1 px-1 py-1 overflow-x-auto scrollbar-none flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFullSubjectFilter("ALL")}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                      selectedFullSubjectFilter === "ALL"
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>All Papers</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-white/20 dark:bg-black/20 font-bold">
+                      {fullPaperTests.length}
+                    </span>
+                  </button>
+                  {availableFullSubjects.map((subj) => {
+                    const isSelected = selectedFullSubjectFilter === subj;
+                    const Icon = getSubjectIcon(subj);
+                    const color = getSubjectColor(subj);
+                    const count = subjectCountMap[subj] || 0;
+                    return (
+                      <button
+                        key={`mob-subj-${subj}`}
+                        type="button"
+                        onClick={() => setSelectedFullSubjectFilter(subj)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
+                      >
+                        <Icon className={`w-3.5 h-3.5 ${isSelected ? "text-inherit" : color.text}`} />
+                        <span>{subj}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-zinc-100 dark:bg-white/[0.06] text-zinc-500">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="-mx-1 px-1 py-1 overflow-x-auto scrollbar-none flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedYearFilter("ALL")}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                      selectedYearFilter === "ALL"
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>All Shifts</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-white/20 dark:bg-black/20 font-bold">
+                      {fullPaperTests.length}
+                    </span>
+                  </button>
+                  {availableFullYears.map((yr) => {
+                    const isSelected = selectedYearFilter === yr;
+                    const count = yearCountMap[yr] || 0;
+                    return (
+                      <button
+                        key={`mob-yr-${yr}`}
+                        type="button"
+                        onClick={() => setSelectedYearFilter(yr)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                          isSelected
+                            ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>{yr}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-zinc-100 dark:bg-white/[0.06] text-zinc-500">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            ) : (
+              <div className="-mx-1 px-1 py-1 overflow-x-auto scrollbar-none flex items-center gap-2">
+                {subjectNames.map((subj) => {
+                  const isSelected = expandedSubject === subj;
+                  const Icon = getSubjectIcon(subj);
+                  const color = getSubjectColor(subj);
+                  const count = groupedData[subj]?.length || 0;
+                  return (
+                    <button
+                      key={`mob-subjn-${subj}`}
+                      type="button"
+                      onClick={() => setExpandedSubject(subj)}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all border ${
+                        isSelected
+                          ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-transparent shadow-xs scale-[1.01]"
+                          : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08] hover:bg-zinc-50"
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${isSelected ? "text-inherit" : color.text}`} />
+                      <span>{subj}</span>
+                      <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                        isSelected
+                          ? "bg-white/20 dark:bg-black/20 text-inherit font-bold"
+                          : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-500"
+                      }`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Vertical Subject / Paper Selector Stack (Desktop lg+ only) */}
+          <div className="hidden lg:block space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
               {activeMode === "FULL"
                 ? availableFullSubjects.length > 0
@@ -831,8 +951,8 @@ export default function LibraryPage() {
             )}
           </div>
 
-          {/* Test Series & Feature Highlight Widget */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent border border-indigo-500/20 text-zinc-900 dark:text-white space-y-2">
+          {/* Test Series & Feature Highlight Widget (Desktop lg+ only) */}
+          <div className="hidden lg:block p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent border border-indigo-500/20 text-zinc-900 dark:text-white space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Smart AI Practice Engine</span>
