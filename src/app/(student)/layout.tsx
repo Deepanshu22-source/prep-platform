@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
-import NotificationCenterBell from "@/components/NotificationCenterBell";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 import { motion, AnimatePresence } from "framer-motion";
@@ -103,13 +102,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               })}
             </nav>
 
-            {/* 3. Right: Theme Switcher, Notifications & Unified Profile Popover */}
+            {/* 3. Right: Theme Switcher & Unified Profile Popover */}
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto md:ml-0">
               {/* Apple 1-Click Theme Toggle (Sun / Moon) */}
               <ThemeToggle variant="toggle" />
-
-              {/* Notification Center */}
-              <NotificationCenterBell />
 
               {/* Unified Student Profile Popover (Coins, Saved, Settings, Admin, Sign Out) */}
               <StudentProfileDropdown />

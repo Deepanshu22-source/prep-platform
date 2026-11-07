@@ -8,6 +8,7 @@ export interface SegmentOption {
   shortLabel?: string;
   icon?: React.ReactNode;
   count?: number | string;
+  hasDot?: boolean;
 }
 
 export interface AppleSegmentedControlProps {
@@ -70,6 +71,9 @@ export default function AppleSegmentedControl({
               >
                 {option.count}
               </span>
+            )}
+            {option.hasDot && (
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0 ring-1 ring-white dark:ring-zinc-900" />
             )}
           </button>
         );

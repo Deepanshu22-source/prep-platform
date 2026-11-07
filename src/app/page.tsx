@@ -1,5 +1,4 @@
 import Link from "next/link";
-import NotificationCenterBell from "@/components/NotificationCenterBell";
 import ThemeToggle from "@/components/ThemeToggle";
 import InteractiveProductShowcase from "@/components/InteractiveProductShowcase";
 import HomeExamDirectory from "@/components/HomeExamDirectory";
@@ -111,9 +110,6 @@ export default function Home() {
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Theme Toggle — Minimalist 1-click icon (Sun/Moon) */}
             <ThemeToggle variant="toggle" />
-
-            {/* Notification Bell */}
-            <NotificationCenterBell />
 
             {/* Subtle Divider */}
             <div className="hidden sm:block h-4 w-px bg-black/[0.08] dark:bg-white/[0.1] mx-0.5" />

@@ -13,7 +13,8 @@ import {
   KeyRound,
   FileText,
   AlertCircle,
-  Plus
+  Plus,
+  Radio
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import {
@@ -315,15 +316,15 @@ export default function NotificationPreferencesSection() {
 
         {/* ── 2. DELIVERY CHANNELS (APPLE INSET LIST) ───────────────────── */}
         <div className="divide-y divide-black/[0.04] dark:divide-white/[0.04]">
-          {/* In-App Bell */}
+          {/* Exam Pulse In-App Feed */}
           <div className="flex items-center justify-between px-4 py-3 gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Bell className="w-3.5 h-3.5" />
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Radio className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">In-App Notifications</div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Counter in navigation bar</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Exam Pulse Feed</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Official circulars on dashboard</div>
               </div>
             </div>
 

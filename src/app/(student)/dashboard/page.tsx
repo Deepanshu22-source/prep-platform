@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
   Target,
   BookOpen,
@@ -13,6 +13,7 @@ import {
   TrendingUp,
   Radio,
   Compass,
+  ChevronRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
@@ -34,6 +35,7 @@ import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
 import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
+import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v4";
@@ -74,13 +76,6 @@ function ActivityHeatmapSkeleton() {
   );
 }
 
-const DASHBOARD_TABS: SegmentOption[] = [
-  { id: "practice", label: "Practice Hub", shortLabel: "Practice", icon: <Compass className="w-3.5 h-3.5" /> },
-  { id: "mastery", label: "Subject Mastery", shortLabel: "Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
-  { id: "habits", label: "Habits & Heatmap", shortLabel: "Habits", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-  { id: "pulse", label: "Exam Pulse", shortLabel: "Pulse", icon: <Radio className="w-3.5 h-3.5" /> },
-];
-
 export default function DashboardPage() {
   const { user, loading, targetExam } = useUser();
   const router = useRouter();
@@ -88,6 +83,8 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<string>("practice");
   const [dailyGoal, setDailyGoal] = useState<number>(30);
   const [hasCachedData, setHasCachedData] = useState(false);
+  const [hasUnreadPulse, setHasUnreadPulse] = useState(false);
+  const [urgentNotice, setUrgentNotice] = useState<any>(null);
   const [activityStats, setActivityStats] = useState<ActivityStats>({
     todayCount: 0,
     todayCorrect: 0,
@@ -194,6 +191,72 @@ export default function DashboardPage() {
     loadData(activeId, newGoal, targetExam);
   };
 
+  // Check for unread exam pulse notices and urgent events
+  useEffect(() => {
+    let active = true;
+    getExamScopedUpdatesAction(targetExam, 5)
+      .then((res) => {
+        if (!active || !res.success || !res.data || res.data.length === 0) return;
+        const latest = res.data;
+
+        let readSet = new Set<string>();
+        try {
+          const stored = localStorage.getItem("prepplatform_read_notices");
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) readSet = new Set(parsed);
+          }
+        } catch {}
+
+        const unread = latest.filter((n: any) => !readSet.has(n.id));
+        if (unread.length > 0) {
+          setHasUnreadPulse(true);
+        }
+
+        const critical = latest.find((n: any) => 
+          n.updateType === "ADMIT_CARD" || 
+          n.updateType === "RESULT" || 
+          n.updateType === "EXAM_DATE"
+        );
+        if (critical) {
+          setUrgentNotice(critical);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [targetExam]);
+
+  const handleTabChange = useCallback((id: string) => {
+    setActiveTab(id);
+    if (id === "pulse") {
+      setHasUnreadPulse(false);
+      try {
+        getExamScopedUpdatesAction(targetExam, 5).then((res) => {
+          if (res.success && res.data) {
+            const ids = res.data.map((n: any) => n.id);
+            const stored = localStorage.getItem("prepplatform_read_notices");
+            let existing: string[] = [];
+            if (stored) {
+              try { existing = JSON.parse(stored); } catch {}
+            }
+            const combined = Array.from(new Set([...existing, ...ids]));
+            localStorage.setItem("prepplatform_read_notices", JSON.stringify(combined));
+          }
+        });
+      } catch {}
+    }
+  }, [targetExam]);
+
+  const dashboardTabs: SegmentOption[] = useMemo(() => [
+    { id: "practice", label: "Practice Hub", shortLabel: "Practice", icon: <Compass className="w-3.5 h-3.5" /> },
+    { id: "mastery", label: "Subject Mastery", shortLabel: "Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
+    { id: "habits", label: "Habits & Heatmap", shortLabel: "Habits", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+    { id: "pulse", label: "Exam Pulse", shortLabel: "Pulse", icon: <Radio className="w-3.5 h-3.5" />, hasDot: hasUnreadPulse },
+  ], [hasUnreadPulse]);
+
   const showSkeleton = statsLoading && !hasCachedData;
 
   const rawName =
@@ -242,9 +305,9 @@ export default function DashboardPage() {
       {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────── */}
       <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
         <AppleSegmentedControl
-          options={DASHBOARD_TABS}
+          options={dashboardTabs}
           activeId={activeTab}
-          onChange={(id) => setActiveTab(id)}
+          onChange={handleTabChange}
           size="md"
           className="w-full sm:w-auto"
         />
@@ -272,6 +335,29 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
+            {/* Urgent Bulletin Notice Banner if breaking event detected */}
+            {urgentNotice && hasUnreadPulse && (
+              <button
+                type="button"
+                onClick={() => handleTabChange("pulse")}
+                className="w-full p-2.5 sm:p-3 rounded-2xl bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 text-left flex items-center justify-between gap-3 group transition-all hover:border-amber-500/40 cursor-pointer shadow-xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                    {urgentNotice.updateType.replace("_", " ")}
+                  </span>
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                    {urgentNotice.title}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform shrink-0 flex items-center gap-1">
+                  <span>View in Pulse</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+              </button>
+            )}
+
             {/* 1-Click Resume Practice Hero */}
             <ResumePracticeCard
               targetExam={targetExam}
