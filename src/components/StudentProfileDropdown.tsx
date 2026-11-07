@@ -13,7 +13,8 @@ import {
   LogOut,
   ChevronDown,
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  Smartphone
 } from "lucide-react";
 
 export default function StudentProfileDropdown() {
@@ -178,6 +179,25 @@ export default function StudentProfileDropdown() {
               </div>
               <ExternalLink className="w-3 h-3 text-zinc-400" />
             </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new Event("trigger-pwa-install"));
+                }
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-2.5">
+                <Smartphone className="w-4 h-4 text-blue-500" />
+                <span className="font-medium">Install App</span>
+              </div>
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                PWA
+              </span>
+            </button>
           </div>
 
           {/* Section 4: Sign Out Action */}

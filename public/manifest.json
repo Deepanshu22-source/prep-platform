@@ -1,15 +1,18 @@
 {
   "name": "PrepPlatform — Exam Prep & Mock Tests",
   "short_name": "PrepPlatform",
+  "id": "/",
   "description": "Precision NTA & TCS Mock Test Engine and Rationalized 2026 Syllabus for NEET, JEE, SSC, Railways, and Banking.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
-  "orientation": "portrait-primary",
+  "display_override": ["standalone", "window-controls-overlay", "minimal-ui"],
+  "background_color": "#060813",
+  "theme_color": "#060813",
+  "orientation": "any",
   "lang": "en-IN",
-  "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
+  "categories": ["education", "productivity", "utilities"],
   "icons": [
     {
       "src": "/icons/icon-192x192.png",
@@ -38,9 +41,21 @@
   ],
   "shortcuts": [
     {
+      "name": "Practice Hub",
+      "short_name": "Dashboard",
+      "description": "Resume practice and view today's goal",
+      "url": "/dashboard",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Question Library",
       "short_name": "Library",
-      "description": "Chapter drills and mock test catalog",
+      "description": "Chapter drills and official shift questions",
       "url": "/library",
       "icons": [
         {
@@ -50,9 +65,21 @@
       ]
     },
     {
-      "name": "Error Log",
+      "name": "Full Mock Test",
+      "short_name": "Full Mock",
+      "description": "Full-length official CBT timed simulation",
+      "url": "/exam?type=full",
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "My Mistakes",
       "short_name": "Mistakes",
-      "description": "Review missed questions and AI solutions",
+      "description": "Review missed questions and step-by-step solutions",
       "url": "/error-log",
       "icons": [
         {
@@ -62,8 +89,8 @@
       ]
     },
     {
-      "name": "Analytics",
-      "short_name": "Analytics",
+      "name": "Analysis & Pacing",
+      "short_name": "Analysis",
       "description": "Selection probability & behavioral telemetry",
       "url": "/analytics",
       "icons": [
