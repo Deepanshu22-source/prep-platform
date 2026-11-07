@@ -2,8 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Play, BookOpen, Layers, CheckCircle2, Sparkles, Compass } from "lucide-react";
-import { motion } from "framer-motion";
+import { ArrowRight, Play, Layers } from "lucide-react";
 
 export interface LastPracticedSession {
   examName: string;
@@ -39,11 +38,9 @@ export default function ResumePracticeCard({
     if (typeof window === "undefined") return;
 
     try {
-      // 1. Try reading the exact last practiced session
       const raw = localStorage.getItem("pp_last_practiced");
       if (raw) {
         const parsed: LastPracticedSession = JSON.parse(raw);
-        // Refresh with latest chapter ledger if available
         if (parsed.chapterId) {
           const rawP = localStorage.getItem(`pp_ch_progress_${parsed.chapterId}`);
           if (rawP) {
@@ -59,7 +56,6 @@ export default function ResumePracticeCard({
         return;
       }
 
-      // 2. Fall back to analytics upNext if available
       if (upNextFromAnalytics?.chapter) {
         setSession({
           examName: targetExam,
@@ -76,7 +72,6 @@ export default function ResumePracticeCard({
         return;
       }
 
-      // 3. Fallback default for SSC CGL or target exam
       setSession({
         examName: targetExam,
         type: "chapter",
@@ -94,17 +89,12 @@ export default function ResumePracticeCard({
     }
   }, [targetExam, upNextFromAnalytics]);
 
-  if (!isHydrated || !session) {
-    return (
-      <div className="h-[148px] rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs animate-pulse" />
-    );
-  }
+  if (!isHydrated || !session) return null;
 
   const solved = session.solved || 0;
   const total = session.totalCount || 475;
   const percentage = Math.min(100, Math.round((solved / total) * 100 * 10) / 10);
   const nextQNum = Math.min(total, (session.lastQuestionIndex || solved) + 1);
-  const remaining = Math.max(0, total - solved);
 
   const practiceUrl = session.chapterId
     ? `/exam?type=chapter&chapterId=${encodeURIComponent(session.chapterId)}&startIndex=${Math.max(0, nextQNum - 1)}`
@@ -115,86 +105,58 @@ export default function ResumePracticeCard({
     : `/library?exam=${encodeURIComponent(targetExam)}`;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-500/[0.05] via-indigo-500/[0.03] to-emerald-500/[0.04] dark:from-blue-950/25 dark:via-indigo-950/20 dark:to-emerald-950/15 border border-blue-500/20 dark:border-blue-500/30 p-5 sm:p-6 shadow-xs"
-    >
-      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         
-        {/* Left Info Column */}
-        <div className="space-y-2.5 flex-1 min-w-0">
-          
-          {/* Metadata Badges */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/25 text-[11px] font-mono font-bold uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-              Resume Practice
+        {/* Left: Topic Info */}
+        <div className="space-y-1.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Continue Practice
             </span>
-            <span className="text-zinc-300 dark:text-zinc-700">•</span>
-            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {session.subjectName}
-            </span>
-            <span className="text-zinc-300 dark:text-zinc-700">•</span>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-              {session.examName || targetExam}
-            </span>
+            <span>•</span>
+            <span className="truncate">{session.subjectName}</span>
           </div>
 
-          {/* Chapter Title */}
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-              {session.chapterName}
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              {solved > 0
-                ? `${solved} of ${total} questions completed • ${remaining} remaining in this topic`
-                : `Start practicing official PYQ shift questions for this chapter`}
-            </p>
-          </div>
+          <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight truncate">
+            {session.chapterName}
+          </h2>
 
-          {/* Progress Bar */}
-          <div className="max-w-md space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-zinc-600 dark:text-zinc-400 font-semibold">
-                Progress: {solved} / {total} Qs
-              </span>
-              <span className="text-blue-600 dark:text-blue-400 font-bold">
-                {percentage}%
-              </span>
-            </div>
-            <div className="w-full bg-black/[0.06] dark:bg-white/[0.08] h-2 rounded-full overflow-hidden">
+          <div className="flex items-center gap-3 pt-0.5">
+            <div className="w-48 bg-zinc-100 dark:bg-white/[0.08] h-1.5 rounded-full overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500"
+                className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-500"
                 style={{ width: `${Math.max(3, percentage)}%` }}
               />
             </div>
+            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
+              {solved} / {total} Qs ({percentage}%)
+            </span>
           </div>
-
         </div>
 
-        {/* Right Action Buttons */}
-        <div className="flex sm:flex-col md:flex-row items-center gap-2.5 shrink-0 pt-2 md:pt-0">
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <Link
-            href={practiceUrl}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02] cursor-pointer"
+            href={libraryUrl}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1.5"
           >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Resume (Q#{nextQNum})</span>
-            <ArrowRight className="w-4 h-4" />
+            <Layers className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Chapter Index</span>
           </Link>
 
           <Link
-            href={libraryUrl}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-white dark:bg-white/[0.06] hover:bg-zinc-50 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+            href={practiceUrl}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors inline-flex items-center gap-1.5"
           >
-            <Layers className="w-4 h-4 text-zinc-400" />
-            <span>Chapter Index</span>
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>Resume (Q#{nextQNum})</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
       </div>
-    </motion.div>
+    </div>
   );
 }

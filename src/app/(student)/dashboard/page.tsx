@@ -5,19 +5,12 @@ import {
   Target,
   BookOpen,
   Layers,
-  ArrowRight,
-  Brain,
-  Zap,
+  AlertCircle,
   Flame,
   Calendar,
+  ArrowRight,
   Sparkles,
-  AlertCircle,
-  TrendingUp,
-  Radio,
-  Sliders,
-  Compass,
 } from "lucide-react";
-import { motion } from "framer-motion";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -31,51 +24,10 @@ import {
   ActivityStats,
   ActivityDay,
 } from "@/actions/userActivity";
-import DailyGoalRing from "@/components/DailyGoalRing";
-import ActivityHeatmap from "@/components/ActivityHeatmap";
-import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import HomeSubjectProgress from "@/components/dashboard/HomeSubjectProgress";
-import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
-import { AppleCard } from "@/components/ui";
 
-const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v2";
-
-function DailyGoalRingSkeleton() {
-  return (
-    <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs animate-pulse h-[220px]">
-      <div className="flex flex-col sm:flex-row items-center gap-6">
-        <div className="w-[130px] h-[130px] rounded-full border-8 border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center">
-          <div className="w-12 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
-        </div>
-        <div className="flex-1 w-full space-y-4">
-          <div className="w-28 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded-full" />
-          <div className="w-48 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
-          <div className="w-full max-w-md h-4 bg-black/[0.04] dark:bg-white/[0.05] rounded" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ActivityHeatmapSkeleton() {
-  return (
-    <div className="relative rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6 animate-pulse">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-white/[0.08]">
-        <div className="space-y-2">
-          <div className="w-48 h-5 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
-          <div className="w-72 h-3.5 bg-black/[0.04] dark:bg-white/[0.05] rounded" />
-        </div>
-      </div>
-      <div className="h-32 bg-black/[0.02] dark:bg-white/[0.02] rounded-xl border border-black/[0.06] dark:border-white/[0.06] flex items-center justify-center">
-        <div className="flex items-center gap-2 text-zinc-500 dark:text-white/40 font-mono text-xs">
-          <span className="w-2 h-2 rounded-full bg-[#30D158] animate-ping" />
-          <span>Loading practice consistency matrix...</span>
-        </div>
-      </div>
-    </div>
-  );
-}
+const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v3";
 
 export default function DashboardPage() {
   const { user, loading, targetExam } = useUser();
@@ -96,20 +48,17 @@ export default function DashboardPage() {
     accuracyYear: 0,
     goalAchievedToday: false,
   });
-  const [activityMap, setActivityMap] = useState<Record<string, ActivityDay>>({});
   const [analytics, setAnalytics] = useState<any>(null);
   const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
 
-  // 1. Instant 0ms hydration from localStorage cache
+  // 1. Instant 0ms hydration from cache
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedGoal = localStorage.getItem("user_daily_goal");
       if (savedGoal) {
         const parsed = parseInt(savedGoal, 10);
-        if (!isNaN(parsed) && parsed > 0) {
-          setDailyGoal(parsed);
-        }
+        if (!isNaN(parsed) && parsed > 0) setDailyGoal(parsed);
       }
 
       try {
@@ -118,20 +67,17 @@ export default function DashboardPage() {
           const cached = JSON.parse(cachedRaw);
           if (cached && typeof cached === "object") {
             if (cached.stats) setActivityStats(cached.stats);
-            if (cached.activityMap) setActivityMap(cached.activityMap);
             if (cached.analytics) setAnalytics(cached.analytics);
             if (cached.marksData) setMarksData(cached.marksData);
             setHasCachedData(true);
             setStatsLoading(false);
           }
         }
-      } catch (err) {
-        console.warn("Could not read dashboard cache:", err);
-      }
+      } catch {}
     }
   }, []);
 
-  // 2. Fetch fresh analytics in background
+  // 2. Background fresh fetch
   const loadData = useCallback(
     async (userId: string, currentGoal: number, exam: string) => {
       try {
@@ -143,7 +89,6 @@ export default function DashboardPage() {
 
         if (activityRes.success && activityRes.stats) {
           setActivityStats(activityRes.stats);
-          setActivityMap(activityRes.activityMap || {});
         }
 
         if (anly.success && anly.stats) {
@@ -161,14 +106,11 @@ export default function DashboardPage() {
               JSON.stringify({
                 timestamp: Date.now(),
                 stats: activityRes.stats,
-                activityMap: activityRes.activityMap,
                 analytics: anly.success ? anly : null,
                 marksData: comparative?.success ? comparative : null,
               })
             );
-          } catch {
-            // Ignore storage errors
-          }
+          } catch {}
         }
       } catch (e) {
         console.error("Dashboard data load error:", e);
@@ -189,322 +131,221 @@ export default function DashboardPage() {
 
   const handleGoalChange = (newGoal: number) => {
     setDailyGoal(newGoal);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("user_daily_goal", String(newGoal));
+    }
     if (user?.id) {
       loadData(user.id, newGoal, targetExam);
     }
   };
 
-  const showSkeleton = statsLoading && !hasCachedData;
-
   const rawName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.email?.split("@")[0] ||
     "Aspirant";
-
   const isIdLike = /^[0-9a-zA-Z]{6,}$/.test(rawName) && /\d/.test(rawName);
   const userName = isIdLike
     ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")
     : rawName;
 
-  return (
-    <div className="space-y-7 max-w-6xl mx-auto py-3 font-sans">
-      
-      {/* ── 1. APPLE PAGE HEADER (AIRY, FOCUSED, ZERO CARD FATIGUE) ─────── */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-[#30D158]">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              TCS iON CBT Engine
-            </span>
-            <span className="text-zinc-300 dark:text-zinc-700">•</span>
-            <span className="text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400">
-              {targetExam}
-            </span>
-          </div>
+  const goalPercent = Math.min(100, Math.round((activityStats.todayCount / dailyGoal) * 100));
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-white tracking-tight">
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto py-2 font-sans">
+      
+      {/* ── 1. QUIET HEADER ────────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
             Welcome back, {userName}
           </h1>
-          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Authentic PYQ shift papers, NCERT rationalized syllabus, and real-time pacing telemetry.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span>
           </p>
         </div>
 
-        {/* Top Badges & Library CTA */}
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-semibold text-amber-600 dark:text-amber-400">
-            <Flame className="w-4 h-4 fill-current text-amber-500 dark:text-amber-400" />
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+            <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
             <span>{activityStats.currentStreak} Day Streak</span>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-200 font-mono">
-            <span>{activityStats.todayCount}/{dailyGoal} Qs Target</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono border border-zinc-200/80 dark:border-white/[0.08]">
+            <span>{activityStats.todayCount} / {dailyGoal} Qs Today</span>
           </div>
-
-          <Link
-            href={`/library?exam=${encodeURIComponent(targetExam)}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors"
-          >
-            <span>Practice Library</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
       </div>
 
-      {/* ── 2. HERO: "RESUME PRACTICE" (1-CLICK CONTINUATION OF LATEST SESSION) ─────── */}
+      {/* ── 2. HERO: CONTINUE WHERE YOU LEFT OFF ───────────────────────── */}
       <ResumePracticeCard
         targetExam={targetExam}
         upNextFromAnalytics={analytics?.stats?.upNext}
       />
 
-      {/* ── 3. DUAL HABIT & EXAM READINESS BENTO ROW ───────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      {/* ── 3. PRACTICE MODES (4 MINIMAL TILES, ZERO TEXT CLUTTER) ─────── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         
-        {/* Left 7 cols: Daily Goal Ring */}
-        <div className="lg:col-span-7 h-full">
-          {showSkeleton ? (
-            <DailyGoalRingSkeleton />
-          ) : (
-            <DailyGoalRing
-              stats={activityStats}
-              activityMap={activityMap}
-              userId={user?.id}
-              onGoalChange={handleGoalChange}
-            />
-          )}
-        </div>
-
-        {/* Right 5 cols: Exam Readiness Card */}
-        <div className="lg:col-span-5 h-full">
-          <ExamReadinessCard
-            targetExam={targetExam}
-            totalQuestionsSolved={activityStats.totalQuestionsYear}
-            accuracy={activityStats.accuracyYear}
-            predictedPercentile={analytics?.stats?.probability}
-          />
-        </div>
-
-      </div>
-
-      {/* ── 4. PRIMARY PRACTICE MODES (4 APPLE INTERACTIVE CARDS) ────────────── */}
-      <div className="space-y-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Compass className="w-4 h-4 text-emerald-600 dark:text-[#30D158]" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
-              Choose How You Want to Practice
-            </h2>
+        {/* Full Mock */}
+        <Link
+          href="/exam?type=full"
+          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-3 group"
+        >
+          <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <Target className="w-4 h-4" />
           </div>
-          <span className="text-xs text-zinc-500 dark:text-white/40">
-            Official TCS iON & NTA Pattern
-          </span>
-        </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+              Full Mock
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+              60m • 100 Qs
+            </div>
+          </div>
+        </Link>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          
-          {/* Mode 1: Full Mock */}
-          <Link href="/exam?type=full" className="block h-full group">
-            <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform">
-                    <Target className="w-4 h-4" />
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-500/10 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400">
-                    60m • 100 Qs
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                  Full Mock Test
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  Full-length official pattern timed simulation with AI percentile ranking.
-                </p>
-              </div>
-              <div className="pt-3 text-xs font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
-                <span>Start CBT Mock</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </AppleCard>
-          </Link>
+        {/* Sectional Drill */}
+        <Link
+          href="/exam?type=subject"
+          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-3 group"
+        >
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <BookOpen className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+              Sectional Drill
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+              25m Speed
+            </div>
+          </div>
+        </Link>
 
-          {/* Mode 2: Sectional Drill */}
-          <Link href="/exam?type=subject" className="block h-full group">
-            <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform">
-                    <BookOpen className="w-4 h-4" />
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                    25m • Sectional
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                  Sectional Drill
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  Sectional timer to build speed, eliminate hesitation, and master weak topics.
-                </p>
-              </div>
-              <div className="pt-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <span>Sectional Drill</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </AppleCard>
-          </Link>
+        {/* Chapter Practice */}
+        <Link
+          href={`/library?exam=${encodeURIComponent(targetExam)}`}
+          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-3 group"
+        >
+          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+              Chapter-Wise
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+              NCERT Bank
+            </div>
+          </div>
+        </Link>
 
-          {/* Mode 3: Chapter Practice */}
-          <Link href={`/library?exam=${encodeURIComponent(targetExam)}`} className="block h-full group">
-            <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400 group-hover:scale-105 transition-transform">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                    Chapter-Wise
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                  Chapter Practice
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  Target specific NCERT chapters with instant solutions and shift breakdown.
-                </p>
-              </div>
-              <div className="pt-3 text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                <span>Browse Chapters</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </AppleCard>
-          </Link>
+        {/* My Mistakes */}
+        <Link
+          href="/mistakes"
+          className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-3 group"
+        >
+          <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <AlertCircle className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+              My Mistakes
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+              Error Vault
+            </div>
+          </div>
+        </Link>
 
-          {/* Mode 4: My Mistakes & Vault */}
-          <Link href="/mistakes" className="block h-full group">
-            <AppleCard variant="interactive" padding="md" className="flex flex-col justify-between h-full min-h-[175px] border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="w-9 h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform">
-                    <AlertCircle className="w-4 h-4" />
-                  </div>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-purple-500/10 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400">
-                    Error Vault
-                  </span>
-                </div>
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-                  My Mistakes
-                </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                  Re-attempt incorrectly answered and bookmarked questions with explanations.
-                </p>
-              </div>
-              <div className="pt-3 text-xs font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1">
-                <span>Open Error Vault</span>
-                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </AppleCard>
-          </Link>
-
-        </div>
       </div>
 
-      {/* ── 5. SUBJECT MASTERY & SYLLABUS PROGRESS (MARKS-GRADE DIRECT OVERVIEW) ── */}
+      {/* ── 4. YOUR PROGRESS (MARKS-GRADE SYLLABUS OVERVIEW) ────────────── */}
       <HomeSubjectProgress
         targetExam={targetExam}
         data={marksData}
-        isLoading={statsLoading}
+        isLoading={statsLoading && !hasCachedData}
       />
 
-      {/* ── 6. CONSISTENCY MATRIX & 365-DAY ACTIVITY HEATMAP ────────────────── */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-[#30D158]" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
-              Practice Consistency & Daily Activity
-            </h2>
+      {/* ── 5. TODAY'S TARGET & EXAM COUNTDOWN (COMPACT ROW) ───────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        
+        {/* Card 1: Today's Practice Target */}
+        <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Daily Practice Target
+            </span>
+            <span className="text-xs font-mono font-bold text-zinc-600 dark:text-zinc-300">
+              {activityStats.todayCount} / {dailyGoal} Qs ({goalPercent}%)
+            </span>
           </div>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-            {activityStats.activeDaysCount} Days Active This Year
-          </span>
-        </div>
 
-        {/* 3 Unified Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <AppleCard variant="default" padding="md">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Questions Solved
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
-                {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">questions</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              Total questions practiced in past 365 days
-            </p>
-          </AppleCard>
-
-          <AppleCard variant="default" padding="md">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Average Accuracy
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-[#30D158] tracking-tight">
-                {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">clean answers</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              High accuracy reduces negative marking risk
-            </p>
-          </AppleCard>
-
-          <AppleCard variant="default" padding="md">
-            <span className="text-[11px] text-zinc-500 dark:text-white/50 uppercase tracking-wider font-semibold block mb-1">
-              Active Study Days
-            </span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-[#0A84FF] tracking-tight">
-                {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
-              </span>
-              <span className="text-xs text-zinc-400 dark:text-white/40">days logged</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-white/40 mt-1">
-              Consistent daily practice builds long-term recall
-            </p>
-          </AppleCard>
-        </div>
-
-        {/* 365-Day Activity Heatmap */}
-        {showSkeleton ? (
-          <ActivityHeatmapSkeleton />
-        ) : (
-          <ActivityHeatmap
-            activityMap={activityMap}
-            stats={activityStats}
-          />
-        )}
-      </div>
-
-      {/* ── 7. EXAM PULSE (LIVE OFFICIAL NOTIFICATIONS & BULLETINS) ─────────── */}
-      <div className="space-y-3.5 pt-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-rose-500 animate-pulse" />
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-white">
-              Official Exam Pulse & Notifications
-            </h2>
+          <div className="w-full bg-zinc-100 dark:bg-white/[0.08] h-2 rounded-full overflow-hidden mb-3">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+              style={{ width: `${Math.max(2, goalPercent)}%` }}
+            />
           </div>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            TCS iON / SSC Official Feeds
-          </span>
+
+          <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center gap-1.5">
+              <span>Goal:</span>
+              {[15, 30, 50].map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => handleGoalChange(g)}
+                  className={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors ${
+                    dailyGoal === g
+                      ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold"
+                      : "bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-white/[0.1]"
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+
+            <Link
+              href="/analytics"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              View Analytics ➔
+            </Link>
+          </div>
         </div>
 
-        <ExamPulseWidget targetExam={targetExam} />
+        {/* Card 2: Exam Target Details */}
+        <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Target Exam Session
+            </span>
+            <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+              TCS iON Shift
+            </span>
+          </div>
+
+          <div>
+            <div className="text-sm font-bold text-zinc-900 dark:text-white">
+              {targetExam} 2026
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Sept 15, 2026 • ~312 days remaining
+            </p>
+          </div>
+
+          <div className="pt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 flex items-center justify-between border-t border-zinc-100 dark:border-white/[0.06] mt-3">
+            <span>202 Official Shifts (20,200 Qs)</span>
+            <Link
+              href={`/library?exam=${encodeURIComponent(targetExam)}`}
+              className="text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white font-sans font-medium"
+            >
+              Open Library ➔
+            </Link>
+          </div>
+        </div>
+
       </div>
 
     </div>
