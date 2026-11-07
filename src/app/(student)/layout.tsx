@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
   Library,
+  BarChart2,
   FileWarning,
   Settings,
   Bookmark,
@@ -29,6 +30,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const navItems = [
     { name: "Home", href: "/dashboard", icon: LayoutDashboard },
     { name: "Practice Library", href: "/library", icon: Library },
+    { name: "Analysis", href: "/analytics", icon: BarChart2 },
     { name: "My Mistakes", href: "/error-log", icon: FileWarning },
   ];
 

@@ -3,170 +3,199 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/context/UserContext";
-import { getDashboardAnalytics, getUserPacingAnalyticsAction } from "@/actions/analytics";
-import { Activity, CheckCircle2, Clock, XCircle, HelpCircle, ArrowUpRight } from "lucide-react";
+import {
+  getDashboardAnalytics,
+  getUserPacingAnalyticsAction,
+  getMarksComparativeAnalytics,
+  type MarksComparativeAnalyticsResult
+} from "@/actions/analytics";
+import {
+  Activity,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  HelpCircle,
+  ArrowUpRight,
+  Zap,
+  Target,
+  RotateCcw,
+  Sparkles
+} from "lucide-react";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
+import MarksDetailedAnalysis from "@/components/analytics/MarksDetailedAnalysis";
 import { CognitivePacingReport } from "@/lib/analytics/pacing";
 
 export default function AnalyticsPage() {
   const { user, targetExam, loading: userLoading } = useUser();
   const [analytics, setAnalytics] = useState<any>(null);
   const [pacingReport, setPacingReport] = useState<CognitivePacingReport | null>(null);
-  
-  useEffect(() => {
-    async function fetchAnalytics() {
-      if (!user?.id) return;
-      const [res, pacingRes] = await Promise.all([
-        getDashboardAnalytics(user.id),
-        getUserPacingAnalyticsAction(user.id)
-      ]);
+  const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
-      if (res.hasData) setAnalytics(res.stats);
-      if (pacingRes.hasData && pacingRes.report) {
-        setPacingReport(pacingRes.report);
+  useEffect(() => {
+    async function fetchAllAnalytics() {
+      if (!user?.id) return;
+      setLoading(true);
+      try {
+        const [res, pacingRes, compRes] = await Promise.all([
+          getDashboardAnalytics(user.id),
+          getUserPacingAnalyticsAction(user.id),
+          getMarksComparativeAnalytics(user.id, targetExam)
+        ]);
+
+        if (res.hasData) setAnalytics(res.stats);
+        if (pacingRes.hasData && pacingRes.report) {
+          setPacingReport(pacingRes.report);
+        }
+        if (compRes.success) {
+          setMarksData(compRes);
+        }
+      } catch (err) {
+        console.error("Failed to fetch analytics:", err);
+      } finally {
+        setLoading(false);
       }
     }
-    fetchAnalytics();
-  }, [user]);
+    fetchAllAnalytics();
+  }, [user, targetExam]);
 
-  if (userLoading || (!analytics && !pacingReport)) {
+  if (userLoading || loading) {
     return (
       <div className="min-h-full pb-32 p-6 flex flex-col items-center justify-center pt-24 font-sans">
-        {!analytics && !userLoading && (
-          <div className="glass-panel rounded-3xl p-8 text-center max-w-md shadow-2xl border border-black/[0.08] dark:border-white/[0.08]">
-            <div className="w-12 h-12 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center mx-auto mb-4 text-zinc-700 dark:text-zinc-300">
-              <Activity className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-            </div>
-            <h3 className="text-xl font-bold text-zinc-900 dark:text-white mb-2">No Test Telemetry Yet</h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-6 leading-relaxed">
-              Complete any chapter test or full-length mock in the Library to generate Mathongo-grade Behavioral Buckets and Predictive Selection Probability.
-            </p>
-            <Link
-              href="/library"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-md cursor-pointer"
-            >
-              <span>Go to Question Library</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        )}
+        <div className="w-8 h-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin mb-4" />
+        <p className="text-xs text-zinc-500 font-medium">Calibrating attempt telemetry...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-full pb-32 max-w-6xl mx-auto px-4 pt-6 font-sans">
+    <div className="min-h-full pb-36 max-w-5xl mx-auto px-4 sm:px-6 pt-6 font-sans space-y-8">
       
-      {/* Header */}
-      <div className="mb-8">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] text-[11px] font-mono text-zinc-600 dark:text-zinc-400 mb-2 font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          {targetExam || "AI Insight Center"}
+      {/* ── 1. CLEAN APPLE / MARKS-STYLE HEADER STRIP ────── */}
+      <div className="text-center sm:text-left border-b border-zinc-200/80 dark:border-white/[0.08] pb-6">
+        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-500/20 text-[11px] font-mono text-blue-600 dark:text-blue-400 mb-2 font-bold">
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+          {targetExam || "Official PYQ Engine"}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-900 dark:text-white">Performance Analytics</h1>
-        <p className="text-zinc-600 dark:text-zinc-400 text-xs mt-1">Real-time accuracy calibration, behavioral time-bucketing, and cognitive pacing telemetry.</p>
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+          Analysis
+        </h1>
+        <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-1">
+          Analysis of your attempted PYQs and syllabus coverage
+        </p>
       </div>
 
-      {/* Primary KPI Grid */}
-      {analytics && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          {/* Predictive Probability Card */}
-          <div className="md:col-span-2 glass-panel rounded-2xl p-7 flex flex-col justify-between shadow-xl">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 font-semibold">
-                  Predictive Selection Probability
-                </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
-                  AIR Heuristic
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-2">
-                <span className="text-6xl sm:text-7xl font-bold tracking-tight text-zinc-900 dark:text-white font-mono">
-                  {analytics.probability}%
-                </span>
-              </div>
-            </div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-6 leading-relaxed max-w-lg">
-              Calculated across {analytics.totalQuestions} questions with {analytics.accuracy}% accuracy, penalized for overtime drift and blind guesswork.
+      {/* ── 2. MARKS-STYLE SERENE DASHBOARD (PROGRESS + 3 BAR CHARTS) ────── */}
+      {marksData && (
+        <MarksDetailedAnalysis data={marksData} targetExam={targetExam || "Official"} />
+      )}
+
+      {/* ── 3. PREPPLATFORM KILLER DIAGNOSTICS: COGNITIVE PACING RADAR ────── */}
+      <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-6">
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 mb-1">
+            <Zap className="w-4 h-4 fill-current" />
+            <span>Deep Cognitive Telemetry</span>
+          </div>
+          <h3 className="text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+            Cognitive Pacing & Behavioral Breakdown
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Real-time speed vs. accuracy calibration and blind guesswork detection against TCS & NTA cognitive benchmark thresholds.
+          </p>
+        </div>
+
+        {/* Pacing Quadrant Chart */}
+        {pacingReport ? (
+          <div className="mb-6">
+            <PacingQuadrantChart report={pacingReport} />
+          </div>
+        ) : (
+          <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-dashed border-zinc-200 dark:border-white/[0.08] text-center">
+            <Activity className="w-6 h-6 text-zinc-400 mx-auto mb-2" />
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+              Solve at least 5 questions in any Chapter Sprint to unlock your Speed vs. Accuracy Pacing Quadrant.
             </p>
           </div>
+        )}
 
-          {/* Mini Stats Column */}
-          <div className="space-y-4">
-            <div className="glass-panel rounded-2xl p-6 shadow-xl">
-              <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 font-semibold">
-                Raw Accuracy
+        {/* Behavioral Buckets Section */}
+        {analytics?.buckets && (
+          <div>
+            <div className="mb-3">
+              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
+                Behavioral Time Buckets
               </span>
-              <p className="text-3xl font-bold text-zinc-900 dark:text-white font-mono mt-2">{analytics.accuracy}%</p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Across all attempted chapters</p>
             </div>
 
-            <div className="glass-panel rounded-2xl p-6 shadow-xl">
-              <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 font-semibold">
-                Total Mocks Taken
-              </span>
-              <p className="text-3xl font-bold text-zinc-900 dark:text-white font-mono mt-2">{analytics.totalAttempts}</p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Full, sectional & chapter tests</p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Perfect</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                </div>
+                <p className="text-[10px] text-zinc-400 mb-3">Correct &lt; Ideal Time</p>
+                <p className="text-2xl sm:text-3xl font-bold text-emerald-500 font-mono">
+                  {analytics.buckets.perfect}
+                </p>
+              </div>
+
+              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Overtime</span>
+                  <Clock className="w-4 h-4 text-amber-500" />
+                </div>
+                <p className="text-[10px] text-zinc-400 mb-3">Correct &gt; Ideal Time</p>
+                <p className="text-2xl sm:text-3xl font-bold text-amber-500 font-mono">
+                  {analytics.buckets.overtime}
+                </p>
+              </div>
+
+              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Wasted</span>
+                  <XCircle className="w-4 h-4 text-rose-500" />
+                </div>
+                <p className="text-[10px] text-zinc-400 mb-3">Wrong &gt; Ideal Time</p>
+                <p className="text-2xl sm:text-3xl font-bold text-rose-500 font-mono">
+                  {analytics.buckets.wasted}
+                </p>
+              </div>
+
+              <div className="bg-white dark:bg-[#12131A] rounded-2xl p-4 sm:p-5 border border-zinc-200/80 dark:border-white/[0.08] shadow-xs">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Blind Guess</span>
+                  <HelpCircle className="w-4 h-4 text-orange-500" />
+                </div>
+                <p className="text-[10px] text-zinc-400 mb-3">Wrong &lt; Cognitive Floor</p>
+                <p className="text-2xl sm:text-3xl font-bold text-orange-500 font-mono">
+                  {analytics.buckets.blindGuess}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* KILLER FEATURE PHASE 3: Cognitive Pacing Matrix & Blind Guess Radar */}
-      {pacingReport && (
-        <div className="mb-10">
-          <PacingQuadrantChart report={pacingReport} />
-        </div>
-      )}
-
-      {/* Behavioral Buckets Section */}
-      {analytics?.buckets && (
-        <div className="mt-10">
-          <div className="mb-4">
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-white tracking-tight">Behavioral Time Breakdown</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">Categorization of your answers against NTA & TCS cognitive benchmark thresholds.</p>
+        {/* Actionable Re-attempt Weak Areas Banner */}
+        <div className="bg-gradient-to-r from-rose-50 to-orange-50 dark:from-rose-950/20 dark:to-orange-950/20 rounded-2xl p-5 border border-rose-200/80 dark:border-rose-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm font-bold text-rose-950 dark:text-rose-200">
+              Recover Lost Marks From Wasted & Guess Questions
+            </h4>
+            <p className="text-xs text-rose-800/80 dark:text-rose-300/80 mt-0.5">
+              Launch an immediate adaptive sprint targeting only your incorrect & overtime questions.
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-panel rounded-2xl p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-white">Perfect</span>
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
-              </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-4">Correct &lt; Ideal Time</p>
-              <p className="text-3xl font-bold text-emerald-500 dark:text-emerald-400 font-mono">{analytics.buckets.perfect}</p>
-            </div>
-
-            <div className="glass-panel rounded-2xl p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-white">Overtime</span>
-                <Clock className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-4">Correct &gt; Ideal Time</p>
-              <p className="text-3xl font-bold text-amber-500 dark:text-amber-400 font-mono">{analytics.buckets.overtime}</p>
-            </div>
-
-            <div className="glass-panel rounded-2xl p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-white">Wasted</span>
-                <XCircle className="w-4 h-4 text-rose-500 dark:text-rose-400" />
-              </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-4">Wrong &gt; Ideal Time</p>
-              <p className="text-3xl font-bold text-rose-500 dark:text-rose-400 font-mono">{analytics.buckets.wasted}</p>
-            </div>
-
-            <div className="glass-panel rounded-2xl p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-white">Blind Guess</span>
-                <HelpCircle className="w-4 h-4 text-orange-500 dark:text-orange-400" />
-              </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-4">Wrong &lt; Cognitive Floor</p>
-              <p className="text-3xl font-bold text-orange-500 dark:text-orange-400 font-mono">{analytics.buckets.blindGuess}</p>
-            </div>
-          </div>
+          <Link
+            href="/error-log"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Open Mistake Vault</span>
+          </Link>
         </div>
-      )}
+
+      </div>
 
     </div>
   );

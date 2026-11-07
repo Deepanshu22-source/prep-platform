@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
@@ -27,7 +28,8 @@ import {
   Search,
   BookOpen,
   RotateCcw,
-  Sparkles
+  Sparkles,
+  Play
 } from "lucide-react";
 
 interface ChapterQuestionsViewProps {
@@ -619,16 +621,28 @@ export default function ChapterQuestionsView({
           </main>
         </div>
 
-        {/* ── 7. FLOATING BOTTOM ANALYSIS PILL (MATCHING MARKS APP) ────── */}
+        {/* ── 7. FLOATING BOTTOM BAR (ANALYSIS & PRACTICE QUICK CAPSULE) ────── */}
         <div className="fixed bottom-5 inset-x-0 flex justify-center z-40 pointer-events-none">
-          <button
-            type="button"
-            onClick={() => handleStartPractice(solvedCount)}
-            className="pointer-events-auto px-5 py-2.5 rounded-full bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/20 text-zinc-900 dark:text-white font-bold text-xs shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <BarChart2 className="w-4 h-4 text-blue-500" />
-            <span>Analysis & Pacing ({solvedCount}/{total} Solved)</span>
-          </button>
+          <div className="pointer-events-auto flex items-center bg-white/95 dark:bg-[#12131A]/95 backdrop-blur-xl border border-zinc-200 dark:border-white/20 rounded-full shadow-2xl p-1 gap-1">
+            <Link
+              href="/analytics"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <BarChart2 className="w-4 h-4 text-blue-500" />
+              <span>Analysis & Pacing ({solvedCount}/{total})</span>
+            </Link>
+
+            <span className="w-px h-4 bg-zinc-200 dark:bg-white/10" />
+
+            <button
+              type="button"
+              onClick={() => handleStartPractice(solvedCount)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{solvedCount > 0 ? `Resume (Q#${solvedCount + 1})` : "Practice"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

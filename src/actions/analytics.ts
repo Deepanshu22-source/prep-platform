@@ -255,3 +255,278 @@ export async function getUserPacingAnalyticsAction(userId: string) {
     return { success: false, hasData: false, error: error?.message || "Failed to load pacing analytics", report: null };
   }
 }
+
+export interface SubjectProgressItem {
+  id: string;
+  name: string;
+  attempted: number;
+  total: number;
+  percentage: number;
+  accuracy: number;
+  color: string;
+}
+
+export interface MetricPeriodItem {
+  label: string;
+  attempted: number;
+  timePerQ: number; // in seconds
+  accuracy: number; // percentage
+  isCurrent: boolean;
+}
+
+export interface MarksComparativeAnalyticsResult {
+  success: boolean;
+  hasData: boolean;
+  targetExam: string;
+  overall: {
+    totalAttempted: number;
+    totalBankQuestions: number;
+    percentage: number;
+  };
+  subjects: SubjectProgressItem[];
+  detailedAnalysis: {
+    weekly: Record<string, MetricPeriodItem[]>;
+    monthly: Record<string, MetricPeriodItem[]>;
+    currentWeeklyHighlight: {
+      attempted: number;
+      timePerQ: number;
+      accuracy: number;
+    };
+    currentMonthlyHighlight: {
+      attempted: number;
+      timePerQ: number;
+      accuracy: number;
+    };
+  };
+}
+
+export async function getMarksComparativeAnalytics(
+  userId: string,
+  targetExam: string = "SSC CGL (Tier 1)"
+): Promise<MarksComparativeAnalyticsResult> {
+  try {
+    const rawTarget = targetExam || "SSC CGL (Tier 1)";
+    const normalizedTarget = decodeURIComponent(rawTarget).replace(/_/g, " ").trim();
+
+    // 1. Resolve Exam Phase & Subjects
+    const phase = await prisma.examPhase.findFirst({
+      where: {
+        OR: [
+          { name: { equals: normalizedTarget, mode: "insensitive" } },
+          { name: { contains: normalizedTarget, mode: "insensitive" } },
+          { name: { contains: rawTarget, mode: "insensitive" } }
+        ]
+      },
+      include: {
+        subjects: {
+          include: {
+            _count: { select: { questions: true } }
+          }
+        }
+      }
+    });
+
+    const subjects = phase?.subjects || [];
+    const subjectIds = new Set(subjects.map(s => s.id));
+
+    // 2. Fetch User Attempts & Telemetry
+    const attempts = await prisma.attempt.findMany({
+      where: { userId },
+      select: {
+        createdAt: true,
+        telemetry: {
+          select: {
+            timeSpent: true,
+            isCorrect: true,
+            question: {
+              select: {
+                id: true,
+                difficulty: true,
+                subjectId: true,
+                subject: { select: { id: true, name: true } }
+              }
+            }
+          }
+        }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+
+    // 3. Calculate Subject Mastery & Overall Progress
+    const subjectStats: Record<string, { attempted: number; correct: number }> = {};
+    for (const s of subjects) {
+      subjectStats[s.id] = { attempted: 0, correct: 0 };
+    }
+
+    let totalAttempted = 0;
+    const totalBankQuestions = subjects.reduce((sum, s) => sum + s._count.questions, 0);
+
+    for (const a of attempts) {
+      for (const t of a.telemetry) {
+        const sId = t.question?.subjectId;
+        if (sId && subjectStats[sId]) {
+          subjectStats[sId].attempted++;
+          if (t.isCorrect) subjectStats[sId].correct++;
+          totalAttempted++;
+        }
+      }
+    }
+
+    const defaultColors = ["#F97316", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
+    const subjectsResult: SubjectProgressItem[] = subjects.map((s, idx) => {
+      const stats = subjectStats[s.id] || { attempted: 0, correct: 0 };
+      const pct = s._count.questions > 0 ? (stats.attempted / s._count.questions) * 100 : 0;
+      const acc = stats.attempted > 0 ? Math.round((stats.correct / stats.attempted) * 100) : 0;
+      
+      let color = defaultColors[idx % defaultColors.length];
+      const lower = s.name.toLowerCase();
+      if (lower.includes("physic") || lower.includes("quant")) color = "#F97316"; // Orange
+      else if (lower.includes("chem") || lower.includes("reason")) color = "#10B981"; // Green
+      else if (lower.includes("math") || lower.includes("comprehension") || lower.includes("english")) color = "#3B82F6"; // Blue
+      else if (lower.includes("aware") || lower.includes("general")) color = "#8B5CF6"; // Purple
+
+      return {
+        id: s.id,
+        name: s.name,
+        attempted: stats.attempted,
+        total: s._count.questions,
+        percentage: Number(pct.toFixed(2)),
+        accuracy: acc,
+        color
+      };
+    });
+
+    const overallPercentage = totalBankQuestions > 0 ? Number(((totalAttempted / totalBankQuestions) * 100).toFixed(2)) : 0;
+
+    // 4. Calculate 4-Week and 4-Month Temporal Comparisons
+    const now = new Date();
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    // 4 Weekly intervals ending today
+    const weeklyIntervals: { label: string; start: Date; end: Date; isCurrent: boolean }[] = [];
+    for (let i = 3; i >= 0; i--) {
+      const end = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
+      const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const label = `${start.getDate()} ${monthNames[start.getMonth()]}-${end.getDate()} ${monthNames[end.getMonth()]}`;
+      weeklyIntervals.push({ label, start, end, isCurrent: i === 0 });
+    }
+
+    // 4 Monthly intervals ending current month
+    const monthlyIntervals: { label: string; start: Date; end: Date; isCurrent: boolean }[] = [];
+    for (let i = 3; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const start = new Date(d.getFullYear(), d.getMonth(), 1);
+      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+      const label = `${monthNames[d.getMonth()]}`;
+      monthlyIntervals.push({ label, start, end, isCurrent: i === 0 });
+    }
+
+    const difficulties = ["ALL", "EASY", "MEDIUM", "HARD"];
+    const weeklyResult: Record<string, MetricPeriodItem[]> = {};
+    const monthlyResult: Record<string, MetricPeriodItem[]> = {};
+
+    for (const diff of difficulties) {
+      weeklyResult[diff] = weeklyIntervals.map(interval => {
+        let count = 0;
+        let totalTime = 0;
+        let correct = 0;
+
+        for (const a of attempts) {
+          const aDate = new Date(a.createdAt);
+          if (aDate >= interval.start && aDate <= interval.end) {
+            for (const t of a.telemetry) {
+              if (diff === "ALL" || t.question.difficulty === diff) {
+                count++;
+                totalTime += t.timeSpent || 0;
+                if (t.isCorrect) correct++;
+              }
+            }
+          }
+        }
+
+        return {
+          label: interval.label,
+          attempted: count,
+          timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
+          accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
+          isCurrent: interval.isCurrent
+        };
+      });
+
+      monthlyResult[diff] = monthlyIntervals.map(interval => {
+        let count = 0;
+        let totalTime = 0;
+        let correct = 0;
+
+        for (const a of attempts) {
+          const aDate = new Date(a.createdAt);
+          if (aDate >= interval.start && aDate <= interval.end) {
+            for (const t of a.telemetry) {
+              if (diff === "ALL" || t.question.difficulty === diff) {
+                count++;
+                totalTime += t.timeSpent || 0;
+                if (t.isCorrect) correct++;
+              }
+            }
+          }
+        }
+
+        return {
+          label: interval.label,
+          attempted: count,
+          timePerQ: count > 0 ? Math.round(totalTime / count) : 0,
+          accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
+          isCurrent: interval.isCurrent
+        };
+      });
+    }
+
+    // Determine current highlights (fallback to last active period if current week is zero)
+    const currentWeekItem = weeklyResult["ALL"][3];
+    const prevActiveWeek = [...weeklyResult["ALL"]].reverse().find(w => w.attempted > 0) || currentWeekItem;
+    
+    const currentMonthItem = monthlyResult["ALL"][3];
+    const prevActiveMonth = [...monthlyResult["ALL"]].reverse().find(m => m.attempted > 0) || currentMonthItem;
+
+    return {
+      success: true,
+      hasData: attempts.length > 0 || totalBankQuestions > 0,
+      targetExam: phase?.name || normalizedTarget,
+      overall: {
+        totalAttempted,
+        totalBankQuestions,
+        percentage: overallPercentage
+      },
+      subjects: subjectsResult,
+      detailedAnalysis: {
+        weekly: weeklyResult,
+        monthly: monthlyResult,
+        currentWeeklyHighlight: {
+          attempted: currentWeekItem.attempted > 0 ? currentWeekItem.attempted : prevActiveWeek.attempted,
+          timePerQ: currentWeekItem.attempted > 0 ? currentWeekItem.timePerQ : prevActiveWeek.timePerQ,
+          accuracy: currentWeekItem.attempted > 0 ? currentWeekItem.accuracy : prevActiveWeek.accuracy
+        },
+        currentMonthlyHighlight: {
+          attempted: currentMonthItem.attempted > 0 ? currentMonthItem.attempted : prevActiveMonth.attempted,
+          timePerQ: currentMonthItem.attempted > 0 ? currentMonthItem.timePerQ : prevActiveMonth.timePerQ,
+          accuracy: currentMonthItem.attempted > 0 ? currentMonthItem.accuracy : prevActiveMonth.accuracy
+        }
+      }
+    };
+  } catch (error: any) {
+    console.error("getMarksComparativeAnalytics Error:", error);
+    return {
+      success: false,
+      hasData: false,
+      targetExam,
+      overall: { totalAttempted: 0, totalBankQuestions: 0, percentage: 0 },
+      subjects: [],
+      detailedAnalysis: {
+        weekly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },
+        monthly: { ALL: [], EASY: [], MEDIUM: [], HARD: [] },
+        currentWeeklyHighlight: { attempted: 0, timePerQ: 0, accuracy: 0 },
+        currentMonthlyHighlight: { attempted: 0, timePerQ: 0, accuracy: 0 }
+      }
+    };
+  }
+}
