@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import ThemeToggle from "@/components/ThemeToggle";
-import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 import StudentSidebar from "@/components/StudentSidebar";
 import { Menu } from "lucide-react";
 
@@ -119,7 +118,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                 </button>
 
                 {/* Active Goal Pill (Visible on Both Mobile & Desktop) */}
-                <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] px-2.5 py-1.5 rounded-full transition-colors shadow-xs max-w-[175px] xs:max-w-[210px] sm:max-w-[260px]">
+                <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] px-2.5 py-1.5 rounded-full transition-colors shadow-xs max-w-[220px] xs:max-w-[245px] sm:max-w-[280px]">
                   <span className="text-[9px] font-bold text-zinc-400 dark:text-white/40 uppercase tracking-wider hidden xs:inline">
                     GOAL:
                   </span>
@@ -133,10 +132,9 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                 </div>
               </div>
 
-              {/* Right: Theme Switcher & Unified Profile Popover */}
-              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              {/* Right: Quick 1-Tap Theme Switcher */}
+              <div className="flex items-center shrink-0">
                 <ThemeToggle variant="toggle" />
-                <StudentProfileDropdown />
               </div>
             </div>
           </header>

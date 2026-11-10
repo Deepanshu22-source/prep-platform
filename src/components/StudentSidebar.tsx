@@ -13,7 +13,6 @@ import {
   Zap,
   Radio,
   Users,
-  Settings,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
+import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 
 interface NavItem {
   name: string;
@@ -54,13 +54,6 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
-
-const FOOTER_ITEM: NavItem = {
-  name: "Account Settings",
-  href: "/settings",
-  icon: Settings,
-  accent: "emerald",
-};
 
 function isItemActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/";
@@ -189,14 +182,9 @@ function SidebarBody({
         ))}
       </div>
 
-      {/* Bottom Footer Link */}
+      {/* Bottom Profile Account Dock */}
       <div className="shrink-0 p-3 border-t border-black/[0.06] dark:border-white/[0.06]">
-        <SidebarNavRow
-          item={FOOTER_ITEM}
-          pathname={pathname}
-          compact={compact}
-          onSelect={onSelect}
-        />
+        <StudentProfileDropdown compact={compact} onNavigate={onSelect} />
       </div>
     </div>
   );

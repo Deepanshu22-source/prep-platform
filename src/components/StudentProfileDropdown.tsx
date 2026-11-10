@@ -2,33 +2,44 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import { getUserProfile } from "@/actions/user";
 import { createClient } from "@/utils/supabase/client";
 import {
   Settings,
-  Bookmark,
   Shield,
   LogOut,
-  ChevronDown,
-  Sparkles,
+  ChevronsUpDown,
   ExternalLink,
-  Smartphone
+  Smartphone,
 } from "lucide-react";
 
-export default function StudentProfileDropdown() {
-  const { user, loading, targetExam } = useUser();
+interface StudentProfileDropdownProps {
+  compact?: boolean;
+  onNavigate?: () => void;
+}
+
+/**
+ * Student profile account dock anchored at the footer of StudentSidebar.
+ * Supports both expanded/mobile-drawer upward popovers and compact desktop rail popovers.
+ */
+export default function StudentProfileDropdown({
+  compact = false,
+  onNavigate,
+}: StudentProfileDropdownProps) {
+  const { user, targetExam } = useUser();
   const [isOpen, setIsOpen] = useState(false);
   const [coins, setCoins] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const pathname = usePathname() || "";
   const supabase = React.useMemo(() => createClient(), []);
 
   // Hydrate user coins
   useEffect(() => {
     if (user?.id) {
-      getUserProfile(user.id).then(res => {
+      getUserProfile(user.id).then((res) => {
         if (res?.walletCoins !== undefined) {
           setCoins(res.walletCoins);
         }
@@ -36,23 +47,37 @@ export default function StudentProfileDropdown() {
     }
   }, [user]);
 
-  // Handle outside clicks to close popover
+  // Handle outside clicks and Escape key to close popover
   useEffect(() => {
+    if (!isOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
     }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
+  const handleLinkAction = () => {
+    setIsOpen(false);
+    onNavigate?.();
+  };
+
   const handleSignOut = async () => {
     setIsOpen(false);
+    onNavigate?.();
     try {
       await supabase.auth.signOut();
       router.push("/login");
@@ -73,30 +98,19 @@ export default function StudentProfileDropdown() {
     "DE"
   ).toUpperCase();
 
-  return (
-    <div className="relative" ref={dropdownRef}>
-      {/* ── TRIGGER BUTTON (APPLE GLASS CAPSULE) ──── */}
-      <button
-        type="button"
-        onClick={() => setIsOpen(prev => !prev)}
-        className="flex items-center gap-1.5 p-1 pr-2 rounded-full bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.2] dark:hover:border-white/[0.2] transition-all cursor-pointer shadow-xs group"
-        aria-label="User Profile Menu"
-        aria-expanded={isOpen}
-      >
-        <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center font-bold text-[11px] shadow-xs group-hover:scale-105 transition-transform">
-          {initials}
-        </div>
-        <ChevronDown
-          className={`w-3 h-3 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-transform duration-200 ${
-            isOpen ? "rotate-180" : ""
-          }`}
-        />
-      </button>
+  const isSettingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
 
-      {/* ── POPOVER MENU (APPLE HIG SURFACE) ──── */}
+  return (
+    <div className="relative w-full" ref={dropdownRef}>
+      {/* ── UPWARD POPOVER MENU (APPLE HIG SURFACE) ──── */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white/95 dark:bg-[#12141c]/95 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-2xl p-2.5 z-50 text-xs font-sans divide-y divide-black/[0.06] dark:divide-white/[0.06] animate-in fade-in-0 zoom-in-95 duration-150">
-          
+        <div
+          className={`absolute z-50 rounded-2xl bg-white/95 dark:bg-[#12141c]/95 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-2xl p-2.5 text-xs font-sans divide-y divide-black/[0.06] dark:divide-white/[0.06] animate-in fade-in-0 zoom-in-95 duration-150 ${
+            compact
+              ? "left-full bottom-0 ml-3 w-72"
+              : "bottom-full left-0 right-0 mb-2"
+          }`}
+        >
           {/* Section 1: User Identity & Active Goal */}
           <div className="pb-2.5 px-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -113,53 +127,41 @@ export default function StudentProfileDropdown() {
               </p>
             )}
             <div className="flex items-center gap-1.5 mt-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              <span className="truncate">Active Goal: {targetExam || "Exam Prep"}</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="truncate">Goal: {targetExam || "Exam Prep"}</span>
             </div>
           </div>
 
           {/* Section 2: Wallet Coins Card */}
           <div className="py-2.5">
-            <div className="p-3 rounded-xl bg-amber-500/[0.08] dark:bg-amber-500/[0.12] border border-amber-500/20 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="text-base">🪙</span>
-                <div>
-                  <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    {coins.toLocaleString()} Practice Coins
+            <div className="p-2.5 rounded-xl bg-amber-500/[0.08] dark:bg-amber-500/[0.12] border border-amber-500/20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-base shrink-0">🪙</span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-amber-900 dark:text-amber-200 truncate">
+                    {coins.toLocaleString()} Coins
                   </div>
-                  <div className="text-[10px] text-amber-700/80 dark:text-amber-300/70">
-                    Earn coins on daily test sprints
+                  <div className="text-[10px] text-amber-700/80 dark:text-amber-300/70 truncate">
+                    Daily sprint rewards
                   </div>
                 </div>
               </div>
               <Link
                 href="/exam?type=chapter&submode=drill"
-                onClick={() => setIsOpen(false)}
-                className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer"
+                onClick={handleLinkAction}
+                className="text-[10px] font-mono font-bold px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer shrink-0"
               >
                 Sprint →
               </Link>
             </div>
           </div>
 
-          {/* Section 3: Navigation Destinations */}
+          {/* Section 3: Account & Utility Actions */}
           <div className="py-1.5 space-y-0.5">
             <Link
-              href="/vault"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <Bookmark className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
-                <span className="font-medium">Saved Questions</span>
-              </div>
-              <span className="text-[10px] font-mono text-zinc-400">/vault</span>
-            </Link>
-
-            <Link
               href="/settings"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+              onClick={handleLinkAction}
+              className="flex items-center justify-between px-3 min-h-[44px] py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <Settings className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
@@ -170,8 +172,8 @@ export default function StudentProfileDropdown() {
 
             <Link
               href="/admin"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+              onClick={handleLinkAction}
+              className="flex items-center justify-between px-3 min-h-[44px] py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <Shield className="w-4 h-4 text-emerald-500" />
@@ -184,11 +186,12 @@ export default function StudentProfileDropdown() {
               type="button"
               onClick={() => {
                 setIsOpen(false);
+                onNavigate?.();
                 if (typeof window !== "undefined") {
                   window.dispatchEvent(new Event("trigger-pwa-install"));
                 }
               }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer text-left"
+              className="w-full flex items-center justify-between px-3 min-h-[44px] py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-2.5">
                 <Smartphone className="w-4 h-4 text-blue-500" />
@@ -205,15 +208,55 @@ export default function StudentProfileDropdown() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors font-medium cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 min-h-[44px] py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors font-medium cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
             </button>
           </div>
-
         </div>
       )}
+
+      {/* ── TRIGGER DOCK IN SIDEBAR FOOTER ──── */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-label="Account profile menu"
+        aria-expanded={isOpen}
+        title={compact ? rawName : undefined}
+        className={`w-full flex items-center ${
+          compact ? "justify-center p-1.5" : "justify-between gap-2.5 px-2.5 py-2"
+        } min-h-[48px] rounded-xl border transition-all cursor-pointer group select-none ${
+          isOpen || isSettingsActive
+            ? "bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border-emerald-500/25 shadow-2xs"
+            : "bg-zinc-50/80 dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.08] hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:border-black/[0.14] dark:hover:border-white/[0.16]"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center font-bold text-[11px] shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+            {initials}
+          </div>
+          {!compact && (
+            <div className="min-w-0 text-left">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate leading-tight">
+                  {rawName}
+                </span>
+                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold shrink-0">
+                  PRO
+                </span>
+              </div>
+              <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
+                🪙 {coins.toLocaleString()} coins
+              </div>
+            </div>
+          )}
+        </div>
+
+        {!compact && (
+          <ChevronsUpDown className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 shrink-0 transition-colors" />
+        )}
+      </button>
     </div>
   );
 }
