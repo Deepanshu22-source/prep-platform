@@ -1,42 +1,88 @@
 "use client";
 
-import React from "react";
-import Link from "next/link";
+import React, { useState, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudentProfileDropdown from "@/components/StudentProfileDropdown";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  LayoutDashboard,
-  Library,
-  BarChart2,
-  FileWarning,
-  Settings,
-  Bookmark,
-  Shield,
-  Zap,
-  ChevronDown,
-} from "lucide-react";
+import StudentSidebar from "@/components/StudentSidebar";
+import { Menu } from "lucide-react";
+
+const SIDEBAR_COLLAPSED_KEY = "prepplatform_sidebar_collapsed";
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, loading, targetExam, setTargetExam } = useUser();
+  const { targetExam, setTargetExam } = useUser();
 
   const isExamPage = pathname === "/exam" || pathname?.startsWith("/exam");
 
-  const navItems = [
-    { name: "Home", href: "/dashboard", icon: LayoutDashboard },
-    { name: "Practice Library", href: "/library", icon: Library },
-    { name: "Analysis", href: "/analytics", icon: BarChart2 },
-    { name: "My Mistakes", href: "/error-log", icon: FileWarning },
-  ];
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  });
+
+  const handleCloseMobileSidebar = useCallback(() => {
+    setMobileSidebarOpen(false);
+  }, []);
+
+  const handleToggleCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Support natural left-edge swipe right on mobile to open sidebar drawer
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (isExamPage || mobileSidebarOpen || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      if (touch.clientX <= 28) {
+        touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+      } else {
+        touchStartRef.current = null;
+      }
+    },
+    [isExamPage, mobileSidebarOpen]
+  );
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || isExamPage || mobileSidebarOpen || e.changedTouches.length !== 1) return;
+
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (dx > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        setMobileSidebarOpen(true);
+      }
+    },
+    [isExamPage, mobileSidebarOpen]
+  );
 
   return (
-    <div className={`min-h-screen text-zinc-900 dark:text-zinc-100 selection:bg-[#30D158]/20 selection:text-[#30D158] font-sans flex flex-col relative overflow-x-hidden transition-colors duration-150 ${
-      isExamPage ? "bg-white dark:bg-[#060813]" : "bg-[#F2F2F7] dark:bg-[#060813]"
-    }`}>
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className={`min-h-screen text-zinc-900 dark:text-zinc-100 selection:bg-[#30D158]/20 selection:text-[#30D158] font-sans flex flex-col lg:flex-row relative overflow-x-clip transition-colors duration-150 ${
+        isExamPage ? "bg-white dark:bg-[#060813]" : "bg-[#F2F2F7] dark:bg-[#060813]"
+      }`}
+    >
       {/* Subtle Ambient Glow Mesh */}
       {!isExamPage && (
         <>
@@ -44,147 +90,67 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           <div className="absolute top-48 right-12 w-80 h-80 blur-3xl pointer-events-none rounded-full bg-cyan-500/[0.04] transition-all" />
         </>
       )}
-      
-      {/* ── APPLE CUPERTINO TOP NAVIGATION BAR (HIDDEN DURING ACTIVE EXAM) ──── */}
-      {!isExamPage && (
-        <header className="sticky top-0 z-50 bg-white/80 dark:bg-[#060813]/90 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            
-            {/* 1. Left: Apple-Grade Brand Mark & Mobile Goal Selector */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <Link href="/dashboard" className="flex items-center gap-2 sm:gap-2.5 group">
-                <div className="w-8 h-8 rounded-[10px] bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-sm shadow-sm group-hover:scale-105 transition-transform">
-                  P
-                </div>
-                <span className="font-semibold tracking-tight text-zinc-900 dark:text-white text-base hidden sm:inline">
-                  PrepPlatform
-                </span>
-              </Link>
 
-              {/* Active Goal Pill (Visible on Both Mobile & Desktop) */}
-              <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] px-2.5 py-1 rounded-full transition-colors shadow-xs max-w-[155px] xs:max-w-[190px] sm:max-w-[240px]">
-                <span className="text-[9px] font-bold text-zinc-400 dark:text-white/40 uppercase tracking-wider hidden xs:inline">
-                  GOAL:
-                </span>
-                <div className="min-w-0 flex-1 text-xs font-semibold text-zinc-900 dark:text-white">
-                  <SearchableDropdown
-                    value={targetExam}
-                    onChange={setTargetExam}
-                    className="bg-transparent border-none text-xs font-semibold text-zinc-900 dark:text-white py-0 px-0.5 cursor-pointer truncate"
-                  />
+      {/* ── RESPONSIVE APPLE SIDEBAR (MOBILE DRAWER + DESKTOP PERSISTENT RAIL) ── */}
+      {!isExamPage && (
+        <StudentSidebar
+          mobileOpen={mobileSidebarOpen}
+          onMobileClose={handleCloseMobileSidebar}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={handleToggleCollapse}
+        />
+      )}
+
+      {/* ── RIGHT WORKSPACE SHELL (HEADER + SCROLLABLE CONTENT) ─────────────── */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {!isExamPage && (
+          <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#060813]/90 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+              {/* Left: Mobile Sidebar Trigger + Active Goal Selector */}
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  aria-label="Open navigation sidebar"
+                  aria-expanded={mobileSidebarOpen}
+                  className="lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] flex items-center justify-center text-zinc-700 dark:text-zinc-200 shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+
+                {/* Active Goal Pill (Visible on Both Mobile & Desktop) */}
+                <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] px-2.5 py-1.5 rounded-full transition-colors shadow-xs max-w-[175px] xs:max-w-[210px] sm:max-w-[260px]">
+                  <span className="text-[9px] font-bold text-zinc-400 dark:text-white/40 uppercase tracking-wider hidden xs:inline">
+                    GOAL:
+                  </span>
+                  <div className="min-w-0 flex-1 text-xs font-semibold text-zinc-900 dark:text-white">
+                    <SearchableDropdown
+                      value={targetExam}
+                      onChange={setTargetExam}
+                      className="bg-transparent border-none text-xs font-semibold text-zinc-900 dark:text-white py-0 px-0.5 cursor-pointer truncate"
+                    />
+                  </div>
                 </div>
               </div>
+
+              {/* Right: Theme Switcher & Unified Profile Popover */}
+              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                <ThemeToggle variant="toggle" />
+                <StudentProfileDropdown />
+              </div>
             </div>
+          </header>
+        )}
 
-            {/* 2. Center: Segmented Navigation Dock (Cupertino Pill - Desktop) */}
-            <nav className="hidden md:flex items-center gap-0.5 bg-zinc-200/70 dark:bg-white/[0.05] border border-black/[0.06] dark:border-white/[0.08] p-1 rounded-full shadow-inner">
-              {navItems.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== "/dashboard" && pathname.startsWith(item.href));
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className={`
-                      relative flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-150
-                      ${isActive
-                        ? "bg-white dark:bg-white/[0.14] text-black dark:text-white shadow-sm border border-black/[0.06] dark:border-white/[0.12]"
-                        : "text-zinc-600 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
-                      }
-                    `}
-                  >
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? "text-[#30D158]" : "text-zinc-400 dark:text-white/50"}`} />
-                    <span>{item.name}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-
-            {/* 3. Right: Theme Switcher & Unified Profile Popover */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto md:ml-0">
-              {/* Apple 1-Click Theme Toggle (Sun / Moon) */}
-              <ThemeToggle variant="toggle" />
-
-              {/* Unified Student Profile Popover (Coins, Saved, Settings, Admin, Sign Out) */}
-              <StudentProfileDropdown />
-            </div>
-
-          </div>
-        </header>
-      )}
-
-      {/* ── MAIN CONTENT CANVAS ──── */}
-      {isExamPage ? (
-        <div className="flex-1 w-full">{children}</div>
-      ) : (
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-28 sm:pb-8">
-          <div className="w-full">{children}</div>
-        </main>
-      )}
-
-      {/* ── MOBILE BOTTOM NAVIGATION (5 CORE PILLARS WITH SAFE AREA INSET) ── */}
-      {!isExamPage && (
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-[#0c0d14]/90 backdrop-blur-2xl border-t border-black/[0.08] dark:border-white/[0.08] flex justify-around items-center h-16 z-50 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_-8px_24px_rgba(0,0,0,0.6)]">
-          <Link
-            href="/dashboard"
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
-              pathname === "/dashboard"
-                ? "text-[#30D158] font-bold"
-                : "text-zinc-500 dark:text-white/40 hover:text-zinc-800 dark:hover:text-white/70"
-            }`}
-          >
-            <LayoutDashboard className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Home</span>
-          </Link>
-          <Link
-            href="/library"
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
-              pathname.startsWith("/library")
-                ? "text-[#30D158] font-bold"
-                : "text-zinc-500 dark:text-white/40 hover:text-zinc-800 dark:hover:text-white/70"
-            }`}
-          >
-            <Library className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">PYQs</span>
-          </Link>
-          <Link
-            href="/analytics"
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
-              pathname.startsWith("/analytics")
-                ? "text-[#30D158] font-bold"
-                : "text-zinc-500 dark:text-white/40 hover:text-zinc-800 dark:hover:text-white/70"
-            }`}
-          >
-            <BarChart2 className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Analysis</span>
-          </Link>
-          <Link
-            href="/error-log"
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
-              pathname.startsWith("/error-log")
-                ? "text-[#FF453A] font-bold"
-                : "text-zinc-500 dark:text-white/40 hover:text-zinc-800 dark:hover:text-white/70"
-            }`}
-          >
-            <FileWarning className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Mistakes</span>
-          </Link>
-          <Link
-            href="/vault"
-            className={`flex flex-col items-center justify-center flex-1 h-full min-h-[44px] transition-colors ${
-              pathname.startsWith("/vault")
-                ? "text-[#30D158] font-bold"
-                : "text-zinc-500 dark:text-white/40 hover:text-zinc-800 dark:hover:text-white/70"
-            }`}
-          >
-            <Bookmark className="w-5 h-5 mb-0.5" />
-            <span className="text-[10px] tracking-tight">Saved</span>
-          </Link>
-        </nav>
-      )}
-
+        {/* ── MAIN CONTENT CANVAS (UNOBSTRUCTED FULL HEIGHT ON MOBILE) ──────── */}
+        {isExamPage ? (
+          <div className="flex-1 w-full">{children}</div>
+        ) : (
+          <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-10 sm:pb-12">
+            <div className="w-full">{children}</div>
+          </main>
+        )}
+      </div>
     </div>
   );
 }
