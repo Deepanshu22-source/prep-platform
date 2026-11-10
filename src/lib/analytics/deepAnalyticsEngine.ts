@@ -30,15 +30,37 @@ export interface ScoreTruthSummary {
   totalWrong: number;
   totalSkipped: number;
   accuracy: number;
+  avgTimePerQ: number;
+  estimatedPercentile: number;
   grossEarnedMarks: number;
   negativeMarksLost: number;
   netScore: number;
+  maxAttemptedMarks: number;
   projectedScore: number;
-  maxMarks: number;
+  normalizedYouMarks: number;
+  avgBenchmarkMarks: number;
   cutoffMarks: number;
+  topperBenchmarkMarks: number;
+  maxMarks: number;
   posMarksPerQ: number;
   negMarksPerQ: number;
   unlockableMarks: number;
+}
+
+export interface AttemptHistoryItem {
+  id: string;
+  title: string;
+  mode: "MOCK" | "DRILL";
+  dateLabel: string;
+  netScore: number;
+  maxPossibleMarks: number;
+  percentage: number;
+  accuracy: number;
+  attempted: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  avgTimeSec: number;
 }
 
 export interface ChapterRoiItem {
@@ -73,6 +95,7 @@ export interface DifficultyTierStat {
 
 export interface DeepScopeBundle {
   scoreTruth: ScoreTruthSummary;
+  recentAttempts: AttemptHistoryItem[];
   chapterRoi: ChapterRoiItem[];
   difficultyLadder: DifficultyTierStat[];
   pacingReport: CognitivePacingReport | null;
@@ -536,6 +559,7 @@ function buildScopeBundle(
   let totalCorrect = 0;
   let totalWrong = 0;
   let totalSkipped = 0;
+  let totalTimeAttempted = 0;
 
   for (const t of scopedLogs) {
     const isAttempted = Boolean(
@@ -546,14 +570,17 @@ function buildScopeBundle(
       continue;
     }
     totalAttempted++;
+    totalTimeAttempted += t.timeSpent || 0;
     if (t.isCorrect) totalCorrect++;
     else totalWrong++;
   }
 
   const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
+  const avgTimePerQ = totalAttempted > 0 ? Math.round(totalTimeAttempted / totalAttempted) : 0;
   const grossEarnedMarks = Number((totalCorrect * benchmark.posMarks).toFixed(1));
   const negativeMarksLost = Number((totalWrong * benchmark.negMarks).toFixed(1));
   const netScore = Number((grossEarnedMarks - negativeMarksLost).toFixed(1));
+  const maxAttemptedMarks = Number((totalAttempted * benchmark.posMarks).toFixed(1));
 
   const pacingInputs = scopedLogs.map((t) => ({
     questionId: t.questionId,
@@ -584,12 +611,11 @@ function buildScopeBundle(
         })
       : null;
 
-  // Projected Exam Score: combines net accuracy expectation & cognitive pacing index scaled to exam total marks
+  // Projected & Normalized Exam Scale for Benchmark Comparisons ("Where You Stand")
   const pacingScore = pacingReport?.pacingScore ?? 70;
   let projectedScore = 0;
   if (totalAttempted >= 10) {
     const totalQuestionsInExam = Math.max(1, Math.round(benchmark.maxMarks / benchmark.posMarks));
-    // Expected yield per attempted question factoring negative marks
     const expectedAccuracyRate = accuracy / 100;
     const pacingMultiplier = 0.8 + (pacingScore / 100) * 0.2;
     const estimatedAttemptRatio = Math.min(0.92, Math.max(0.55, totalAttempted / (totalAttempted + totalSkipped * 0.6)));
@@ -601,6 +627,28 @@ function buildScopeBundle(
     projectedScore = Math.max(0, Math.min(benchmark.maxMarks, Math.round(rawProjected)));
   }
 
+  const normalizedYouMarks =
+    totalAttempted > 0
+      ? Number(
+          Math.max(
+            0,
+            Math.min(
+              benchmark.maxMarks,
+              (Math.max(0, netScore) / Math.max(1, maxAttemptedMarks)) * benchmark.maxMarks
+            )
+          ).toFixed(1)
+        )
+      : 0;
+  const avgBenchmarkMarks = Math.round(benchmark.cutoffMarks * 0.72);
+  const topperBenchmarkMarks = Math.min(benchmark.maxMarks, Math.round(benchmark.maxMarks * 0.88));
+  const scaleRatio = normalizedYouMarks / Math.max(1, benchmark.maxMarks);
+  const estimatedPercentile =
+    totalAttempted > 0
+      ? Number(
+          Math.min(99.6, Math.max(5.0, 100 / (1 + Math.exp(-8 * (scaleRatio - 0.48))))).toFixed(1)
+        )
+      : 0;
+
   const unlockableMarks = pacingReport
     ? Number(
         (
@@ -610,6 +658,70 @@ function buildScopeBundle(
       )
     : negativeMarksLost;
 
+  // Build clickable Recent Attempts History (up to last 10)
+  const recentAttempts: AttemptHistoryItem[] = scopedAttempts.slice(0, 10).map((a) => {
+    const logs = a.telemetry.filter(
+      (t) => t.question?.subjectId && subjectIds.has(t.question.subjectId)
+    );
+    let attCount = 0;
+    let corrCount = 0;
+    let wrongCount = 0;
+    let skipCount = 0;
+    let timeSum = 0;
+    const chapSet = new Set<string>();
+
+    for (const t of logs) {
+      if (t.question?.chapterId) chapSet.add(t.question.chapterId);
+      const isAtt = Boolean(t.isCorrect || (t.studentAnswer !== null && t.studentAnswer !== ""));
+      if (!isAtt) {
+        skipCount++;
+        continue;
+      }
+      attCount++;
+      timeSum += t.timeSpent || 0;
+      if (t.isCorrect) corrCount++;
+      else wrongCount++;
+    }
+
+    const attNet = Number(
+      (corrCount * benchmark.posMarks - wrongCount * benchmark.negMarks).toFixed(1)
+    );
+    const maxPossible = Number(
+      (Math.max(1, attCount + skipCount) * benchmark.posMarks).toFixed(1)
+    );
+    const attPct = Math.max(0, Math.min(100, Math.round((Math.max(0, attNet) / maxPossible) * 100)));
+    const attAcc = attCount > 0 ? Math.round((corrCount / attCount) * 100) : 0;
+    const avgSec = attCount > 0 ? Math.round(timeSum / attCount) : 0;
+
+    const singleChapId = chapSet.size === 1 ? Array.from(chapSet)[0] : null;
+    const isDrill =
+      classifyAttemptMode(a.examName) === "DRILL" ||
+      (logs.length < 40 && chapSet.size <= 1);
+    const displayTitle =
+      isDrill && singleChapId && chapterNameMap.has(singleChapId)
+        ? `${chapterNameMap.get(singleChapId)} Sprint`
+        : a.examName;
+
+    const dt = new Date(a.createdAt);
+    const dateLabel = `${dt.getDate()} ${MONTH_NAMES[dt.getMonth()]}`;
+
+    return {
+      id: a.id,
+      title: displayTitle,
+      mode: isDrill ? "DRILL" : "MOCK",
+      dateLabel,
+      netScore: attNet,
+      maxPossibleMarks: maxPossible,
+      percentage: attPct,
+      accuracy: attAcc,
+      attempted: attCount,
+      correct: corrCount,
+      wrong: wrongCount,
+      skipped: skipCount,
+      avgTimeSec: avgSec,
+    };
+  });
+
   return {
     scoreTruth: {
       attemptsCount: scopedAttempts.length,
@@ -618,16 +730,23 @@ function buildScopeBundle(
       totalWrong,
       totalSkipped,
       accuracy,
+      avgTimePerQ,
+      estimatedPercentile,
       grossEarnedMarks,
       negativeMarksLost,
       netScore,
+      maxAttemptedMarks,
       projectedScore,
-      maxMarks: benchmark.maxMarks,
+      normalizedYouMarks,
+      avgBenchmarkMarks,
       cutoffMarks: benchmark.cutoffMarks,
+      topperBenchmarkMarks,
+      maxMarks: benchmark.maxMarks,
       posMarksPerQ: benchmark.posMarks,
       negMarksPerQ: benchmark.negMarks,
       unlockableMarks,
     },
+    recentAttempts,
     chapterRoi: computeChapterRoi(meta, scopedLogs, benchmark),
     difficultyLadder: computeDifficultyLadder(scopedLogs, benchmark),
     pacingReport,

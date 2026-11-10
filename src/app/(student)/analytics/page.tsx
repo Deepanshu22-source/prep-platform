@@ -1,31 +1,29 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BarChart2, Compass, Layers, Zap } from "lucide-react";
+import { BarChart2 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import { getDeepAnalyticsAction } from "@/actions/analytics";
-import { AppleBadge, AppleCard, AppleSegmentedControl } from "@/components/ui";
-import AnalyticsOverviewTab from "@/components/analytics/AnalyticsOverviewTab";
-import AnalyticsChaptersTab from "@/components/analytics/AnalyticsChaptersTab";
-import AnalyticsBehaviorTab from "@/components/analytics/AnalyticsBehaviorTab";
+import { AppleCard, AppleSegmentedControl } from "@/components/ui";
+import ScoreboardHeroCard from "@/components/analytics/ScoreboardHeroCard";
+import ScoreProgressionCard from "@/components/analytics/ScoreProgressionCard";
+import SubjectChapterTreeCard from "@/components/analytics/SubjectChapterTreeCard";
+import SpeedMistakeCoachCard from "@/components/analytics/SpeedMistakeCoachCard";
 import type {
   AnalyticsScope,
   DeepAnalyticsResponse,
 } from "@/lib/analytics/deepAnalyticsEngine";
 
-const DEEP_CACHE_PREFIX = "prepplatform_deep_analytics_v1_";
-
-type AnalyticsTabId = "OVERVIEW" | "CHAPTERS" | "BEHAVIOR";
+const DEEP_CACHE_PREFIX = "prepplatform_deep_analytics_v2_";
 
 /**
- * Student Diagnostics Hub (/analytics).
- * Features 3 clean progressive tabs (Overview, Chapters & ROI, Speed & Behavior)
- * and instant 0ms scope switching across All Attempts, Full Mocks, and Chapter Drills.
+ * Student Analytics Hub (/analytics).
+ * Combines Testbook's instant scoreboard & score progression with MARKS App's
+ * expandable Subject -> Chapter tree and plain-English speed & mistake coaching.
  */
 export default function AnalyticsPage() {
   const { user, targetExam, loading: userLoading } = useUser();
 
-  const [activeTab, setActiveTab] = useState<AnalyticsTabId>("OVERVIEW");
   const [scope, setScope] = useState<AnalyticsScope>("ALL");
   const [selectedYear, setSelectedYear] = useState<string>("All Years");
 
@@ -79,7 +77,7 @@ export default function AnalyticsPage() {
         setLoading(false);
       })
       .catch((err) => {
-        console.error("Failed to fetch deep analytics:", err);
+        console.error("Failed to fetch analytics:", err);
         if (isMounted) setLoading(false);
       });
 
@@ -90,19 +88,19 @@ export default function AnalyticsPage() {
 
   if (loading && !deepData) {
     return (
-      <div className="min-h-full pb-12 max-w-5xl mx-auto px-1 sm:px-4 pt-2 font-sans space-y-6 animate-pulse">
-        <div className="space-y-3 pb-4 border-b border-zinc-200/80 dark:border-white/[0.08]">
-          <div className="w-32 h-6 bg-zinc-200 dark:bg-white/[0.06] rounded-full" />
-          <div className="w-48 h-8 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
-          <div className="w-full max-w-md h-10 bg-zinc-200/70 dark:bg-white/[0.05] rounded-xl" />
+      <div className="min-h-full pb-12 max-w-3xl mx-auto px-1 sm:px-4 pt-2 font-sans space-y-5 animate-pulse">
+        <div className="flex items-center justify-between gap-3">
+          <div className="w-32 h-8 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
+          <div className="w-48 h-9 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
         </div>
         <AppleCard className="space-y-4">
-          <div className="w-44 h-5 bg-zinc-200 dark:bg-white/[0.06] rounded" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-24 rounded-xl bg-zinc-100 dark:bg-white/[0.03]" />
-            ))}
-          </div>
+          <div className="w-36 h-5 bg-zinc-200 dark:bg-white/[0.06] rounded" />
+          <div className="h-20 rounded-2xl bg-zinc-100 dark:bg-white/[0.04]" />
+          <div className="h-6 rounded-full bg-zinc-100 dark:bg-white/[0.04]" />
+        </AppleCard>
+        <AppleCard className="space-y-3">
+          <div className="w-40 h-5 bg-zinc-200 dark:bg-white/[0.06] rounded" />
+          <div className="h-24 rounded-xl bg-zinc-100 dark:bg-white/[0.04]" />
         </AppleCard>
       </div>
     );
@@ -112,99 +110,67 @@ export default function AnalyticsPage() {
   const counts = deepData?.countsByScope || { ALL: 0, MOCK: 0, DRILL: 0 };
 
   return (
-    <div className="min-h-full pb-12 max-w-5xl mx-auto px-1 sm:px-4 pt-2 font-sans space-y-5">
-      {/* ── HEADER & ATTEMPT SCOPE SWITCHER ────────────────────────────── */}
-      <div className="border-b border-zinc-200/80 dark:border-white/[0.08] pb-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <AppleBadge variant="emerald" dot className="mb-2">
-              {targetExam || "Official PYQ Engine"}
-            </AppleBadge>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-              Analysis
-            </h1>
-            <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-1">
-              Cutoff calibration, high-yield chapter ROI, and CBT behavioral pacing
-            </p>
-          </div>
-
-          {/* Scope Toggle: All Attempts vs Full Mocks vs Chapter Drills */}
-          <AppleSegmentedControl
-            size="sm"
-            activeId={scope}
-            onChange={(id) => setScope(id as AnalyticsScope)}
-            options={[
-              { id: "ALL", label: "All", count: counts.ALL },
-              { id: "MOCK", label: "Mocks", count: counts.MOCK },
-              { id: "DRILL", label: "Drills", count: counts.DRILL },
-            ]}
-            className="self-start sm:self-auto"
-          />
+    <div className="min-h-full pb-12 max-w-3xl mx-auto px-1 sm:px-4 pt-1 font-sans space-y-4 sm:space-y-5">
+      {/* ── CLEAN SINGLE-ROW HEADER WITH ALL | MOCKS | DRILLS TOGGLE ──── */}
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white leading-none">
+            Analysis
+          </h1>
+          <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-1">
+            {targetExam || "SSC CGL (Tier 1)"}
+          </p>
         </div>
 
-        {/* 3 Primary Navigation Tabs */}
         <AppleSegmentedControl
-          activeId={activeTab}
-          onChange={(id) => setActiveTab(id as AnalyticsTabId)}
+          size="sm"
+          activeId={scope}
+          onChange={(id) => setScope(id as AnalyticsScope)}
           options={[
-            {
-              id: "OVERVIEW",
-              label: "Overview",
-              icon: <Compass className="w-3.5 h-3.5" />,
-            },
-            {
-              id: "CHAPTERS",
-              label: "Chapters & ROI",
-              shortLabel: "Chapters",
-              icon: <Layers className="w-3.5 h-3.5" />,
-            },
-            {
-              id: "BEHAVIOR",
-              label: "Speed & Behavior",
-              shortLabel: "Behavior",
-              icon: <Zap className="w-3.5 h-3.5" />,
-            },
+            { id: "ALL", label: "All", count: counts.ALL > 0 ? counts.ALL : undefined },
+            { id: "MOCK", label: "Mocks", count: counts.MOCK > 0 ? counts.MOCK : undefined },
+            { id: "DRILL", label: "Drills", count: counts.DRILL > 0 ? counts.DRILL : undefined },
           ]}
-          className="w-full sm:w-auto"
         />
       </div>
 
-      {/* ── ACTIVE TAB CONTENT ─────────────────────────────────────────── */}
       {!activeBundle ? (
         <AppleCard className="text-center py-10">
           <BarChart2 className="w-7 h-7 text-zinc-400 mx-auto mb-2" />
           <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-            Analytics Engine Calibrating
+            Loading Your Analysis
           </p>
           <p className="text-xs text-zinc-500 mt-1">
-            Unable to load diagnostics for {targetExam || "this exam"} right now.
+            Preparing data for {targetExam || "your active exam"}.
           </p>
         </AppleCard>
       ) : (
         <>
-          {activeTab === "OVERVIEW" && (
-            <AnalyticsOverviewTab
-              bundle={activeBundle}
-              targetExam={targetExam || "Official"}
-              selectedYear={selectedYear}
-              onSelectYear={setSelectedYear}
-              onOpenChaptersTab={() => setActiveTab("CHAPTERS")}
-            />
-          )}
+          {/* 1. Testbook-style Scoreboard + Question Distribution + Where You Stand */}
+          <ScoreboardHeroCard
+            scoreTruth={activeBundle.scoreTruth}
+            targetExam={targetExam || "SSC CGL (Tier 1)"}
+          />
 
-          {activeTab === "CHAPTERS" && (
-            <AnalyticsChaptersTab
-              bundle={activeBundle}
-              targetExam={targetExam || "Official"}
-            />
-          )}
+          {/* 2. Score Progression Area Chart + Clickable Recent Tests */}
+          <ScoreProgressionCard
+            bundle={activeBundle}
+            selectedYear={selectedYear}
+          />
 
-          {activeTab === "BEHAVIOR" && (
-            <AnalyticsBehaviorTab
-              bundle={activeBundle}
-              selectedYear={selectedYear}
-            />
-          )}
+          {/* 3. MARKS App-style Expandable Subjects -> Chapters Accordion */}
+          <SubjectChapterTreeCard
+            bundle={activeBundle}
+            targetExam={targetExam || "SSC CGL (Tier 1)"}
+            selectedYear={selectedYear}
+            onSelectYear={setSelectedYear}
+          />
+
+          {/* 4. Plain-English Speed & Mistake Coach + Re-attempt CTA */}
+          <SpeedMistakeCoachCard
+            pacingReport={activeBundle.pacingReport}
+            scoreTruth={activeBundle.scoreTruth}
+          />
         </>
       )}
     </div>
