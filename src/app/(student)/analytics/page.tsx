@@ -1,103 +1,85 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import { BarChart2, Compass, Layers, Zap } from "lucide-react";
 import { useUser } from "@/context/UserContext";
-import {
-  getUserPacingAnalyticsAction,
-  getMarksComparativeAnalytics,
-  type MarksComparativeAnalyticsResult
-} from "@/actions/analytics";
-import {
-  Activity,
-  RotateCcw
-} from "lucide-react";
-import PacingQuadrantChart from "@/components/PacingQuadrantChart";
-import MarksDetailedAnalysis from "@/components/analytics/MarksDetailedAnalysis";
-import { CognitivePacingReport } from "@/lib/analytics/pacing";
+import { getDeepAnalyticsAction } from "@/actions/analytics";
+import { AppleBadge, AppleCard, AppleSegmentedControl } from "@/components/ui";
+import AnalyticsOverviewTab from "@/components/analytics/AnalyticsOverviewTab";
+import AnalyticsChaptersTab from "@/components/analytics/AnalyticsChaptersTab";
+import AnalyticsBehaviorTab from "@/components/analytics/AnalyticsBehaviorTab";
+import type {
+  AnalyticsScope,
+  DeepAnalyticsResponse,
+} from "@/lib/analytics/deepAnalyticsEngine";
 
-const CACHE_KEY_PREFIX = "prepplatform_analytics_v6_";
+const DEEP_CACHE_PREFIX = "prepplatform_deep_analytics_v1_";
 
+type AnalyticsTabId = "OVERVIEW" | "CHAPTERS" | "BEHAVIOR";
+
+/**
+ * Student Diagnostics Hub (/analytics).
+ * Features 3 clean progressive tabs (Overview, Chapters & ROI, Speed & Behavior)
+ * and instant 0ms scope switching across All Attempts, Full Mocks, and Chapter Drills.
+ */
 export default function AnalyticsPage() {
   const { user, targetExam, loading: userLoading } = useUser();
 
-  // Instant 0ms hydration from localStorage cache
-  const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(() => {
+  const [activeTab, setActiveTab] = useState<AnalyticsTabId>("OVERVIEW");
+  const [scope, setScope] = useState<AnalyticsScope>("ALL");
+  const [selectedYear, setSelectedYear] = useState<string>("All Years");
+
+  const [deepData, setDeepData] = useState<DeepAnalyticsResponse | null>(() => {
     if (typeof window !== "undefined") {
       try {
-        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
-        if (raw) return JSON.parse(raw).marksData || null;
+        const raw = localStorage.getItem(
+          `${DEEP_CACHE_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`
+        );
+        if (raw) return JSON.parse(raw);
       } catch {}
     }
     return null;
   });
 
-  const [pacingReport, setPacingReport] = useState<CognitivePacingReport | null>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
-        if (raw) return JSON.parse(raw).pacingReport || null;
-      } catch {}
-    }
-    return null;
-  });
-
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(`${CACHE_KEY_PREFIX}${targetExam || "SSC CGL (Tier 1)"}`);
-        if (raw) return false;
-      } catch {}
-    }
-    return true;
-  });
+  const [loading, setLoading] = useState<boolean>(() => !deepData);
 
   useEffect(() => {
-    // Prevent double/triple firing while user auth session is still hydrating
     if (userLoading) return;
 
     let isMounted = true;
     const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    const resolvedExam = targetExam || "SSC CGL (Tier 1)";
 
-    // Only show full blocking loader if we have zero cached data to display
-    if (!marksData && !pacingReport) {
-      setLoading(true);
+    if (!deepData || deepData.targetExam !== resolvedExam) {
+      try {
+        const cached = localStorage.getItem(`${DEEP_CACHE_PREFIX}${resolvedExam}`);
+        if (cached) {
+          setDeepData(JSON.parse(cached));
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
+      } catch {
+        setLoading(true);
+      }
     }
 
-    Promise.all([
-      getUserPacingAnalyticsAction(activeUserId),
-      getMarksComparativeAnalytics(activeUserId, targetExam)
-    ])
-      .then(([pacingRes, compRes]) => {
+    getDeepAnalyticsAction(activeUserId, resolvedExam)
+      .then((res) => {
         if (!isMounted) return;
-
-        let nextPacing = pacingReport;
-        let nextMarks = marksData;
-
-        if (pacingRes.success && pacingRes.report) {
-          nextPacing = pacingRes.report;
-          setPacingReport(nextPacing);
+        if (res.success) {
+          setDeepData(res);
+          try {
+            localStorage.setItem(
+              `${DEEP_CACHE_PREFIX}${resolvedExam}`,
+              JSON.stringify(res)
+            );
+          } catch {}
         }
-        if (compRes.success) {
-          nextMarks = compRes;
-          setMarksData(nextMarks);
-        }
-
-        // Cache fresh telemetry in localStorage
-        try {
-          localStorage.setItem(
-            `${CACHE_KEY_PREFIX}${targetExam}`,
-            JSON.stringify({
-              marksData: nextMarks,
-              pacingReport: nextPacing
-            })
-          );
-        } catch {}
-
         setLoading(false);
       })
       .catch((err) => {
-        console.error("Failed to fetch fresh analytics:", err);
+        console.error("Failed to fetch deep analytics:", err);
         if (isMounted) setLoading(false);
       });
 
@@ -106,94 +88,125 @@ export default function AnalyticsPage() {
     };
   }, [userLoading, user?.id, targetExam]);
 
-  // Loading skeleton when no cache exists
-  if (loading && !marksData) {
+  if (loading && !deepData) {
     return (
-      <div className="min-h-full pb-36 max-w-5xl mx-auto px-4 sm:px-6 pt-6 font-sans space-y-8 animate-pulse">
-        <div className="border-b border-zinc-200/80 dark:border-white/[0.08] pb-6 space-y-2">
+      <div className="min-h-full pb-12 max-w-5xl mx-auto px-1 sm:px-4 pt-2 font-sans space-y-6 animate-pulse">
+        <div className="space-y-3 pb-4 border-b border-zinc-200/80 dark:border-white/[0.08]">
           <div className="w-32 h-6 bg-zinc-200 dark:bg-white/[0.06] rounded-full" />
           <div className="w-48 h-8 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
-          <div className="w-72 h-4 bg-zinc-100 dark:bg-white/[0.04] rounded" />
+          <div className="w-full max-w-md h-10 bg-zinc-200/70 dark:bg-white/[0.05] rounded-xl" />
         </div>
-
-        <div className="p-6 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-4 shadow-xs">
-          <div className="w-40 h-6 bg-zinc-200 dark:bg-white/[0.06] rounded" />
-          <div className="w-full h-4 bg-zinc-100 dark:bg-white/[0.04] rounded-full" />
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-20 rounded-xl bg-zinc-100 dark:bg-white/[0.03]" />
+        <AppleCard className="space-y-4">
+          <div className="w-44 h-5 bg-zinc-200 dark:bg-white/[0.06] rounded" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-24 rounded-xl bg-zinc-100 dark:bg-white/[0.03]" />
             ))}
           </div>
-        </div>
+        </AppleCard>
       </div>
     );
   }
 
+  const activeBundle = deepData?.scopes?.[scope];
+  const counts = deepData?.countsByScope || { ALL: 0, MOCK: 0, DRILL: 0 };
+
   return (
-    <div className="min-h-full pb-36 max-w-5xl mx-auto px-4 sm:px-6 pt-6 font-sans space-y-8">
-      
-      {/* ── 1. CLEAN APPLE / MARKS-STYLE HEADER STRIP ────── */}
-      <div className="text-center sm:text-left border-b border-zinc-200/80 dark:border-white/[0.08] pb-6">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-500/20 text-[11px] font-mono text-blue-600 dark:text-blue-400 mb-2 font-bold">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-          {targetExam || "Official PYQ Engine"}
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-          Analysis
-        </h1>
-        <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-1">
-          Analysis of your attempted PYQs and syllabus coverage
-        </p>
-      </div>
-
-      {/* ── 2. MARKS-STYLE SERENE DASHBOARD (PROGRESS + 3 BAR CHARTS + TIMELINE) ────── */}
-      {marksData && (
-        <MarksDetailedAnalysis
-          data={marksData}
-          targetExam={targetExam || "Official"}
-          pacingReport={pacingReport}
-        />
-      )}
-
-      {/* ── 3. PREPPLATFORM KILLER DIAGNOSTICS: COGNITIVE PACING RADAR ────── */}
-      <div className="pt-2 space-y-6">
-        {pacingReport ? (
-          <PacingQuadrantChart report={pacingReport} />
-        ) : (
-          <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-white/[0.02] border border-dashed border-zinc-200 dark:border-white/[0.08] text-center">
-            <Activity className="w-6 h-6 text-zinc-400 mx-auto mb-2" />
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
-              Solve at least 5 questions in any Chapter Sprint to unlock your Speed vs. Accuracy Pacing Quadrant.
+    <div className="min-h-full pb-12 max-w-5xl mx-auto px-1 sm:px-4 pt-2 font-sans space-y-5">
+      {/* ── HEADER & ATTEMPT SCOPE SWITCHER ────────────────────────────── */}
+      <div className="border-b border-zinc-200/80 dark:border-white/[0.08] pb-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <AppleBadge variant="emerald" dot className="mb-2">
+              {targetExam || "Official PYQ Engine"}
+            </AppleBadge>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              Analysis
+            </h1>
+            <p className="text-zinc-500 dark:text-zinc-400 text-xs mt-1">
+              Cutoff calibration, high-yield chapter ROI, and CBT behavioral pacing
             </p>
           </div>
-        )}
 
-        {/* Actionable Re-attempt Weak Areas Banner */}
-        <div className="bg-white dark:bg-[#12131A] rounded-2xl p-5 border border-rose-200/80 dark:border-rose-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-              <RotateCcw className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                Recover Lost Marks from Weak Questions
-              </h4>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Launch an immediate adaptive sprint targeting only your incorrect & overtime questions.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/error-log"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
-          >
-            <span>Open Mistake Vault</span>
-            <RotateCcw className="w-3.5 h-3.5" />
-          </Link>
+          {/* Scope Toggle: All Attempts vs Full Mocks vs Chapter Drills */}
+          <AppleSegmentedControl
+            size="sm"
+            activeId={scope}
+            onChange={(id) => setScope(id as AnalyticsScope)}
+            options={[
+              { id: "ALL", label: "All", count: counts.ALL },
+              { id: "MOCK", label: "Mocks", count: counts.MOCK },
+              { id: "DRILL", label: "Drills", count: counts.DRILL },
+            ]}
+            className="self-start sm:self-auto"
+          />
         </div>
 
+        {/* 3 Primary Navigation Tabs */}
+        <AppleSegmentedControl
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id as AnalyticsTabId)}
+          options={[
+            {
+              id: "OVERVIEW",
+              label: "Overview",
+              icon: <Compass className="w-3.5 h-3.5" />,
+            },
+            {
+              id: "CHAPTERS",
+              label: "Chapters & ROI",
+              shortLabel: "Chapters",
+              icon: <Layers className="w-3.5 h-3.5" />,
+            },
+            {
+              id: "BEHAVIOR",
+              label: "Speed & Behavior",
+              shortLabel: "Behavior",
+              icon: <Zap className="w-3.5 h-3.5" />,
+            },
+          ]}
+          className="w-full sm:w-auto"
+        />
       </div>
 
+      {/* ── ACTIVE TAB CONTENT ─────────────────────────────────────────── */}
+      {!activeBundle ? (
+        <AppleCard className="text-center py-10">
+          <BarChart2 className="w-7 h-7 text-zinc-400 mx-auto mb-2" />
+          <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+            Analytics Engine Calibrating
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            Unable to load diagnostics for {targetExam || "this exam"} right now.
+          </p>
+        </AppleCard>
+      ) : (
+        <>
+          {activeTab === "OVERVIEW" && (
+            <AnalyticsOverviewTab
+              bundle={activeBundle}
+              targetExam={targetExam || "Official"}
+              selectedYear={selectedYear}
+              onSelectYear={setSelectedYear}
+              onOpenChaptersTab={() => setActiveTab("CHAPTERS")}
+            />
+          )}
+
+          {activeTab === "CHAPTERS" && (
+            <AnalyticsChaptersTab
+              bundle={activeBundle}
+              targetExam={targetExam || "Official"}
+            />
+          )}
+
+          {activeTab === "BEHAVIOR" && (
+            <AnalyticsBehaviorTab
+              bundle={activeBundle}
+              selectedYear={selectedYear}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

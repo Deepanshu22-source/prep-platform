@@ -1,7 +1,7 @@
 export type PacingQuadrant =
   | "PACESETTER" // Fast & Correct (<= idealTime)
   | "STEADY_SOLVER" // Slow & Correct (> idealTime)
-  | "BLIND_GUESS" // Fast & Wrong (<= 15s or <= 25% idealTime)
+  | "BLIND_GUESS" // Fast & Wrong (<= 10s / <= 20% idealTime panic)
   | "TIME_SINK" // Slow & Wrong (> 1.5x idealTime)
   | "NORMAL_INCORRECT" // Wrong within standard window
   | "UNATTEMPTED"; // Skipped / untouched
@@ -16,6 +16,9 @@ export interface PacingQuestionTelemetry {
   isCorrect: boolean;
   studentAnswer?: string | null;
   correctAnswer?: string;
+  answerSwaps?: number;
+  visits?: number;
+  isMarkedReview?: boolean;
   quadrant: PacingQuadrant;
   timeDelta: number; // timeSpent - idealTime (positive = overtime, negative = fast)
   speedRatio: number; // timeSpent / idealTime
@@ -28,6 +31,17 @@ export interface QuadrantSummary {
   questions: PacingQuestionTelemetry[];
 }
 
+export interface CognitiveBehaviorStats {
+  totalSwappedQuestions: number;
+  swappedCorrect: number;
+  swappedWrong: number;
+  revisitedQuestions: number;
+  revisitedCorrect: number;
+  revisitedWrong: number;
+  reviewMarkedCount: number;
+  reviewMarkedCorrect: number;
+}
+
 export interface CognitivePacingReport {
   totalQuestions: number;
   totalTimeSpent: number;
@@ -38,11 +52,12 @@ export interface CognitivePacingReport {
     negativeMarksFromRushedGuesses: number;
     potentialScoreBoost: number; // Marks student could unlock with optimal skipping
   };
+  behaviorStats?: CognitiveBehaviorStats;
   quadrants: {
-    pacesetter: QuadrantSummary; // 🚀 Fast & Correct
-    steadySolver: QuadrantSummary; // 🧘 Slow & Correct
-    blindGuess: QuadrantSummary; // ⚡ Fast & Wrong
-    timeSink: QuadrantSummary; // 🛑 Slow & Wrong
+    pacesetter: QuadrantSummary;
+    steadySolver: QuadrantSummary;
+    blindGuess: QuadrantSummary;
+    timeSink: QuadrantSummary;
     normalIncorrect: QuadrantSummary;
     unattempted: QuadrantSummary;
   };
@@ -51,7 +66,7 @@ export interface CognitivePacingReport {
 }
 
 /**
- * Classify a single question's telemetry into its cognitive pacing quadrant
+ * Classify a single question's telemetry into its cognitive pacing quadrant.
  */
 export function classifyQuestionPacing(telemetry: {
   timeSpent: number;
@@ -61,7 +76,9 @@ export function classifyQuestionPacing(telemetry: {
 }): PacingQuadrant {
   const timeSpent = telemetry.timeSpent || 0;
   const idealTime = telemetry.idealTime && telemetry.idealTime > 0 ? telemetry.idealTime : 60;
-  const isAttempted = telemetry.studentAnswer !== null && telemetry.studentAnswer !== undefined && telemetry.studentAnswer !== "";
+  const isAttempted =
+    telemetry.isCorrect ||
+    (telemetry.studentAnswer !== null && telemetry.studentAnswer !== undefined && telemetry.studentAnswer !== "");
 
   // 1. Unattempted
   if (!isAttempted) {
@@ -77,9 +94,9 @@ export function classifyQuestionPacing(telemetry: {
   }
 
   // 3. Incorrect Answers
-  // Blind / Rushed Guess threshold: either <= 15s or <= 25% of idealTime (whichever is reasonable, floor of 3s)
-  const rushedFloor = Math.max(3, Math.min(15, idealTime * 0.25));
-  if (timeSpent <= rushedFloor || timeSpent <= 15) {
+  // True panic/rushed floor: <= 20% of idealTime, capped at 10s (floor 3s) so fast GK/English mistakes aren't over-flagged
+  const rushedFloor = Math.max(3, Math.min(10, Math.round(idealTime * 0.2)));
+  if (timeSpent <= rushedFloor) {
     return "BLIND_GUESS";
   }
 
@@ -92,7 +109,7 @@ export function classifyQuestionPacing(telemetry: {
 }
 
 /**
- * Analyze an entire array of exam telemetry logs and generate a complete Cognitive Pacing Report
+ * Analyze an array of exam telemetry logs and generate a complete Cognitive Pacing Report.
  */
 export function generateCognitivePacingReport(
   telemetryLogs: Array<{
@@ -102,6 +119,9 @@ export function generateCognitivePacingReport(
     isCorrect: boolean;
     studentAnswer?: string | null;
     correctAnswer?: string;
+    answerSwaps?: number;
+    visits?: number;
+    isMarkedReview?: boolean;
     question?: {
       text?: string;
       idealTime?: number;
@@ -110,29 +130,62 @@ export function generateCognitivePacingReport(
     };
   }>,
   options?: {
-    negativeMarkWeight?: number; // default -0.5
-    positiveMarkWeight?: number; // default +2.0
+    negativeMarkWeight?: number;
+    positiveMarkWeight?: number;
+    maxQuestionsPerQuadrant?: number;
   }
 ): CognitivePacingReport {
   const negWeight = options?.negativeMarkWeight ?? 0.5;
   const posWeight = options?.positiveMarkWeight ?? 2.0;
+  const maxPerQuadrant = options?.maxQuestionsPerQuadrant;
 
   const totalQuestions = telemetryLogs.length;
   let totalTimeSpent = 0;
   let idealTimeSum = 0;
 
-  const classifiedQuestions: PacingQuestionTelemetry[] = telemetryLogs.map(log => {
+  let totalSwappedQuestions = 0;
+  let swappedCorrect = 0;
+  let swappedWrong = 0;
+  let revisitedQuestions = 0;
+  let revisitedCorrect = 0;
+  let revisitedWrong = 0;
+  let reviewMarkedCount = 0;
+  let reviewMarkedCorrect = 0;
+
+  const classifiedQuestions: PacingQuestionTelemetry[] = telemetryLogs.map((log) => {
     const idealTime = log.question?.idealTime || log.idealTime || 60;
     const timeSpent = log.timeSpent || 0;
     const quadrant = classifyQuestionPacing({
       timeSpent,
       idealTime,
       isCorrect: log.isCorrect,
-      studentAnswer: log.studentAnswer
+      studentAnswer: log.studentAnswer,
     });
 
     totalTimeSpent += timeSpent;
     idealTimeSum += idealTime;
+
+    const swaps = log.answerSwaps || 0;
+    const visits = log.visits || 1;
+    const markedReview = Boolean(log.isMarkedReview);
+    const attempted = quadrant !== "UNATTEMPTED";
+
+    if (attempted && swaps > 0) {
+      totalSwappedQuestions++;
+      if (log.isCorrect) swappedCorrect++;
+      else swappedWrong++;
+    }
+
+    if (attempted && visits > 1) {
+      revisitedQuestions++;
+      if (log.isCorrect) revisitedCorrect++;
+      else revisitedWrong++;
+    }
+
+    if (markedReview) {
+      reviewMarkedCount++;
+      if (log.isCorrect) reviewMarkedCorrect++;
+    }
 
     return {
       questionId: log.questionId,
@@ -144,22 +197,25 @@ export function generateCognitivePacingReport(
       isCorrect: log.isCorrect,
       studentAnswer: log.studentAnswer,
       correctAnswer: log.correctAnswer,
+      answerSwaps: swaps,
+      visits,
+      isMarkedReview: markedReview,
       quadrant,
       timeDelta: timeSpent - idealTime,
-      speedRatio: idealTime > 0 ? Number((timeSpent / idealTime).toFixed(2)) : 1.0
+      speedRatio: idealTime > 0 ? Number((timeSpent / idealTime).toFixed(2)) : 1.0,
     };
   });
 
   // Group by quadrant
   const filterByQuadrant = (q: PacingQuadrant): QuadrantSummary => {
-    const matched = classifiedQuestions.filter(item => item.quadrant === q);
+    const matched = classifiedQuestions.filter((item) => item.quadrant === q);
     const time = matched.reduce((acc, curr) => acc + curr.timeSpent, 0);
     const pct = totalQuestions > 0 ? Math.round((matched.length / totalQuestions) * 100) : 0;
     return {
       count: matched.length,
       percentage: pct,
       totalTimeSpent: time,
-      questions: matched
+      questions: maxPerQuadrant ? matched.slice(0, maxPerQuadrant) : matched,
     };
   };
 
@@ -170,25 +226,23 @@ export function generateCognitivePacingReport(
   const normalIncorrect = filterByQuadrant("NORMAL_INCORRECT");
   const unattempted = filterByQuadrant("UNATTEMPTED");
 
-  // Cognitive Impact Calculations
+  // Cognitive Impact Calculations using actual exam marking scheme
   const timeWastedOnTrapsSeconds = timeSink.totalTimeSpent;
-  const marksLostToTimeSinks = Number((timeSink.count * (posWeight + negWeight)).toFixed(1));
+  const marksLostToTimeSinks = Number((timeSink.count * negWeight).toFixed(1));
   const negativeMarksFromRushedGuesses = Number((blindGuess.count * negWeight).toFixed(1));
 
-  // Potential Score Boost: If traps were skipped at idealTime, saving time to answer ~50% of unattempted questions
+  // Potential Score Boost: negative penalties avoided by skipping traps/guesses + extra solvable Qs from saved trap minutes
+  const recoverableMinutes = Math.floor(timeWastedOnTrapsSeconds / Math.max(30, idealTimeSum / Math.max(1, totalQuestions)));
+  const bonusFromReclaimedTime = Math.min(unattempted.count, recoverableMinutes) * (posWeight * 0.6);
   const potentialScoreBoost = Number(
-    (
-      timeSink.count * negWeight +
-      Math.min(unattempted.count, Math.floor(timeWastedOnTrapsSeconds / 60)) * (posWeight * 0.6)
-    ).toFixed(1)
+    (marksLostToTimeSinks + negativeMarksFromRushedGuesses + bonusFromReclaimedTime).toFixed(1)
   );
 
-  // Cognitive Efficiency Index (0 - 100):
-  // Rewards pacesetters and steady solvers, penalizes time sinks and blind guesses
+  // Cognitive Efficiency Index (0 - 100)
   let pacingScore = 50;
   if (totalQuestions > 0) {
     const positiveScore = ((pacesetter.count * 1.0 + steadySolver.count * 0.7) / totalQuestions) * 70;
-    const penaltyScore = ((timeSink.count * 1.5 + blindGuess.count * 1.0) / totalQuestions) * 50;
+    const penaltyScore = ((timeSink.count * 1.5 + blindGuess.count * 1.1) / totalQuestions) * 50;
     pacingScore = Math.max(10, Math.min(99, Math.round(positiveScore - penaltyScore + 30)));
   }
 
@@ -196,33 +250,39 @@ export function generateCognitivePacingReport(
   const coachingTips: string[] = [];
 
   if (timeSink.count > 0) {
-    const mins = Math.round(timeWastedOnTrapsSeconds / 60);
+    const mins = Math.max(1, Math.round(timeWastedOnTrapsSeconds / 60));
     coachingTips.push(
-      `🛑 Time Sink Warning: You spent ${mins}m on ${timeSink.count} question${timeSink.count > 1 ? "s" : ""} you ultimately got wrong. Enforcing a strict 75-second cut-off would protect your score from negative penalties.`
+      `Time Sink Trap: You spent ${mins}m on ${timeSink.count} question${timeSink.count > 1 ? "s" : ""} over 1.5× ideal time that still went wrong (-${marksLostToTimeSinks} marks). Set a hard cut-off to skip earlier.`
     );
   }
 
   if (blindGuess.count > 0) {
     coachingTips.push(
-      `⚡ Rushed Guess Danger: ${blindGuess.count} question${blindGuess.count > 1 ? "s were" : " was"} answered in under 15 seconds incorrectly. Avoid guessing under clock panic; skip cleanly instead to save marks.`
+      `Rushed Guess Penalty: ${blindGuess.count} question${blindGuess.count > 1 ? "s were" : " was"} answered incorrectly within 10s (-${negativeMarksFromRushedGuesses} marks). Skipping uncertain guesses saves direct negative marks.`
+    );
+  }
+
+  if (totalSwappedQuestions >= 3 && swappedWrong > swappedCorrect) {
+    coachingTips.push(
+      `Option-Swap Regret: You changed answers on ${totalSwappedQuestions} questions and got ${swappedWrong} wrong. Your first instinct is often sharper—double-check before swapping.`
     );
   }
 
   if (steadySolver.count > pacesetter.count && steadySolver.count > 0) {
     coachingTips.push(
-      `🧘 Conceptual Strength, Speed Gap: You answered ${steadySolver.count} questions correctly but exceeded the ideal time limit. Review formula shortcuts and elimination tricks to turn these into Pacesetters.`
+      `Speed Conversion Opportunity: ${steadySolver.count} correct answers took longer than ideal. Turning even half of these into Pacesetters frees up time buffers.`
     );
   }
 
   if (pacesetter.percentage >= 40) {
     coachingTips.push(
-      `🚀 Excellent Pacesetting: ${pacesetter.count} questions (${pacesetter.percentage}%) were solved with both speed and 100% accuracy, building valuable time buffers for difficult sections.`
+      `Strong Pacesetting: ${pacesetter.count} questions (${pacesetter.percentage}%) were solved accurately within target speed, building extra cushion for tricky problems.`
     );
   }
 
   if (coachingTips.length === 0) {
     coachingTips.push(
-      "🎯 Balanced Pacing: Your time allocation aligns well with question difficulty benchmarks. Continue taking full mocks to lock in consistency."
+      "Balanced Pacing: Your time distribution aligns well with question difficulty benchmarks. Continue solving full mocks to stabilize accuracy."
     );
   }
 
@@ -234,7 +294,17 @@ export function generateCognitivePacingReport(
       marksLostToTimeSinks,
       timeWastedOnTrapsSeconds,
       negativeMarksFromRushedGuesses,
-      potentialScoreBoost
+      potentialScoreBoost,
+    },
+    behaviorStats: {
+      totalSwappedQuestions,
+      swappedCorrect,
+      swappedWrong,
+      revisitedQuestions,
+      revisitedCorrect,
+      revisitedWrong,
+      reviewMarkedCount,
+      reviewMarkedCorrect,
     },
     quadrants: {
       pacesetter,
@@ -242,9 +312,9 @@ export function generateCognitivePacingReport(
       blindGuess,
       timeSink,
       normalIncorrect,
-      unattempted
+      unattempted,
     },
     coachingTips,
-    pacingScore
+    pacingScore,
   };
 }

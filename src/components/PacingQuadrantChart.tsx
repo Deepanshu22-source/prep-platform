@@ -73,7 +73,7 @@ export default function PacingQuadrantChart({
   if (blindCount > 10 || (blindCount > paceCount && blindCount > 0)) {
     diagnosisType = "panic";
     diagnosisHeadline = `Impulsive Rushing Detected (${blindCount} Panic Guesses)`;
-    diagnosisText = `You attempted ${blindCount} questions under the 15-second cognitive floor, sacrificing ${netScoreImpact.negativeMarksFromRushedGuesses.toFixed(1)} marks to negative marking penalties. Enforce a 5-second verification pause before locking options.`;
+    diagnosisText = `You attempted ${blindCount} questions under the 10-second cognitive floor, sacrificing ${netScoreImpact.negativeMarksFromRushedGuesses.toFixed(1)} marks to negative marking penalties. Enforce a 5-second verification pause before locking options.`;
   } else if (sinkCount > 5 || netScoreImpact.timeWastedOnTrapsSeconds > 300) {
     diagnosisType = "trap";
     diagnosisHeadline = `Exam Trap Vulnerability (${sinkCount} Time Sinks)`;
@@ -130,6 +130,36 @@ export default function PacingQuadrantChart({
           )}
         </div>
       </div>
+
+      {/* ── SLEEK 4-SEGMENT PACING DISTRIBUTION BAR ────── */}
+      {(() => {
+        const totalQuad =
+          quadrants.pacesetter.count +
+          quadrants.steadySolver.count +
+          quadrants.blindGuess.count +
+          quadrants.timeSink.count;
+        if (totalQuad === 0) return null;
+        const pPct = (quadrants.pacesetter.count / totalQuad) * 100;
+        const sPct = (quadrants.steadySolver.count / totalQuad) * 100;
+        const bPct = (quadrants.blindGuess.count / totalQuad) * 100;
+        const tPct = (quadrants.timeSink.count / totalQuad) * 100;
+        return (
+          <div className="space-y-2">
+            <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-zinc-100 dark:bg-white/[0.06] gap-0.5">
+              {pPct > 0 && <div className="bg-emerald-500 transition-all" style={{ width: `${pPct}%` }} title={`Pacesetters: ${Math.round(pPct)}%`} />}
+              {sPct > 0 && <div className="bg-sky-500 transition-all" style={{ width: `${sPct}%` }} title={`Steady: ${Math.round(sPct)}%`} />}
+              {bPct > 0 && <div className="bg-amber-500 transition-all" style={{ width: `${bPct}%` }} title={`Blind Guesses: ${Math.round(bPct)}%`} />}
+              {tPct > 0 && <div className="bg-rose-500 transition-all" style={{ width: `${tPct}%` }} title={`Time Sinks: ${Math.round(tPct)}%`} />}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Pacesetter {Math.round(pPct)}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-500" />Overtime {Math.round(sPct)}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />Blind Guess {Math.round(bPct)}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Time Sink {Math.round(tPct)}%</span>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── 2. THE 2-AXIS SPEED-ACCURACY CARTESIAN MATRIX ────── */}
       <div className="relative pt-6 pb-2">
@@ -277,7 +307,7 @@ export default function PacingQuadrantChart({
                     Blind Guesses
                   </h4>
                   <span className="text-[10px] font-mono text-zinc-400 block">
-                    Fast & Wrong (≤ 15s Panic)
+                    Fast &amp; Wrong (≤ 10s Panic)
                   </span>
                 </div>
               </div>
@@ -456,6 +486,11 @@ export default function PacingQuadrantChart({
                       {q.chapterName && (
                         <span className="px-2 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-300 font-medium truncate max-w-[160px]">
                           {q.chapterName}
+                        </span>
+                      )}
+                      {q.answerSwaps !== undefined && q.answerSwaps > 0 && (
+                        <span className="px-2 py-0.5 rounded text-[10px] bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-500/20 font-mono">
+                          Flipped {q.answerSwaps}x
                         </span>
                       )}
                     </div>

@@ -403,67 +403,91 @@ export interface MarksComparativeAnalyticsResult {
 interface PhaseBankCache {
   timestamp: number;
   phase: any;
+  chapters: any[];
   questionYearCounts: any[];
   distinctShifts: any[];
 }
 const phaseBankCache = new Map<string, PhaseBankCache>();
 const PHASE_CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour memory cache for static exam phase metadata
 
+async function loadCachedPhaseMetadata(rawTarget: string) {
+  const safeRaw = rawTarget || "SSC CGL (Tier 1)";
+  const normalizedTarget = decodeURIComponent(safeRaw).replace(/_/g, " ").trim();
+
+  let phaseData = phaseBankCache.get(normalizedTarget);
+  if (!phaseData || Date.now() - phaseData.timestamp >= PHASE_CACHE_TTL_MS) {
+    const phase = await prisma.examPhase.findFirst({
+      where: {
+        OR: [
+          { name: { equals: normalizedTarget, mode: "insensitive" } },
+          { name: { contains: normalizedTarget, mode: "insensitive" } },
+          { name: { contains: safeRaw, mode: "insensitive" } }
+        ]
+      },
+      include: {
+        subjects: {
+          include: {
+            _count: { select: { questions: true, chapters: true } }
+          }
+        }
+      }
+    });
+
+    let questionYearCounts: any[] = [];
+    let distinctShifts: any[] = [];
+    let chapters: any[] = [];
+
+    if (phase) {
+      const subjectIds = phase.subjects.map((s: any) => s.id);
+      [questionYearCounts, distinctShifts, chapters] = await Promise.all([
+        prisma.question.groupBy({
+          by: ["year", "subjectId"],
+          where: { examPhaseId: phase.id },
+          _count: { id: true }
+        }),
+        prisma.question.groupBy({
+          by: ["year", "shift"],
+          where: { examPhaseId: phase.id }
+        }),
+        subjectIds.length > 0
+          ? prisma.chapter.findMany({
+              where: { subjectId: { in: subjectIds } },
+              select: {
+                id: true,
+                name: true,
+                subjectId: true,
+                _count: { select: { questions: true } }
+              }
+            })
+          : Promise.resolve([])
+      ]);
+    }
+
+    phaseData = {
+      timestamp: Date.now(),
+      phase,
+      chapters,
+      questionYearCounts,
+      distinctShifts
+    };
+    phaseBankCache.set(normalizedTarget, phaseData);
+  }
+
+  return { normalizedTarget, ...phaseData };
+}
+
 export async function getMarksComparativeAnalytics(
   userId: string,
   targetExam: string = "SSC CGL (Tier 1)"
 ): Promise<MarksComparativeAnalyticsResult> {
   try {
-    const rawTarget = targetExam || "SSC CGL (Tier 1)";
-    const normalizedTarget = decodeURIComponent(rawTarget).replace(/_/g, " ").trim();
+    const {
+      normalizedTarget,
+      phase,
+      questionYearCounts,
+      distinctShifts
+    } = await loadCachedPhaseMetadata(targetExam);
 
-    // 1. Resolve Exam Phase & Question Counts (In-Memory Cached)
-    let phaseData = phaseBankCache.get(normalizedTarget);
-    if (!phaseData || Date.now() - phaseData.timestamp >= PHASE_CACHE_TTL_MS) {
-      const phase = await prisma.examPhase.findFirst({
-        where: {
-          OR: [
-            { name: { equals: normalizedTarget, mode: "insensitive" } },
-            { name: { contains: normalizedTarget, mode: "insensitive" } },
-            { name: { contains: rawTarget, mode: "insensitive" } }
-          ]
-        },
-        include: {
-          subjects: {
-            include: {
-              _count: { select: { questions: true, chapters: true } }
-            }
-          }
-        }
-      });
-
-      let questionYearCounts: any[] = [];
-      let distinctShifts: any[] = [];
-
-      if (phase) {
-        [questionYearCounts, distinctShifts] = await Promise.all([
-          prisma.question.groupBy({
-            by: ["year", "subjectId"],
-            where: { examPhaseId: phase.id },
-            _count: { id: true }
-          }),
-          prisma.question.groupBy({
-            by: ["year", "shift"],
-            where: { examPhaseId: phase.id }
-          })
-        ]);
-      }
-
-      phaseData = {
-        timestamp: Date.now(),
-        phase,
-        questionYearCounts,
-        distinctShifts
-      };
-      phaseBankCache.set(normalizedTarget, phaseData);
-    }
-
-    const { phase, questionYearCounts, distinctShifts } = phaseData;
     const subjects = phase?.subjects || [];
     const subjectIds = new Set(subjects.map((s: any) => s.id));
 
@@ -751,5 +775,88 @@ export async function getMarksComparativeAnalytics(
         currentMonthlyHighlight: { attempted: 0, timePerQ: 0, accuracy: 0 }
       }
     };
+  }
+}
+
+/**
+ * Unified single-round-trip Deep Diagnostics Action for /analytics.
+ * Computes ALL, MOCK, and DRILL scope bundles in memory using cached exam taxonomy.
+ */
+export async function getDeepAnalyticsAction(
+  userId: string,
+  targetExam: string = "SSC CGL (Tier 1)"
+): Promise<import("@/lib/analytics/deepAnalyticsEngine").DeepAnalyticsResponse> {
+  const {
+    computeDeepAnalyticsBundles,
+  } = await import("@/lib/analytics/deepAnalyticsEngine");
+
+  try {
+    const {
+      normalizedTarget,
+      phase,
+      chapters,
+      questionYearCounts,
+      distinctShifts,
+    } = await loadCachedPhaseMetadata(targetExam);
+
+    const attempts = await prisma.attempt.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        examName: true,
+        totalScore: true,
+        totalTime: true,
+        createdAt: true,
+        telemetry: {
+          select: {
+            questionId: true,
+            timeSpent: true,
+            visits: true,
+            answerSwaps: true,
+            isCorrect: true,
+            isMarkedReview: true,
+            studentAnswer: true,
+            question: {
+              select: {
+                id: true,
+                text: true,
+                idealTime: true,
+                difficulty: true,
+                year: true,
+                subjectId: true,
+                chapterId: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    });
+
+    return computeDeepAnalyticsBundles(
+      {
+        phaseName: phase?.name || normalizedTarget,
+        subjects: phase?.subjects || [],
+        chapters: chapters || [],
+        questionYearCounts,
+        distinctShifts,
+      },
+      attempts as any,
+      phase?.name || normalizedTarget
+    );
+  } catch (error) {
+    console.error("getDeepAnalyticsAction Error:", error);
+    return computeDeepAnalyticsBundles(
+      {
+        phaseName: targetExam,
+        subjects: [],
+        chapters: [],
+        questionYearCounts: [],
+        distinctShifts: [],
+      },
+      [],
+      targetExam
+    );
   }
 }
