@@ -53,7 +53,7 @@ export const POPULATED_EXAMS = new Set<string>([
   "RRB NTPC Graduate (CBT 1)", "RRB NTPC Graduate (CBT 2)",
   "RRB NTPC Undergraduate (CBT 1)", "RRB NTPC Undergraduate (CBT 2)",
   "RRB Group D",
-  "JEE Main", "JEE Advanced",
+  "JEE Main",
   "NEET UG",
   "CBSE Class 12th Board (Science)",
 ]);

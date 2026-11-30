@@ -42,16 +42,13 @@ async function isAuthorizedAdmin(request: NextRequest): Promise<boolean> {
   if (!user) return false;
 
   const adminEmails = process.env.ADMIN_EMAILS
-    ? process.env.ADMIN_EMAILS.split(",").map((e) => e.trim().toLowerCase())
+    ? process.env.ADMIN_EMAILS.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
     : process.env.ADMIN_EMAIL
     ? [process.env.ADMIN_EMAIL.trim().toLowerCase()]
-    : [];
+    : ["deepanshu22025@gmail.com"];
 
-  if (adminEmails.length > 0) {
-    const email = user.email?.toLowerCase();
-    return Boolean(email && adminEmails.includes(email));
-  }
-  return true;
+  const email = user.email?.toLowerCase();
+  return Boolean(email && adminEmails.includes(email));
 }
 
 export async function POST(request: NextRequest) {

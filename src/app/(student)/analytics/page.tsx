@@ -47,7 +47,7 @@ export type ChapterSubLayer = "leaks" | "syllabus" | "history";
  * (Zero sectional cutoff noise — non-banking competitive exams don't have sectional cutoffs).
  */
 export default function AnalyticsPage() {
-  const { user, targetExam, loading: userLoading } = useUser();
+  const { user, activeUserId, targetExam, loading: userLoading } = useUser();
 
   const [deepData, setDeepData] = useState<DeepAnalyticsResponse | null>(() => {
     if (typeof window !== "undefined") {
@@ -85,10 +85,9 @@ export default function AnalyticsPage() {
   const resolvedExam = targetExam || "SSC CGL (Tier 1)";
 
   useEffect(() => {
-    if (userLoading) return;
+    if (userLoading || !activeUserId) return;
 
     let isMounted = true;
-    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
 
     if (!deepData || deepData.targetExam !== resolvedExam) {
       try {
@@ -126,7 +125,7 @@ export default function AnalyticsPage() {
     return () => {
       isMounted = false;
     };
-  }, [userLoading, user?.id, resolvedExam]);
+  }, [userLoading, activeUserId, resolvedExam]);
 
   const counts = deepData?.countsByScope || { ALL: 0, MOCK: 0, DRILL: 0 };
   const mockBundle = deepData?.scopes?.MOCK || deepData?.scopes?.ALL;

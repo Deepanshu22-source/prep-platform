@@ -30,7 +30,7 @@ import BookmarkButton, { TAG_METADATA } from "@/components/BookmarkButton";
 import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
 
 export default function RevisionVaultPage() {
-  const { user, loading: userLoading, targetExam } = useUser();
+  const { user, activeUserId, loading: userLoading, targetExam } = useUser();
   const router = useRouter();
 
   const [bookmarks, setBookmarks] = useState<BookmarkWithDetails[]>([]);
@@ -70,11 +70,12 @@ export default function RevisionVaultPage() {
   }, [selectedChapter, activeTag]);
 
   const loadBookmarks = async (tagFilter: BookmarkTag | "ALL", overrideUserId?: string) => {
-    const activeUserId = overrideUserId || user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    const resolvedId = overrideUserId || activeUserId;
+    if (!resolvedId) return;
     setLoading(true);
     try {
       const res = await getUserBookmarksAction({
-        userId: activeUserId,
+        userId: resolvedId,
         tagFilter
       });
       if (res.success) {
@@ -89,11 +90,10 @@ export default function RevisionVaultPage() {
   };
 
   useEffect(() => {
-    if (!userLoading) {
-      const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    if (!userLoading && activeUserId) {
       loadBookmarks(activeTag, activeUserId);
     }
-  }, [user, userLoading, activeTag]);
+  }, [activeUserId, userLoading, activeTag]);
 
   const toggleSolution = (qId: string) => {
     setRevealedSolutions(prev => ({ ...prev, [qId]: !prev[qId] }));

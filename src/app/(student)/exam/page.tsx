@@ -31,7 +31,7 @@ interface QuestionTelemetry {
 }
 
 function ExamEngineContent() {
-  const { targetExam, setTargetExam, user } = useUser();
+  const { targetExam, setTargetExam, user, activeUserId } = useUser();
   const router = useRouter();
   const searchParams = useSearchParams();
   const mode = searchParams.get("mode"); // "reattempt", "revision", "custom"
@@ -631,18 +631,28 @@ function ExamEngineContent() {
       };
     });
 
-    // Save to database using the real authenticated user ID
-    if (!user || !user.id) {
-      alert("Error: You must be logged in to submit a test.");
+    // Save to database using authenticated user ID or isolated per-device guest ID
+    const submitUserId = user?.id || activeUserId;
+    if (!submitUserId) {
       setLoading(false);
       return;
     }
-    
+
     setLoading(true);
-    await submitExamAttempt(user.id, examTitleOverride || targetExam, payload, totalSeconds, score);
-    
-    // Redirect to results 
-    router.push("/results");
+    const submitRes = await submitExamAttempt(
+      submitUserId,
+      examTitleOverride || targetExam,
+      payload,
+      totalSeconds,
+      score
+    );
+
+    // Redirect to results with explicit attemptId so both guests and signed-in users see results immediately
+    if (submitRes?.attemptId) {
+      router.push(`/results?attemptId=${submitRes.attemptId}`);
+    } else {
+      router.push("/results");
+    }
   };
 
   // Clear the selected response and synchronize continuous chapter ledger
@@ -837,10 +847,11 @@ function ExamEngineContent() {
                 markedReview: Boolean(t.isMarkedReview)
               }));
 
-            if (user?.id && answeredTelemetry.length > 0) {
+            const exitUserId = user?.id || activeUserId;
+            if (exitUserId && answeredTelemetry.length > 0) {
               try {
                 await submitExamAttempt(
-                  user.id,
+                  exitUserId,
                   examTitleOverride || targetExam,
                   answeredTelemetry,
                   totalSeconds,

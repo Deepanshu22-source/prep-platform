@@ -1,18 +1,37 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-
-// const prisma = new PrismaClient();
+import { createClient } from "@/utils/supabase/server";
 
 export async function POST(req: Request) {
   try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id, name, age } = await req.json();
-    
-    if (!id) return NextResponse.json({ error: "Missing user ID" }, { status: 400 });
+    if (id && id !== user.id) {
+      return NextResponse.json({ error: "Forbidden: User ID mismatch" }, { status: 403 });
+    }
+
+    const parsedAge = age !== undefined && age !== null && age !== "" ? parseInt(String(age), 10) : undefined;
 
     const updatedUser = await prisma.user.upsert({
-      where: { id: id },
-      update: { name: name || undefined },
-      create: { id: id, email: `${id}@temp.com`, name: name || "Student" }
+      where: { id: user.id },
+      update: {
+        ...(name ? { name: String(name).trim() } : {}),
+        ...(parsedAge && !isNaN(parsedAge) ? { age: parsedAge } : {}),
+      },
+      create: {
+        id: user.id,
+        email: user.email || `${user.id}@prepplatform.in`,
+        name: name ? String(name).trim() : "Aspirant",
+        ...(parsedAge && !isNaN(parsedAge) ? { age: parsedAge } : {}),
+      },
     });
 
     return NextResponse.json({ success: true, user: updatedUser });

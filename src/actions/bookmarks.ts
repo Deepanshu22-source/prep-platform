@@ -72,6 +72,17 @@ export async function toggleBookmarkAction(options: ToggleBookmarkOptions) {
       return { success: true, isBookmarked: false, bookmark: null };
     }
 
+    // Ensure guest/student row exists in User table to satisfy foreign key
+    await prisma.user.upsert({
+      where: { id: userId },
+      update: {},
+      create: {
+        id: userId,
+        email: `guest-${userId.slice(0, 12)}@prepplatform.in`,
+        name: "Aspirant"
+      }
+    });
+
     // Create new bookmark
     const created = await prisma.bookmark.create({
       data: {

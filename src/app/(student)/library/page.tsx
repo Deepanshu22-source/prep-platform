@@ -163,7 +163,7 @@ const clientTaxonomyCache = new Map<string, any>();
 
 export default function LibraryPage() {
   const router = useRouter();
-  const { user, targetExam, setTargetExam } = useUser();
+  const { user, activeUserId, targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
   const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
   const [selectedYearFilter, setSelectedYearFilter] = useState<number | "ALL">("ALL");
@@ -321,7 +321,7 @@ export default function LibraryPage() {
     } catch {}
 
     let isCancelled = false;
-    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    if (!activeUserId) return;
     getUserChapterProgressAction(activeUserId, targetExam)
       .then((res) => {
         if (isCancelled || !res?.success || !res.progressMap) return;
@@ -346,7 +346,7 @@ export default function LibraryPage() {
     return () => {
       isCancelled = true;
     };
-  }, [dbChapters, user?.id, targetExam]);
+  }, [dbChapters, activeUserId, targetExam]);
 
   // State for paper download modal
   const [downloadModalData, setDownloadModalData] = useState<{

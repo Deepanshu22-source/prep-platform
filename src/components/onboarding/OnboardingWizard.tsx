@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { useUser } from "@/context/UserContext";
+import { POPULATED_EXAMS } from "@/components/SearchableDropdown";
 import MagneticButton from "@/components/motion/MagneticButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -66,7 +67,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     streamLabel: "School Boards",
     badge: "Official CBSE Papers",
     badgeColor: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-    questions: 18102,
+    questions: 17046,
     chapters: 56,
     upcomingDate: "Feb 15, 2026",
     conductingBody: "CBSE",
@@ -82,9 +83,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "CBSE Class 12 Commerce",
     category: "Boards",
     streamLabel: "School Boards",
-    badge: "Official Marking Rubrics",
-    badgeColor: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-    questions: 2400,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 48,
     upcomingDate: "Feb 15, 2026",
     conductingBody: "CBSE",
@@ -92,7 +93,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-indigo-500 to-blue-500",
     borderColor: "border-indigo-500/30 hover:border-indigo-400",
     glowColor: "rgba(99, 102, 241, 0.3)",
-    archivedYears: "2015–2026 Official Papers Ingested",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
   {
@@ -100,9 +101,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "CBSE Class 10th Board",
     category: "Boards",
     streamLabel: "School Boards",
-    badge: "Board Exam Pattern",
-    badgeColor: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-    questions: 1850,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 60,
     upcomingDate: "Feb 15, 2026",
     conductingBody: "CBSE",
@@ -138,9 +139,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "AIIMS B.Sc Nursing",
     category: "Medical",
     streamLabel: "Medical Entrance",
-    badge: "Clinical Mock",
-    badgeColor: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-    questions: 3450,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 78,
     upcomingDate: "June 2027",
     conductingBody: "NTA",
@@ -148,7 +149,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-rose-500 to-pink-500",
     borderColor: "border-rose-500/30 hover:border-rose-400",
     glowColor: "rgba(244, 63, 94, 0.3)",
-    archivedYears: "2019–2026 Shifts Ingested",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
 
@@ -176,9 +177,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "JEE Advanced",
     category: "Engineering",
     streamLabel: "Engineering Entrance",
-    badge: "IIT Multi-Correct",
-    badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
-    questions: 4890,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 120,
     upcomingDate: "May 2027",
     conductingBody: "NTA",
@@ -186,7 +187,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-cyan-500 to-blue-500",
     borderColor: "border-cyan-500/30 hover:border-cyan-400",
     glowColor: "rgba(6, 182, 212, 0.3)",
-    archivedYears: "2007–2026 Paper 1 & 2 Active",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
   {
@@ -194,9 +195,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "BITSAT",
     category: "Engineering",
     streamLabel: "Engineering Entrance",
-    badge: "Speed Pacing",
-    badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
-    questions: 3120,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 94,
     upcomingDate: "May – June 2027",
     conductingBody: "State",
@@ -436,9 +437,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "NDA (UPSC)",
     category: "Defence",
     streamLabel: "Defence Entrance",
-    badge: "UPSC Standard",
-    badgeColor: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-    questions: 9800,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 64,
     upcomingDate: "April 18, 2027 (NDA-I 2027)",
     conductingBody: "UPSC",
@@ -446,7 +447,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-indigo-500 to-sky-500",
     borderColor: "border-indigo-500/30 hover:border-indigo-400",
     glowColor: "rgba(99, 102, 241, 0.3)",
-    archivedYears: "2015–2026 Official Papers Active",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
   {
@@ -454,9 +455,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "CDS (UPSC)",
     category: "Defence",
     streamLabel: "Defence Entrance",
-    badge: "Officer Cadre",
-    badgeColor: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-    questions: 11200,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 71,
     upcomingDate: "April 18, 2027 (CDS-I 2027)",
     conductingBody: "UPSC",
@@ -464,7 +465,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-indigo-500 to-sky-500",
     borderColor: "border-indigo-500/30 hover:border-indigo-400",
     glowColor: "rgba(99, 102, 241, 0.3)",
-    archivedYears: "2016–2026 Official Shifts Active",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
 
@@ -474,9 +475,9 @@ const MASTER_EXAMS: ExamInfo[] = [
     baseName: "UPSC CSE Prelims",
     category: "UPSC",
     streamLabel: "Civil Services",
-    badge: "GS-1 & CSAT",
-    badgeColor: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-    questions: 5600,
+    badge: "Coming Soon",
+    badgeColor: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+    questions: 0,
     chapters: 110,
     upcomingDate: "May 30, 2027",
     conductingBody: "UPSC",
@@ -484,7 +485,7 @@ const MASTER_EXAMS: ExamInfo[] = [
     themeColor: "from-amber-500 to-yellow-500",
     borderColor: "border-amber-500/30 hover:border-amber-400",
     glowColor: "rgba(245, 158, 11, 0.3)",
-    archivedYears: "2011–2026 Official Papers Ingested",
+    archivedYears: "Coming Soon",
     lifecycleStatus: "TO_BE_HELD",
   },
 ];
@@ -548,7 +549,7 @@ const STREAM_CATEGORIES = [
     id: "Defence",
     title: "Defence Services",
     subtitle: "NDA, CDS (UPSC Standard)",
-    badge: "Officer Cadre",
+    badge: "Coming Soon",
     icon: Shield,
     accent: "text-sky-400",
     bgGradient: "from-sky-500/10 to-blue-500/5",
@@ -557,7 +558,7 @@ const STREAM_CATEGORIES = [
     id: "UPSC",
     title: "Civil Services (UPSC)",
     subtitle: "UPSC CSE Prelims (GS-1 & CSAT)",
-    badge: "Official Archive",
+    badge: "Coming Soon",
     icon: Target,
     accent: "text-yellow-400",
     bgGradient: "from-yellow-500/10 to-amber-500/5",
@@ -640,6 +641,7 @@ export default function OnboardingWizard() {
 
   // Instant Launch Flow: Saves smart defaults and routes immediately to dashboard!
   const handleLaunchDashboard = (examToLaunch: ExamInfo = selectedExam) => {
+    if (!POPULATED_EXAMS.has(examToLaunch.id) || examToLaunch.questions === 0) return;
     setSelectedExamId(examToLaunch.id);
     setTargetExam(examToLaunch.id);
     localStorage.setItem("targetExam", examToLaunch.id);
@@ -773,34 +775,47 @@ export default function OnboardingWizard() {
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-80 overflow-y-auto custom-scrollbar pr-1">
-                      {searchResults.map((exam) => (
-                        <div
-                          key={exam.id}
-                          onClick={() => handleLaunchDashboard(exam)}
-                          className="p-3.5 rounded-xl bg-white dark:bg-[#12131A] hover:bg-zinc-50 dark:hover:bg-[#181926] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/40 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between group"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-mono uppercase text-zinc-500 dark:text-zinc-400 font-medium">
-                                {exam.category}
-                              </span>
-                              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300">
-                                {exam.conductingBody}
-                              </span>
+                      {searchResults.map((exam) => {
+                        const isReady = POPULATED_EXAMS.has(exam.id) && exam.questions > 0;
+                        return (
+                          <div
+                            key={exam.id}
+                            onClick={() => isReady && handleLaunchDashboard(exam)}
+                            className={`p-3.5 rounded-xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.07] transition-all flex items-center justify-between group ${
+                              isReady
+                                ? "hover:bg-zinc-50 dark:hover:bg-[#181926] hover:border-emerald-500/40 shadow-xs hover:shadow-md cursor-pointer"
+                                : "opacity-55 cursor-not-allowed"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-mono uppercase text-zinc-500 dark:text-zinc-400 font-medium">
+                                  {exam.category}
+                                </span>
+                                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300">
+                                  {exam.conductingBody}
+                                </span>
+                              </div>
+                              <h4 className="text-sm font-semibold text-zinc-900 dark:text-white mt-0.5">
+                                {exam.baseName}
+                              </h4>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
+                                {isReady ? `${exam.questions.toLocaleString()} PYQs` : "Coming Soon"} • {exam.upcomingDate}
+                              </p>
                             </div>
-                            <h4 className="text-sm font-semibold text-zinc-900 dark:text-white mt-0.5">
-                              {exam.baseName}
-                            </h4>
-                            <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
-                              {exam.questions > 0 ? `${exam.questions.toLocaleString()} PYQs` : "Syllabus Ready"} • {exam.upcomingDate}
-                            </p>
+                            {isReady ? (
+                              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                                <span>Start Now</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.06] text-zinc-500">
+                                Soon
+                              </span>
+                            )}
                           </div>
-                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                            <span>Start Now</span>
-                            <ArrowRight className="w-4 h-4" />
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -883,51 +898,60 @@ export default function OnboardingWizard() {
 
               {/* Specific Exam Cards Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {categoryExams.map((exam) => (
-                  <div
-                    key={exam.id}
-                    onClick={() => handleLaunchDashboard(exam)}
-                    className="cursor-pointer rounded-2xl p-5 border bg-white dark:bg-[#12131A] hover:bg-zinc-50 dark:hover:bg-[#181926] border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/50 hover:shadow-md transition-all duration-200 relative flex flex-col justify-between group shadow-xs"
-                  >
-                    <div>
-                      {/* Stream tag & badge */}
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                          {exam.conductingBody} Pattern
-                        </span>
-                        <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border ${exam.badgeColor}`}>
-                          {exam.badge}
-                        </span>
-                      </div>
-
-                      {/* Exam Title & Arrow */}
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-base text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
-                          {exam.baseName}
-                        </h3>
-                        <div className="w-6 h-6 rounded-full bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-600 dark:text-zinc-400 group-hover:text-white group-hover:bg-emerald-500 group-hover:border-emerald-500 transition-all shrink-0">
-                          <ArrowRight className="w-3.5 h-3.5" />
+                {categoryExams.map((exam) => {
+                  const isReady = POPULATED_EXAMS.has(exam.id) && exam.questions > 0;
+                  return (
+                    <div
+                      key={exam.id}
+                      onClick={() => isReady && handleLaunchDashboard(exam)}
+                      className={`rounded-2xl p-5 border bg-white dark:bg-[#12131A] border-zinc-200/80 dark:border-white/[0.08] transition-all duration-200 relative flex flex-col justify-between group shadow-xs ${
+                        isReady
+                          ? "cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#181926] hover:border-emerald-500/50 hover:shadow-md"
+                          : "opacity-55 cursor-not-allowed"
+                      }`}
+                    >
+                      <div>
+                        {/* Stream tag & badge */}
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            {exam.conductingBody} Pattern
+                          </span>
+                          <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border ${exam.badgeColor}`}>
+                            {isReady ? exam.badge : "Coming Soon"}
+                          </span>
                         </div>
+
+                        {/* Exam Title & Arrow */}
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className={`font-semibold text-base text-zinc-900 dark:text-white transition-colors leading-snug ${isReady ? "group-hover:text-emerald-600 dark:group-hover:text-emerald-400" : ""}`}>
+                            {exam.baseName}
+                          </h3>
+                          {isReady && (
+                            <div className="w-6 h-6 rounded-full bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-600 dark:text-zinc-400 group-hover:text-white group-hover:bg-emerald-500 group-hover:border-emerald-500 transition-all shrink-0">
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Date */}
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2 flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                          <span>Target: <strong className="text-zinc-800 dark:text-zinc-200 font-medium">{exam.upcomingDate}</strong></span>
+                        </p>
                       </div>
 
-                      {/* Date */}
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2 flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
-                        <span>Target: <strong className="text-zinc-800 dark:text-zinc-200 font-medium">{exam.upcomingDate}</strong></span>
-                      </p>
+                      {/* Bottom Footer */}
+                      <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-500 dark:text-zinc-400">
+                        <span className={isReady ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-zinc-400"}>
+                          {isReady ? `${exam.questions.toLocaleString()} PYQs` : "Coming Soon"}
+                        </span>
+                        <span className="text-zinc-400 dark:text-zinc-500">
+                          {exam.chapters} Chapters
+                        </span>
+                      </div>
                     </div>
-
-                    {/* Bottom Footer */}
-                    <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                        {exam.questions > 0 ? `${exam.questions.toLocaleString()} PYQs` : "Syllabus Ready"}
-                      </span>
-                      <span className="text-zinc-400 dark:text-zinc-500">
-                        {exam.chapters} Chapters
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </motion.div>
           )}

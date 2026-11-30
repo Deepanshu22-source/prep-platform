@@ -42,7 +42,7 @@ function SettingsContent() {
       const saved = localStorage.getItem("pp_user_name");
       if (saved) return saved;
     }
-    return user?.user_metadata?.full_name || user?.user_metadata?.name || "Deepanshu";
+    return user?.user_metadata?.full_name || user?.user_metadata?.name || "Aspirant";
   });
 
   const email = user?.email || (typeof window !== "undefined" ? localStorage.getItem("pp_user_email") || "" : "");
@@ -106,7 +106,7 @@ function SettingsContent() {
 
   // Compute initials for Apple ID style Avatar
   const initials = useMemo(() => {
-    if (!name || name === "Student") return "DE";
+    if (!name || name === "Student" || name === "Aspirant") return "AS";
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return name.slice(0, 2).toUpperCase();

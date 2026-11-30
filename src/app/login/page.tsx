@@ -52,21 +52,21 @@ const INDIAN_STATES = [
 ];
 
 const POPULAR_TARGET_EXAMS = [
+  "CBSE Class 12th Board (Science)",
   "NEET UG",
   "JEE Main",
   "SSC CGL (Tier 1)",
   "SSC CHSL (Tier 1)",
+  "SSC GD Constable",
+  "SSC MTS",
+  "SSC CPO (Paper 1)",
   "RRB NTPC Graduate (CBT 1)",
+  "RRB NTPC Undergraduate (CBT 1)",
   "RRB Group D",
-  "RRB ALP (CBT 1)",
   "IBPS PO (Prelims)",
+  "IBPS Clerk (Prelims)",
   "SBI PO (Prelims)",
-  "SBI Clerk (Prelims)",
-  "NDA (Paper 1 - Mathematics)",
-  "CDS",
-  "UPSC CSE (Prelims)",
-  "CBSE Class 10th Board",
-  "CBSE Class 12th Board (Science)"
+  "SBI Clerk (Prelims)"
 ];
 
 const ACADEMIC_STAGES = [

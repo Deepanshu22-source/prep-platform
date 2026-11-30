@@ -45,7 +45,7 @@ import AppleBadge from "@/components/ui/AppleBadge";
 import AppleSegmentedControl from "@/components/ui/AppleSegmentedControl";
 
 export default function ResultsPage() {
-  const { user } = useUser();
+  const { user, activeUserId } = useUser();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState<any>(null);
 
@@ -78,10 +78,11 @@ export default function ResultsPage() {
 
   useEffect(() => {
     async function loadResults() {
+      const searchParams = new URLSearchParams(window.location.search);
+      const attemptId = searchParams.get("attemptId") || undefined;
+      if (!attemptId && !activeUserId) return;
       try {
-        const searchParams = new URLSearchParams(window.location.search);
-        const attemptId = searchParams.get("attemptId") || undefined;
-        const res = await getLatestAttempt(user?.id, attemptId);
+        const res = await getLatestAttempt(activeUserId || user?.id, attemptId);
         if (res?.attempt) setAttempt(res.attempt);
       } catch (err) {
         console.error("Error loading results:", err);
@@ -90,7 +91,7 @@ export default function ResultsPage() {
       }
     }
     loadResults();
-  }, [user]);
+  }, [activeUserId, user]);
 
   // Cognitive Pacing Matrix Report Calculation
   const pacingReport = useMemo(() => {
@@ -110,27 +111,9 @@ export default function ResultsPage() {
     setExplainingId(qId);
 
     try {
-      const res = await fetch("/api/explain", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          questionId: qId,
-          question: telemetry.question.text,
-          options: [
-            telemetry.question.optA,
-            telemetry.question.optB,
-            telemetry.question.optC,
-            telemetry.question.optD,
-            telemetry.question.optE
-          ].filter(Boolean),
-          correctAnswer: telemetry.question.correctAnswer,
-          studentAnswer: telemetry.isCorrect ? telemetry.question.correctAnswer : "Wrong/Skipped"
-        })
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setExplanations(prev => ({ ...prev, [qId]: data.data }));
+      const res = await getOrGenerateQuestionExplanation(qId);
+      if (res.success && res.explanation) {
+        setExplanations(prev => ({ ...prev, [qId]: res.explanation }));
       }
     } catch (error) {
       console.error("AI explanation error:", error);

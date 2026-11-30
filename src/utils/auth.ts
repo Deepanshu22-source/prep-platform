@@ -29,19 +29,17 @@ export async function verifyAdminSession(): Promise<AdminAuthResult> {
     }
 
     const adminEmails = process.env.ADMIN_EMAILS
-      ? process.env.ADMIN_EMAILS.split(",").map((e: string) => e.trim().toLowerCase())
+      ? process.env.ADMIN_EMAILS.split(",").map((e: string) => e.trim().toLowerCase()).filter(Boolean)
       : process.env.ADMIN_EMAIL
       ? [process.env.ADMIN_EMAIL.trim().toLowerCase()]
-      : [];
+      : ["deepanshu22025@gmail.com"];
 
-    if (adminEmails.length > 0) {
-      const email = user.email?.toLowerCase();
-      if (!email || !adminEmails.includes(email)) {
-        return { 
-          isAdmin: false, 
-          error: "Forbidden: Account lacks administrator privileges." 
-        };
-      }
+    const email = user.email?.toLowerCase();
+    if (!email || !adminEmails.includes(email)) {
+      return { 
+        isAdmin: false, 
+        error: "Forbidden: Account lacks administrator privileges." 
+      };
     }
 
     return { isAdmin: true, user };

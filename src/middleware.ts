@@ -68,21 +68,19 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Check admin email whitelist if configured
+    // Strict admin email whitelist (never fall back to empty list in production)
     const adminEmails = process.env.ADMIN_EMAILS
-      ? process.env.ADMIN_EMAILS.split(',').map((e: string) => e.trim().toLowerCase())
+      ? process.env.ADMIN_EMAILS.split(',').map((e: string) => e.trim().toLowerCase()).filter(Boolean)
       : process.env.ADMIN_EMAIL
       ? [process.env.ADMIN_EMAIL.trim().toLowerCase()]
-      : [];
+      : ['deepanshu22025@gmail.com'];
 
-    if (adminEmails.length > 0) {
-      const email = user.email?.toLowerCase();
-      if (!email || !adminEmails.includes(email)) {
-        const url = request.nextUrl.clone();
-        url.pathname = '/dashboard';
-        url.searchParams.set('error', 'unauthorized_admin');
-        return NextResponse.redirect(url);
-      }
+    const email = user.email?.toLowerCase();
+    if (!email || !adminEmails.includes(email)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/dashboard';
+      url.searchParams.set('error', 'unauthorized_admin');
+      return NextResponse.redirect(url);
     }
   }
 

@@ -47,16 +47,41 @@ function getSubjectIcon(name: string) {
 }
 
 export default function ErrorLogPage() {
-  const { user, targetExam } = useUser();
+  const { user, activeUserId, targetExam } = useUser();
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<any[]>([]);
   const [examSubjects, setExamSubjects] = useState<string[]>([]);
   const [resolvedExam, setResolvedExam] = useState(targetExam);
 
-  // Two-Level Hierarchy Filtering: Subject -> Chapter
+  // Two-Level Hierarchy Filtering: Subject -> Chapter + Mistake Tag
   const [activeSubject, setActiveSubject] = useState("All");
   const [activeChapter, setActiveChapter] = useState("All");
+  const [activeMistakeTag, setActiveMistakeTag] = useState("All");
   const [chapterSearch, setChapterSearch] = useState("");
+  const [mistakeTags, setMistakeTags] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("prepplatform_mistake_tags_v1");
+        if (raw) setMistakeTags(JSON.parse(raw));
+      } catch {}
+    }
+  }, []);
+
+  const handleToggleMistakeTag = (qId: string, tag: string) => {
+    setMistakeTags((prev) => {
+      const next = { ...prev };
+      if (next[qId] === tag) delete next[qId];
+      else next[qId] = tag;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("prepplatform_mistake_tags_v1", JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+  };
 
   // State for AI Explanations & Solutions
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -70,13 +95,14 @@ export default function ErrorLogPage() {
   useEffect(() => {
     setActiveSubject("All");
     setActiveChapter("All");
+    setActiveMistakeTag("All");
     setChapterSearch("");
   }, [targetExam]);
 
   // Load errors for the active exam (with 0ms localStorage Stale-While-Revalidate cache)
   useEffect(() => {
-    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
-    const cacheKey = `prepplatform_errlog_v1_${targetExam || "default"}`;
+    if (!activeUserId) return;
+    const cacheKey = `prepplatform_errlog_v1_${activeUserId}_${targetExam || "default"}`;
     let hydrated = false;
 
     if (typeof window !== "undefined") {
@@ -127,7 +153,7 @@ export default function ErrorLogPage() {
     return () => {
       isCancelled = true;
     };
-  }, [user?.id, targetExam]);
+  }, [activeUserId, targetExam]);
 
   const handleExplain = async (telemetry: any) => {
     const qId = telemetry.question.id;
@@ -242,7 +268,7 @@ export default function ErrorLogPage() {
     ).length;
   }, [errors, activeSubject]);
 
-  // Multi-tier Filter logic: Subject -> Chapter
+  // Multi-tier Filter logic: Subject -> Chapter -> Mistake Tag
   const filteredErrors = useMemo(() => {
     return errors.filter((e) => {
       const subj =
@@ -261,9 +287,19 @@ export default function ErrorLogPage() {
         return false;
       }
 
+      // 3. Mistake tag filter
+      if (activeMistakeTag !== "All" && mistakeTags[e.question.id] !== activeMistakeTag) {
+        return false;
+      }
+
       return true;
     });
-  }, [errors, activeSubject, activeChapter]);
+  }, [errors, activeSubject, activeChapter, activeMistakeTag, mistakeTags]);
+
+  const hasAnyHindi = useMemo(
+    () => errors.some((e) => Boolean(e.question?.text_hi)),
+    [errors]
+  );
 
   if (loading) {
     return (
@@ -309,29 +345,31 @@ export default function ErrorLogPage() {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
-          {/* Language Switcher */}
-          <div className="inline-flex rounded-xl p-1 bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06]">
-            <button
-              onClick={() => setLanguage("en")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                language === "en"
-                  ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
-                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-              }`}
-            >
-              English
-            </button>
-            <button
-              onClick={() => setLanguage("hi")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                language === "hi"
-                  ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
-                  : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-              }`}
-            >
-              हिंदी
-            </button>
-          </div>
+          {/* Language Switcher (shown only when Hindi translations exist) */}
+          {hasAnyHindi && (
+            <div className="inline-flex rounded-xl p-1 bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06]">
+              <button
+                onClick={() => setLanguage("en")}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  language === "en"
+                    ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                English
+              </button>
+              <button
+                onClick={() => setLanguage("hi")}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  language === "hi"
+                    ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
+                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                हिंदी
+              </button>
+            </div>
+          )}
 
           {/* Re-Attempt Mistakes Action */}
           {filteredErrors.length > 0 && (
@@ -673,6 +711,31 @@ export default function ErrorLogPage() {
               )}
             </div>
 
+            {/* Mistake Tag Quick Filter Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {["All", "Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
+                const count =
+                  tag === "All"
+                    ? errors.length
+                    : errors.filter((e) => mistakeTags[e.question.id] === tag).length;
+                const isSelected = activeMistakeTag === tag;
+                return (
+                  <button
+                    key={`err-tag-${tag}`}
+                    type="button"
+                    onClick={() => setActiveMistakeTag(tag)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                      isSelected
+                        ? "bg-rose-500 text-white border-rose-500 font-semibold shadow-2xs"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-white/[0.08] hover:border-rose-400/50"
+                    }`}
+                  >
+                    {tag === "All" ? "All Mistake Types" : `${tag} (${count})`}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Questions List */}
             {filteredErrors.length === 0 ? (
               <AppleCard padding="lg" className="text-center py-12">
@@ -725,6 +788,11 @@ export default function ErrorLogPage() {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {mistakeTags[q.id] && (
+                            <AppleBadge variant="rose" size="sm">
+                              {mistakeTags[q.id]}
+                            </AppleBadge>
+                          )}
                           {log.isMarkedReview && (
                             <AppleBadge variant="amber" size="sm">
                               Bookmarked
@@ -750,27 +818,52 @@ export default function ErrorLogPage() {
                       />
 
                       {/* Card Footer Bar */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-100 dark:border-white/[0.04]">
-                        <span className="text-[11px] font-mono text-zinc-400">
-                          Attempted:{" "}
-                          <span className="text-zinc-600 dark:text-zinc-300 font-sans">
-                            {new Date(
-                              log.attempt?.createdAt || log.createdAt || Date.now()
-                            ).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            })}
+                      <div className="flex flex-col gap-2.5 pt-3 border-t border-zinc-100 dark:border-white/[0.04]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mr-1">
+                            Tag cause:
                           </span>
-                        </span>
+                          {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
+                            const active = mistakeTags[q.id] === tag;
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => handleToggleMistakeTag(q.id, tag)}
+                                className={`text-[10px] font-medium px-2 py-0.5 rounded-full border transition-all cursor-pointer ${
+                                  active
+                                    ? "bg-rose-500 text-white border-rose-500 font-semibold"
+                                    : "bg-zinc-50 dark:bg-white/[0.03] text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/[0.08] hover:border-rose-400/50"
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
 
-                        <AppleButton
-                          variant={isExpanded ? "primary" : "secondary"}
-                          size="sm"
-                          onClick={() => toggleExpand(q.id)}
-                        >
-                          {isExpanded ? "Hide Derivation" : "View Derivation"}
-                        </AppleButton>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <span className="text-[11px] font-mono text-zinc-400">
+                            Attempted:{" "}
+                            <span className="text-zinc-600 dark:text-zinc-300 font-sans">
+                              {new Date(
+                                log.attempt?.createdAt || log.createdAt || Date.now()
+                              ).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })}
+                            </span>
+                          </span>
+
+                          <AppleButton
+                            variant={isExpanded ? "primary" : "secondary"}
+                            size="sm"
+                            onClick={() => toggleExpand(q.id)}
+                          >
+                            {isExpanded ? "Hide Derivation" : "View Derivation"}
+                          </AppleButton>
+                        </div>
                       </div>
 
                       {/* Derivation Drawer */}

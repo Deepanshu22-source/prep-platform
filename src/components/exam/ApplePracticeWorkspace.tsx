@@ -660,22 +660,24 @@ export default function ApplePracticeWorkspace({
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Language toggle */}
-          <button
-            onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-            className={`px-2 py-1 rounded-full text-[11px] sm:text-xs font-mono font-semibold border transition-all cursor-pointer ${
-              paperMode
-                ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
-                : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
-            }`}
-          >
-            {language === "en" ? "EN" : "HI"}
-          </button>
+          {/* Language toggle (shown only when Hindi translation exists for this question) */}
+          {Boolean(activeQuestion?.text_hi) && (
+            <button
+              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
+              className={`px-2 py-1 rounded-full text-[11px] sm:text-xs font-mono font-semibold border transition-all cursor-pointer ${
+                paperMode
+                  ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
+                  : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
+              }`}
+            >
+              {language === "en" ? "EN" : "HI"}
+            </button>
+          )}
 
-          {/* Complete Session Button: shown on desktop; on mobile, back/exit handles saving */}
+          {/* Complete Session Button: compact on mobile, full pill on desktop */}
           <button
             onClick={onSubmit}
-            className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
+            className="inline-flex px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-[11px] sm:text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
           >
             Finish
           </button>
@@ -749,32 +751,32 @@ export default function ApplePracticeWorkspace({
           
           {/* ── 1. CLEAN SINGLE-LINE METADATA ROW (ZERO REDUNDANCY) ───────── */}
           <div className="flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
               <span className="font-mono font-bold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 shrink-0">
                 Q{currentIndex + 1 + currentOffset}
               </span>
 
               {/* Year & Shift Pill */}
-              {activeQuestion.year && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-bold border transition-colors shadow-xs shrink-0 ${
-                    paperMode
-                      ? "bg-amber-100/90 text-amber-950 border-amber-300"
-                      : "bg-amber-100/80 text-amber-950 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
-                  }`}
-                >
-                  <Calendar className="w-3 h-3 text-amber-800 dark:text-amber-400 shrink-0" />
-                  <span>
-                    {activeQuestion.year}
-                    {activeQuestion.shift && activeQuestion.shift !== "null"
-                      ? (() => {
-                          const c = cleanShiftLabel(activeQuestion.shift, activeQuestion.year);
-                          return c ? ` • ${c}` : "";
-                        })()
-                      : ""}
+              {activeQuestion.year && (() => {
+                const shiftText =
+                  activeQuestion.shift && activeQuestion.shift !== "null"
+                    ? cleanShiftLabel(activeQuestion.shift, activeQuestion.year)
+                    : "";
+                const fullLabel = `${activeQuestion.year}${shiftText ? ` • ${shiftText}` : ""}`;
+                return (
+                  <span
+                    title={fullLabel}
+                    className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-bold border transition-colors shadow-xs min-w-0 max-w-[180px] sm:max-w-[320px] ${
+                      paperMode
+                        ? "bg-amber-100/90 text-amber-950 border-amber-300"
+                        : "bg-amber-100/80 text-amber-950 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
+                    }`}
+                  >
+                    <Calendar className="w-3 h-3 text-amber-800 dark:text-amber-400 shrink-0" />
+                    <span className="truncate">{fullLabel}</span>
                   </span>
-                </span>
-              )}
+                );
+              })()}
 
               {/* Chapter Pill (hidden on narrow mobile to keep reading top ultra-clean) */}
               {(activeQuestion.chapter?.name || activeQuestion.chapter) && (
@@ -867,37 +869,43 @@ export default function ApplePracticeWorkspace({
           {/* Attached Diagrams */}
           {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
             <div className="my-4 max-w-xl flex flex-col gap-4">
-              {(Array.from(new Set(activeQuestion.imageUrls || [])) as string[]).map((url: string, idx: number) => {
-                const text =
-                  language === "hi" && activeQuestion.text_hi
-                    ? activeQuestion.text_hi
-                    : activeQuestion.text;
-                const inlineCount = (text ? text.match(/\[IMAGE_\d+\]/g) || [] : []).length;
-                if (idx < inlineCount || (text && (text.includes(`[IMAGE_${idx + 1}]`) || text.includes(url)))) {
-                  return null;
-                }
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic("light");
-                      setZoomImageUrl(url);
-                    }}
-                    className="relative group rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-black/20 cursor-zoom-in text-left"
-                  >
-                    <img
-                      src={url}
-                      alt={`Diagram ${idx + 1}`}
-                      className="w-full h-auto"
-                    />
-                    <span className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-black/70 text-white text-[10px] font-mono inline-flex items-center gap-1 backdrop-blur-xs">
-                      <Maximize2 className="w-3 h-3" />
-                      <span>Tap to Zoom</span>
-                    </span>
-                  </button>
-                );
-              })}
+              {(Array.from(new Set(activeQuestion.imageUrls || [])) as string[])
+                .filter((u) => typeof u === "string" && u.trim() !== "" && !/^\/(?:static\/)?diagrams\//i.test(u.trim()))
+                .map((url: string, idx: number) => {
+                  const text =
+                    language === "hi" && activeQuestion.text_hi
+                      ? activeQuestion.text_hi
+                      : activeQuestion.text;
+                  const inlineCount = (text ? text.match(/\[IMAGE_\d+\]/g) || [] : []).length;
+                  if (idx < inlineCount || (text && (text.includes(`[IMAGE_${idx + 1}]`) || text.includes(url)))) {
+                    return null;
+                  }
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic("light");
+                        setZoomImageUrl(url);
+                      }}
+                      className="relative group rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-black/20 cursor-zoom-in text-left"
+                    >
+                      <img
+                        src={url}
+                        alt={`Diagram ${idx + 1}`}
+                        onError={(e) => {
+                          const btn = e.currentTarget.closest("button");
+                          if (btn) (btn as HTMLElement).style.display = "none";
+                        }}
+                        className="w-full h-auto"
+                      />
+                      <span className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-black/70 text-white text-[10px] font-mono inline-flex items-center gap-1 backdrop-blur-xs">
+                        <Maximize2 className="w-3 h-3" />
+                        <span>Tap to Zoom</span>
+                      </span>
+                    </button>
+                  );
+                })}
             </div>
           )}
 

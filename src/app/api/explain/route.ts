@@ -4,7 +4,6 @@ import { createClient } from "@/utils/supabase/server";
 
 export async function POST(req: Request) {
   try {
-    // 0. AUTHENTICATION GATE: Prevent unauthenticated bot abuse of Gemini AI API
     const isProduction = process.env.NODE_ENV === "production";
     const supabase = await createClient();
     const {
@@ -12,22 +11,8 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
 
     const authHeader = req.headers.get("authorization");
-    const isTestAuth =
-      authHeader ===
-      `Bearer ${process.env.ADMIN_SECRET || process.env.CRON_SECRET || "dev-test-token"}`;
-
-    if (!user && !isTestAuth) {
-      if (isProduction || process.env.STRICT_API_AUTH === "true") {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              "Unauthorized: Active user login required to request AI explanations.",
-          },
-          { status: 401 }
-        );
-      }
-    }
+    const secret = process.env.ADMIN_SECRET || process.env.CRON_SECRET || (!isProduction ? "dev-test-token" : undefined);
+    const isTestAuth = Boolean(secret && authHeader === `Bearer ${secret}`);
 
     const { questionId, force } = await req.json();
 
@@ -38,7 +23,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // Unified single source of truth for all explanations
+    // Force regeneration requires an authenticated user or admin token
+    if (Boolean(force) && !user && !isTestAuth && (isProduction || process.env.STRICT_API_AUTH === "true")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Unauthorized: Login required to force-regenerate AI explanations.",
+        },
+        { status: 401 }
+      );
+    }
+
     const res = await getOrGenerateQuestionExplanation(questionId, Boolean(force));
     if (res.success && res.explanation) {
       return NextResponse.json({

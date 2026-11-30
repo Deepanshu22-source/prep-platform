@@ -444,8 +444,8 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
       },
       create: { 
         id: userId, 
-        email: `student-${userId.substring(0,6)}@prep.com`, 
-        name: "Student",
+        email: `guest-${userId}@guest.prepplatform.local`, 
+        name: "Guest Aspirant",
         walletCoins: earnedCoins
       }
     });

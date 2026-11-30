@@ -77,7 +77,8 @@ export default function BookmarkButton({
   variant = "pill",
   onBookmarkChange
 }: BookmarkButtonProps) {
-  const { user } = useUser();
+  const { user, activeUserId } = useUser();
+  const effectiveUserId = user?.id || activeUserId;
   const [isBookmarked, setIsBookmarked] = useState<boolean>(initialIsBookmarked);
   const [tag, setTag] = useState<BookmarkTag>(initialTag);
   const [notes, setNotes] = useState<string>(initialNotes);
@@ -87,8 +88,8 @@ export default function BookmarkButton({
 
   // Sync bookmark status on mount if not provided explicitly
   useEffect(() => {
-    if (user?.id && !initialIsBookmarked) {
-      getQuestionBookmarkStatusAction(user.id, questionId).then(res => {
+    if (effectiveUserId && !initialIsBookmarked) {
+      getQuestionBookmarkStatusAction(effectiveUserId, questionId).then(res => {
         if (res.isBookmarked && res.bookmark) {
           setIsBookmarked(true);
           setTag(res.bookmark.tag);
@@ -96,7 +97,7 @@ export default function BookmarkButton({
         }
       });
     }
-  }, [user?.id, questionId, initialIsBookmarked]);
+  }, [effectiveUserId, questionId, initialIsBookmarked]);
 
   // Click outside listener to close popover
   useEffect(() => {
@@ -112,14 +113,14 @@ export default function BookmarkButton({
   }, [isOpen]);
 
   const handleSelectTag = async (selectedTag: BookmarkTag) => {
-    if (!user?.id) return;
+    if (!effectiveUserId) return;
     setIsSaving(true);
     setTag(selectedTag);
     setIsBookmarked(true);
 
     try {
       const res = await toggleBookmarkAction({
-        userId: user.id,
+        userId: effectiveUserId,
         questionId,
         tag: selectedTag,
         notes: notes || undefined,
@@ -138,11 +139,11 @@ export default function BookmarkButton({
   };
 
   const handleRemoveBookmark = async () => {
-    if (!user?.id) return;
+    if (!effectiveUserId) return;
     setIsSaving(true);
     try {
       const res = await toggleBookmarkAction({
-        userId: user.id,
+        userId: effectiveUserId,
         questionId,
         forceAction: "unbookmark"
       });

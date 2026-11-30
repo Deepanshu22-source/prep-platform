@@ -384,12 +384,24 @@ export function formatMatchColumns(text: string): string {
 }
 
 /**
+ * Strips dead relative /diagrams/... or /static/diagrams/... tags that were purged
+ * and never hosted on Supabase Storage, preventing broken image icons & 404s.
+ */
+export function stripDeadLocalDiagrams(str: string | null | undefined): string {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/!\[[^\]]*\]\(\s*\/(?:static\/)?diagrams\/[^)]+\)/gi, "")
+    .replace(/<img\b[^>]*\bsrc=["']\/(?:static\/)?diagrams\/[^"']+["'][^>]*\/?>/gi, "")
+    .trim();
+}
+
+/**
  * Master sanitizer for Question records
  */
 export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
   if (!q) return q;
 
-  let text = q.text || "";
+  let text = stripDeadLocalDiagrams(q.text || "");
   text = stripKrutiDevPrefix(text);
   text = cleanTrailingPaperCodes(text);
   text = cleanBarcodeNoise(text);
@@ -398,11 +410,11 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
   text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
 
-  let optA = cleanOcrTypos(cleanBarcodeNoise(q.optA)) || null;
-  let optB = cleanOcrTypos(cleanBarcodeNoise(q.optB)) || null;
-  let optC = cleanOcrTypos(cleanBarcodeNoise(q.optC)) || null;
-  let optD = cleanOcrTypos(cleanBarcodeNoise(q.optD)) || null;
-  let optE = cleanOcrTypos(cleanBarcodeNoise(q.optE)) || null;
+  let optA = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA))) || null;
+  let optB = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB))) || null;
+  let optC = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC))) || null;
+  let optD = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD))) || null;
+  let optE = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE))) || null;
 
   // Extract trapped multiple-choice options from question body ONLY for non-subjective questions if optA/optB are empty
   if (q.type !== "SUBJECTIVE" && !optA && !optB) {
@@ -418,6 +430,12 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
     }
   }
 
+  const sanitizedImageUrls = Array.isArray(q.imageUrls)
+    ? q.imageUrls.filter(
+        (u: unknown) => typeof u === "string" && u.trim() !== "" && !/^\/(?:static\/)?diagrams\//i.test(u.trim())
+      )
+    : q.imageUrls;
+
   return {
     ...q,
     text,
@@ -426,10 +444,13 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
     optC,
     optD,
     optE,
-    optA_hi: cleanBarcodeNoise(q.optA_hi) || null,
-    optB_hi: cleanBarcodeNoise(q.optB_hi) || null,
-    optC_hi: cleanBarcodeNoise(q.optC_hi) || null,
-    optD_hi: cleanBarcodeNoise(q.optD_hi) || null,
-    optE_hi: cleanBarcodeNoise(q.optE_hi) || null,
+    imageUrls: sanitizedImageUrls,
+    solution: typeof q.solution === "string" ? stripDeadLocalDiagrams(q.solution) : q.solution,
+    solutionHtml: typeof q.solutionHtml === "string" ? stripDeadLocalDiagrams(q.solutionHtml) : q.solutionHtml,
+    optA_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA_hi)) || null,
+    optB_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB_hi)) || null,
+    optC_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC_hi)) || null,
+    optD_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD_hi)) || null,
+    optE_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE_hi)) || null,
   };
 }

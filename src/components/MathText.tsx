@@ -9,7 +9,8 @@ import {
   cleanBarcodeNoise, 
   cleanMarkingSchemeFromText, 
   formatMatchColumns,
-  cleanOcrTypos
+  cleanOcrTypos,
+  stripDeadLocalDiagrams
 } from '@/lib/questionSanitizer';
 
 interface MathTextProps {
@@ -49,8 +50,9 @@ function convertMarkdownTablesToHtml(text: string): string {
 function formatQuestionTypography(content: string): string {
   if (!content) return "";
 
-  // 1. Clean barcode noise, leaked marking schemes, OCR typos, and format match columns
-  let text = cleanBarcodeNoise(content);
+  // 1. Strip dead local diagram paths, clean barcode noise, leaked marking schemes, OCR typos, and format match columns
+  let text = stripDeadLocalDiagrams(content);
+  text = cleanBarcodeNoise(text);
   text = cleanMarkingSchemeFromText(text);
   text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
@@ -175,9 +177,12 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
   // Fix fused LaTeX macros where a letter immediately touches a command (e.g. \pix -> \pi x, \muF -> \mu F, \omegat -> \omega t)
   sanitizedContent = sanitizedContent.replace(/\\(pi|mu|omega|theta|alpha|beta|gamma|delta|epsilon|lambda|rho|sigma|tau|phi|psi|Delta|Phi|Omega|sin|cos|tan|cot|sec|csc|log|ln|lim)(?=[a-zA-Z])/g, (_, m) => `\\${m} `);
 
-  // 3. Process [IMAGE_1], [IMAGE_2] placeholders
-  if (imageUrls && imageUrls.length > 0) {
-    imageUrls.forEach((url, idx) => {
+  // 3. Process [IMAGE_1], [IMAGE_2] placeholders (ignoring dead local paths)
+  const validImageUrls = (imageUrls || []).filter(
+    (u) => typeof u === "string" && u.trim() !== "" && !/^\/(?:static\/)?diagrams\//i.test(u.trim())
+  );
+  if (validImageUrls.length > 0) {
+    validImageUrls.forEach((url, idx) => {
       const regex = new RegExp(`\\[IMAGE_${idx + 1}\\]`, 'g');
       sanitizedContent = sanitizedContent.replace(regex, `\n\n![Diagram ${idx + 1}](${url})\n\n`);
     });
@@ -211,7 +216,12 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
               <img 
                 {...props} 
                 onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
+                  const target = e.currentTarget as HTMLElement;
+                  if (target.parentElement) {
+                    target.parentElement.style.display = 'none';
+                  } else {
+                    target.style.display = 'none';
+                  }
                 }}
                 className="inline-block max-w-full max-h-[460px] rounded-2xl border border-white/10 shadow-2xl bg-white p-3 mx-auto object-contain transition-all hover:scale-[1.01]" 
               />

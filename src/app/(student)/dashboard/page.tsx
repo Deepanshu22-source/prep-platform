@@ -75,7 +75,7 @@ function ActivityHeatmapSkeleton() {
 }
 
 export default function DashboardPage() {
-  const { user, loading, targetExam } = useUser();
+  const { user, activeUserId, loading, targetExam } = useUser();
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<string>("practice");
@@ -174,19 +174,19 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
-    if (!loading) {
-      const activeId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
-      loadData(activeId, dailyGoal, targetExam);
+    if (!loading && activeUserId) {
+      loadData(activeUserId, dailyGoal, targetExam);
     }
-  }, [user, loading, dailyGoal, targetExam, loadData]);
+  }, [activeUserId, loading, dailyGoal, targetExam, loadData]);
 
   const handleGoalChange = (newGoal: number) => {
     setDailyGoal(newGoal);
     if (typeof window !== "undefined") {
       localStorage.setItem("user_daily_goal", String(newGoal));
     }
-    const activeId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
-    loadData(activeId, newGoal, targetExam);
+    if (activeUserId) {
+      loadData(activeUserId, newGoal, targetExam);
+    }
   };
 
   // Check for unread exam pulse notices and urgent events
@@ -259,7 +259,8 @@ export default function DashboardPage() {
   const rawName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.email?.split("@")[0] ||
-    "Deepanshu";
+    (typeof window !== "undefined" ? localStorage.getItem("pp_user_name")?.split(" ")[0] : null) ||
+    "Aspirant";
   const isIdLike = /^[0-9a-zA-Z]{6,}$/.test(rawName) && /\d/.test(rawName);
   const userName = isIdLike
     ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")

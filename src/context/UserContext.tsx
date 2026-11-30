@@ -8,17 +8,38 @@ type UserContextType = {
   targetExam: string;
   setTargetExam: (exam: string) => void;
   user: User | null;
+  activeUserId: string;
   loading: boolean;
 };
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
+function getOrCreateGuestUuid(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = localStorage.getItem("pp_guest_uid");
+    if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            const v = c === "x" ? r : (r & 0x3) | 0x8;
+            return v.toString(16);
+          });
+    localStorage.setItem("pp_guest_uid", generated);
+    return generated;
+  } catch {
+    return "00000000-0000-4000-8000-000000000001";
+  }
+}
+
 export function UserProvider({ children }: { children: React.ReactNode }) {
-  // Always initialize with a consistent default across SSR and initial client hydration to prevent React hydration mismatch
   const [targetExam, setTargetExamState] = useState<string>("CBSE Class 12th Board (Science)");
-  
-  // Hydrate from localStorage or URL query safely after initial mount
+  const [guestId, setGuestId] = useState<string>("");
+
   useEffect(() => {
+    setGuestId(getOrCreateGuestUuid());
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlExam = urlParams.get("exam");
@@ -46,20 +67,18 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  
+
   const supabase = React.useMemo(() => createClient(), []);
 
   useEffect(() => {
     let mounted = true;
 
-    // Failsafe timer: Guarantee loading state resolves within 600ms on all networks / devices
     const timer = setTimeout(() => {
       if (mounted) {
         setLoading(false);
       }
     }, 600);
 
-    // 1. Get initial session
     const getSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
@@ -77,7 +96,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     };
     getSession();
 
-    // 2. Listen for auth changes (login/logout)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
         setUser(session?.user ?? null);
@@ -93,8 +111,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     };
   }, [supabase]);
 
+  const activeUserId = user?.id || guestId;
+
   return (
-    <UserContext.Provider value={{ targetExam, setTargetExam, user, loading }}>
+    <UserContext.Provider value={{ targetExam, setTargetExam, user, activeUserId, loading }}>
       {children}
     </UserContext.Provider>
   );
