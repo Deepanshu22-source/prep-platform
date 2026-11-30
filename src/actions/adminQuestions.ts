@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { assertAdminSession } from "@/utils/auth";
 import { revalidatePath } from "next/cache";
 import { QuestionType, Difficulty, StagedQuestionStatus } from "@prisma/client";
+import { resolveBatchToCanonicalPhaseTaxonomy } from "@/lib/ingestion/adminTaxonomyNormalizer";
 
 export interface AdminQuestionItem {
   id: string;
@@ -762,5 +763,57 @@ export async function createNewQuestionAction(
   } catch (err: any) {
     console.error("[adminQuestions] createNewQuestionAction error:", err);
     return { success: false, error: err.message || "Failed to create question" };
+  }
+}
+
+/**
+ * Classifies a single draft question (manual admin creation/editing) using the
+ * canonical 4-stage taxonomy normalizer + Gemini verification against the exam's syllabus.
+ */
+export async function detectQuestionTaxonomyAction(input: {
+  examPhaseId: string;
+  text: string;
+  passage?: string | null;
+  optA?: string | null;
+  optB?: string | null;
+  optC?: string | null;
+  optD?: string | null;
+}) {
+  try {
+    await assertAdminSession();
+    if (!input.examPhaseId || !input.text?.trim()) {
+      return { success: false, error: "Select an Exam and enter Question Text first." };
+    }
+    const resolved = await resolveBatchToCanonicalPhaseTaxonomy(
+      prisma,
+      input.examPhaseId,
+      [
+        {
+          subject: null,
+          section: null,
+          chapter: null,
+          text: input.text.trim(),
+          passage: input.passage || null,
+          optA: input.optA || null,
+          optB: input.optB || null,
+          optC: input.optC || null,
+          optD: input.optD || null,
+        },
+      ],
+      { verifyAll: true }
+    );
+    const hit = resolved[0];
+    if (!hit) return { success: false, error: "Could not resolve taxonomy." };
+    return {
+      success: true,
+      subjectId: hit.subjectId,
+      subjectName: hit.subjectName,
+      chapterId: hit.chapterId,
+      chapterName: hit.chapterName,
+      sectionId: hit.sectionId,
+    };
+  } catch (err: any) {
+    console.error("[adminQuestions] detectQuestionTaxonomyAction error:", err);
+    return { success: false, error: err.message || "Auto-detection failed" };
   }
 }

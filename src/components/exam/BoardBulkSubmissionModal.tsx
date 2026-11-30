@@ -164,7 +164,7 @@ export default function BoardBulkSubmissionModal({
             onClick={() => onConfirmSubmit(bulkFiles)}
             className="w-full sm:flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-extrabold text-xs shadow-lg shadow-emerald-950/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>Submit for Gemini Step Valuation</span>
+            <span>Submit for Step Valuation</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

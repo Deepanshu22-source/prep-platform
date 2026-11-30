@@ -96,7 +96,7 @@ export default function ExamMasteryRoadmap() {
         title: "Cognitive Speed & Behavioral Pacing",
         subtitle: "Pacing Quadrants • Eliminate Negative Mark Traps",
         timeframe: "Weeks 11–14",
-        tag: "Speed Telemetry",
+        tag: "Speed Analytics",
         tagColor: "bg-amber-50 text-amber-800 border-amber-200 font-semibold",
         description: "Raw accuracy without timing is fatal on NEET day. Classify every answer into Mathongo-grade behavioral buckets: Perfect Speed, Overtime (Correct but slow), Wasted (Wrong + slow), and Blind Guessing.",
         checklist: [
@@ -107,30 +107,30 @@ export default function ExamMasteryRoadmap() {
         ],
         metrics: [
           { label: "Target Bio Pace", value: "< 45s / Question" },
-          { label: "Telemetry Accuracy", value: "Sub-Second" },
+          { label: "Pacing Accuracy", value: "Sub-Second" },
           { label: "Wasted Time Reduction", value: "65% Avg" }
         ],
         actionLink: "/analytics",
-        actionText: "View Pacing Telemetry"
+        actionText: "View Speed Analytics"
       },
       {
         id: "neet-l4",
         level: "Level 04",
         number: "04",
         title: "Error Vault Liquidation Loop",
-        subtitle: "Zero Recurring Blunders • Gemini AI Derivations",
+        subtitle: "Zero Recurring Blunders • Step-by-Step Derivations",
         timeframe: "Weeks 15–18",
         tag: "Error Recovery",
         tagColor: "bg-purple-50 text-purple-700 border-purple-200 font-semibold",
-        description: "Every incorrect and skipped question is automatically routed to your personal Revision Vault. Utilize 1-click Gemini AI diagnostics for isolated formulas, conceptual derivations, and re-attempt loops.",
+        description: "Every incorrect and skipped question is automatically routed to your personal Revision Vault. Utilize 1-click tutor diagnostics for isolated formulas, conceptual derivations, and re-attempt loops.",
         checklist: [
           "Auto-sync incorrect attempts into categorized weak spots",
           "Execute targeted re-test drills on marked questions only",
-          "Generate step-by-step Gemini AI derivations and speed tricks",
+          "Generate step-by-step tutor derivations and speed tricks",
           "Liquidate error log down to 0 unresolved mistakes"
         ],
         metrics: [
-          { label: "Derivation Latency", value: "< 1.2s Gemini AI" },
+          { label: "Derivation Latency", value: "< 1.2s Tutor AI" },
           { label: "Retention Boost", value: "+34% Re-Attempt" },
           { label: "Error Capture", value: "100% Automated" }
         ],
@@ -230,7 +230,7 @@ export default function ExamMasteryRoadmap() {
         metrics: [
           { label: "Section B Selection", value: "5 of 10 Numerical" },
           { label: "Target Math Pace", value: "< 2.5m / Question" },
-          { label: "Telemetry Precision", value: "Milliseconds" }
+          { label: "Timing Precision", value: "Sub-Second" }
         ],
         actionLink: "/analytics",
         actionText: "Check Speed Analytics"
@@ -244,15 +244,15 @@ export default function ExamMasteryRoadmap() {
         timeframe: "Weeks 17–20",
         tag: "Mistake Mastery",
         tagColor: "bg-purple-50 text-purple-700 border-purple-200 font-semibold",
-        description: "Transform every calculation slip and conceptual misunderstanding into permanent memory. Gemini AI breaks down formula derivations and competitive shortcuts.",
+        description: "Transform every calculation slip and conceptual misunderstanding into permanent memory. Instant breakdowns isolate formula derivations and competitive shortcuts.",
         checklist: [
           "Categorize mistakes: Calculation Slip vs Concept Gap",
-          "1-Click Gemini AI step-by-step mathematical derivation",
+          "1-Click step-by-step mathematical derivation",
           "Run dedicated 20-question re-tests on bookmarked traps",
           "Verify mastery until the chapter error count drops to zero"
         ],
         metrics: [
-          { label: "Derivation Engine", value: "Gemini AI Fast" },
+          { label: "Derivation Engine", value: "Instant Tutor" },
           { label: "Re-Attempt Pass Rate", value: "88% Target" },
           { label: "Revision Vault", value: "Persistent Sync" }
         ],
@@ -461,7 +461,7 @@ export default function ExamMasteryRoadmap() {
                 <span>Next-Gen CBT Standard</span>
               </div>
               <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Every level links directly to real-time question telemetry and verified year/shift historical archives.
+                Every level links directly to real-time question analytics and verified year/shift historical archives.
               </p>
             </div>
           </div>

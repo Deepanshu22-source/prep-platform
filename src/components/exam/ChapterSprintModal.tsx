@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { AppleModal } from "@/components/ui";
+import { triggerHaptic } from "@/lib/haptics";
 import { 
   Zap, 
   Target, 
@@ -109,18 +111,25 @@ export default function ChapterSprintModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-      <div 
-        className="bg-[#12131A] border border-white/[0.1] rounded-3xl max-w-lg w-full p-6 sm:p-7 space-y-6 shadow-2xl relative animate-in fade-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
+    <AppleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth="lg"
+      surfaceClassName="bg-[#12131A] border border-white/[0.1] text-white"
+      className="space-y-6"
+    >
+      {/* Close button */}
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic("light");
+          onClose();
+        }}
+        aria-label="Close sprint sheet"
+        className="absolute top-4 sm:top-5 right-4 sm:right-5 p-2 rounded-full text-zinc-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] transition-colors cursor-pointer"
       >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 p-1.5 rounded-full text-zinc-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.1] transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <X className="w-4 h-4" />
+      </button>
 
         {/* 1. Header */}
         <div>
@@ -340,7 +349,10 @@ export default function ChapterSprintModal({
         {/* 5. Start / Resume Practice Action Button */}
         <div className="pt-2">
           <button
-            onClick={() => handleStartSprint()}
+            onClick={() => {
+              triggerHaptic("medium");
+              handleStartSprint();
+            }}
             className="w-full py-3.5 rounded-full bg-white text-black hover:bg-zinc-200 font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
           >
             <Zap className="w-4 h-4 fill-current" />
@@ -356,7 +368,6 @@ export default function ChapterSprintModal({
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
-      </div>
-    </div>
+    </AppleModal>
   );
 }

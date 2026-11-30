@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -149,7 +149,7 @@ function SidebarBody({
               <span className="font-semibold tracking-tight text-zinc-900 dark:text-white text-[15px] block leading-tight truncate">
                 PrepPlatform
               </span>
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 block truncate">
+              <span suppressHydrationWarning className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 block truncate">
                 {targetExam || "Exam Engine"}
               </span>
             </div>
@@ -210,6 +210,11 @@ export default function StudentSidebar({
 }: StudentSidebarProps) {
   const pathname = usePathname() || "/dashboard";
   const { targetExam } = useUser();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Automatically close mobile drawer whenever route changes
   useEffect(() => {
@@ -244,7 +249,7 @@ export default function StudentSidebar({
         <SidebarBody
           pathname={pathname}
           compact={collapsed}
-          targetExam={targetExam}
+          targetExam={mounted ? targetExam : "CBSE Class 12th Board (Science)"}
           headerAction={
             <button
               type="button"
@@ -299,7 +304,7 @@ export default function StudentSidebar({
               <SidebarBody
                 pathname={pathname}
                 compact={false}
-                targetExam={targetExam}
+                targetExam={mounted ? targetExam : "CBSE Class 12th Board (Science)"}
                 onSelect={onMobileClose}
                 headerAction={
                   <button

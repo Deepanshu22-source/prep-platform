@@ -42,7 +42,7 @@ export default function InteractiveProductShowcase() {
     },
     {
       id: "telemetry",
-      label: "Cognitive Telemetry",
+      label: "Speed & Accuracy Analytics",
       badge: "Mathongo Grade",
       icon: <Activity className="w-4 h-4" />
     },
@@ -60,7 +60,7 @@ export default function InteractiveProductShowcase() {
     },
     {
       id: "ai",
-      label: "Gemini AI Diagnostics",
+      label: "AI Doubt Tutor",
       badge: "Instant Derivations",
       icon: <Sparkles className="w-4 h-4" />
     }
@@ -342,14 +342,14 @@ export default function InteractiveProductShowcase() {
             </div>
           )}
 
-          {/* 5. GEMINI AI DIAGNOSTICS TAB */}
+          {/* 5. AI DOUBT TUTOR TAB */}
           {activeTab === "ai" && (
             <div className="space-y-6">
               <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/20 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs max-w-3xl mx-auto text-center sm:text-left">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
                   <span className="text-zinc-700 dark:text-zinc-300">
-                    <strong className="text-zinc-900 dark:text-white">Gemini AI Tutor:</strong> Never get stuck on solutions. Instant formula isolation, step-by-step derivations, and competitive speed shortcuts.
+                    <strong className="text-zinc-900 dark:text-white">AI Doubt Tutor:</strong> Never get stuck on solutions. Instant formula isolation, step-by-step derivations, and competitive speed shortcuts.
                   </span>
                 </div>
                 <Link 

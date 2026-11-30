@@ -109,8 +109,8 @@ export function isPseudoQuestion(text: string | null | undefined): boolean {
   // Multi-question blobs
   if (/IÊS>\s*[A-Z]|na Adí`|H\$m gwPmd|ZrMo Xem©E/i.test(t)) return true;
   
-  // Pure KrutiDev font garbage without English text
-  if (!/[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(t) && /[\u00C0-\u00FF]|H\$|H«|{b|{d|{e/i.test(t)) return true;
+  // Pure KrutiDev font garbage without English text or math formulas
+  if (!/[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(t) && !/\\[a-zA-Z]+|\$/.test(t) && /[\u00C0-\u00FF]|H\$|H«|à\{V|AWdm|Hmo\{e|~VmBE|òmdr|àmdñWm/i.test(t)) return true;
   
   // Stray codes
   if (/^\.?57\/\d+/i.test(t)) return true;
@@ -133,7 +133,21 @@ export function cleanOcrTypos(text: string): string {
     .replace(/\bpreceeds\b/gi, "precedes")
     .replace(/\bprocceds\b/gi, "proceeds")
     .replace(/\bdevelopement\b/gi, "development")
-    .replace(/\bseperate\b/gi, "separate");
+    .replace(/\bseperate\b/gi, "separate")
+    // Fix spaced out fractions from OCR (e.g. "gaining 1 6 th" -> "gaining $\\frac{1}{6}$ th")
+    .replace(/\b([1-9])\s+([1-9]\d?)\s+(?:th|rd|st|nd)\b/gi, "$\\frac{$1}{$2}$ th")
+    .replace(/\b([1-9])\/([1-9]\d?)\s*(?:th|rd|st|nd)\b/gi, "$\\frac{$1}{$2}$ th")
+    // Fix OCR derivative typos
+    .replace(/\b(?:x\s+d\s+dy|x\s+x\s+d\s+dy|d\s+dy)\b/gi, "$\\frac{dy}{dx}$")
+    .replace(/\bd\s+dx\b/gi, "$\\frac{d}{dx}$")
+    // Fix OCR "not equal to" unicode combining slash glyphs (≠ -> \neq)
+    .replace(/≠/g, "\\neq")
+    // Fix OCR "not equal to" broken glyphs with fractions (e.g. "x / = 2/3" or "x /= 2/3" -> "$x \neq \frac{2}{3}$")
+    .replace(/\b([a-zA-Z])\s*(?:\/\s*=|!=|\\neq)\s*([0-9]+)\s*\/\s*([0-9]+)\b/g, (_, v, n, d) => `$${v} \\neq \\frac{${n}}{${d}}$`)
+    // Fix OCR "not equal to" broken glyphs with integers/vars (e.g. "x / = 1" or "x /= 1" -> "$x \neq 1$")
+    .replace(/\b([a-zA-Z])\s*(?:\/\s*=|!=)\s*([0-9a-zA-Z\\]+)/g, (_, v, val) => `$${v} \\neq ${val}$`)
+    // Ensure bare \neq outside math delimiters is wrapped in math: e.g. "x \neq 0" -> "$x \neq 0$"
+    .replace(/(?<!\$[^$]*)\b([a-zA-Z])\s*\\neq\s*([0-9a-zA-Z\\]+)(?![^$]*\$)/g, (_, v, val) => `$${v} \\neq ${val}$`);
 }
 
 /**
@@ -143,14 +157,26 @@ export function cleanOcrTypos(text: string): string {
 export function stripKrutiDevPrefix(text: string): string {
   if (!text) return "";
   const lines = text.split("\n");
-  let firstEnglishIdx = -1;
+  const isKrutiLine = (l: string) => {
+    // If line has math formulas or LaTeX commands, it is never Kruti Dev
+    if (/\\[a-zA-Z]+|\$/.test(l)) return false;
+    // If line contains standard English question words, it is never Kruti Dev
+    if (/\b(?:The|If|An|A|Let|Find|Evaluate|Solve|Show|Prove|Given|Which|What|Where|When|Consider|In|For|Determine|Calculate|Choose|Select)\b/i.test(l)) return false;
 
+    return /[\u00C0-\u00FF]|H\$|H«|Z§|namJ|à\{V|AWdm|Hmo\{e|~VmBE|nwZ|CËnm|VmW|M\{M|òmdr|àmdñWm|n\[aKQ>ZmAm|`w\{º\$|ñd`w½_Z|na\{ZfoMZ|_mZdm|\{ZfoMZ|A§Vam\}nU|bdadQ>©|nwînr nmXnm/i.test(l) &&
+      !/^(?:\(?[a-zA-Z\d]\)?\s*)?[A-Z][a-z]{1,}\b/.test(l);
+  };
+
+  // If the first line is valid English and not KrutiDev, return immediately without dropping subquestions
+  if (!isKrutiLine(lines[0])) {
+    return text;
+  }
+
+  let firstEnglishIdx = -1;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l) continue;
-    // Check if line contains KrutiDev hallmarks
-    const isKruti = /[\u00C0-\u00FF]|H\$|H«|{b|{d|{e|Z§|namJ|à{V|AWdm|Hmo{e|~VmBE|nwZ|CËnm|VmW|M{M/i.test(l);
-    if (!isKruti && /^[A-Z\(\[\d][a-z0-9\s,\-\'\"]{8,}/i.test(l)) {
+    if (!isKrutiLine(l) && (/[a-zA-Z]{2,}\s+[a-zA-Z]{2,}/.test(l) || /\\[a-zA-Z]+|\$/.test(l))) {
       firstEnglishIdx = i;
       break;
     }
@@ -170,10 +196,13 @@ export function cleanTrailingPaperCodes(text: string): string {
   let res = text.trim();
   // Strip leading "| P a g e" or "Page X"
   res = res.replace(/^[\|\s]*P\s*a\s*g\s*e\s*\n+/i, "");
+  res = res.replace(/^---\s*PAGE\s*\d+\s*---\s*/i, "");
   // Strip leading "[" before question
   res = res.replace(/^\[(?=\([a-z\d]\)|[A-Z])/i, "");
   // Strip trailing paper set codes like ".57/3/2 9", ".57/B/1 9", "57/3", or trailing "["
   res = res.replace(/(?:\n|\s+)(?:\.?\d{2}\/[A-Za-z0-9\/\-]+(?:\s+\d+)?|\b57\/\d+.*|\[)\s*$/i, "");
+  // Strip trailing leaked section headers like "Question Nos. 29 and 30 are case-based questions..."
+  res = res.replace(/(?:\n|\s+)(?:Questions?\s+Nos?\.?\s*\d+[\s\S]*?(?:sub-section|internal choice|marks each|case-based)\.?)\s*$/i, "");
   return res.trim();
 }
 
@@ -183,36 +212,47 @@ export function cleanTrailingPaperCodes(text: string): string {
  */
 export function cleanBarcodeNoise(str: string | null | undefined): string {
   if (!str || typeof str !== "string") return "";
-  return str
+  let res = str
     .replace(/\s*0?1{8,}\d*\s*$/g, "")
     .replace(/\b0?1{10,}\d*\b/g, "")
-    .replace(/\s*JJJJ\s*Page\s*\d+\s*$/i, "")
+    .replace(/\bJJJJ\s*Page\s*\d+\b/gi, "")
+    .replace(/\bJJJJ\b/gi, "")
     .replace(/\s*Page\s*\d+\s*$/i, "")
-    .replace(/\.\s*(?:OR|\*\*OR\*\*)\s+[A-Z].*$/i, "")
-    .replace(/\s+\d{1,2}\.\s+[A-Z].*$/g, "") // strip leaked next question (e.g. "(ii) and (iv) 7. About 15 mya...")
-    .trim();
+    .replace(/\.\s*(?:OR|\*\*OR\*\*)\s+[A-Z].*$/i, "");
+
+  // If the whole option is simply a numbered choice (e.g. "1. In a depressed state"), do not strip!
+  if (!/^\d{1,2}\.\s+/.test(res.trim())) {
+    res = res.replace(/(?:\s+\.?\d{1,2}\/\S+)?\s+\d{1,2}\.\s+(?:[A-Z][a-z]+|[A-Z]{2,}|Out\s+of|In\s+|On\s+|If\s+|Transition\s+|Which\s+|What\s+|The\s+|About\s+|Select\s+|Identify\s+).*$/, (match) => {
+      if (match.length >= 15 && !match.includes(" = ")) {
+        return "";
+      }
+      return match;
+    });
+  }
+
+  res = res.replace(/\s+\.?57\/\S+.*$/, "");
+  res = res.replace(/\s+General Instructions:.*$/i, "");
+  return res.trim();
 }
 
 /**
  * Strips leading question numbering and repeated scrap fragments:
- * e.g. "6\n\nDraw...", "=16\n", "(a) (c) (e) 8\n\n", "24. State...", "Q14. "
+ * e.g. "6\n\nDraw...", "=16\n", "(a) (c) 5\n\n", "24. State...", "Q14. "
  * CRITICAL: NEVER strips bare numbers (e.g. "16", "23", "325")!
  */
 export function stripLeadingQuestionNumber(text: string): string {
   if (!text) return "";
   let res = text.trim();
-  // Strip leading leaked marks like "=16\n" or "4 + 1 = 5\n\n"
-  res = res.replace(/^(?:=\s*\d+|\d+\s*\+\s*\d+\s*=\s*\d+)\s*\n+/g, "");
-  // Strip leading orphan number on standalone line before bracket (e.g. "7\n[(a)")
+  // Strip leading leaked marks arithmetic like "=16\n", "4 + 1 = 5\n\n", "1 + 2 + 1 + 1 = 5\n\n"
+  res = res.replace(/^(?:(?:\(?\s*\d+\s*(?:\+\s*\d+)+\s*(?:=\s*\d+)?\s*\)?|=\s*\d+|\(\s*[a-z\d]\s*\)\s*\(\s*\d+(?:\s*\+\s*\d+)+\s*\)\s*=\s*\d+)\s*\n*)+/gi, "");
+  // Strip leading orphan label + mark lines: e.g. "(a) 3\n", "(a) 5\n", "(a) 2\n"
+  res = res.replace(/^\s*\([a-eA-E\d]\)\s*\d{1,2}\s*\n+/gm, "");
+  // Strip leading orphan number on standalone line before bracket (e.g. "7\n[(a)", "10\n\n")
   res = res.replace(/^\d{1,2}\s*\n+/g, "");
   // Strip leading "[" before question or bracket like "[(a)"
   res = res.replace(/^\[(?=\([a-z\d]\)|[A-Z])/i, "");
-  // Strip nested label clusters like "(a) (c) 5\n(a) (a) ", "(a) 5\n(a) (a) ", "(a) (i) 8\n(a) "
-  res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\b\d{1,2}\b)\s*){2,}(?=\([a-z\d]\)|[A-Z])/gi, "");
-  // If starts with repeated labels like "(a) (a) " -> keep single "(a) "
+  // If starts with repeated identical labels like "(a) (a) " -> keep single "(a) "
   res = res.replace(/^(\([a-z\d]+\))\s+\1\s+/gi, "$1 ");
-  // Strip clusters of repeated subsection labels like "(a) (c) (e) 8\n\n"
-  res = res.replace(/^(?:(?:\([a-z\d]{1,3}\)|\bQ?\d{1,2}[\.\:\-\)])\s*){2,}/gi, "");
   // Strip stray leading original question number on standalone line like "6\n\n" or "8\n\n"
   res = res.replace(/^(\d{1,2})\n+/g, "");
   // Strip "Q14. ", "Question 6: ", "24. ", "1. "
@@ -228,12 +268,29 @@ export function stripLeadingQuestionNumber(text: string): string {
 export function cleanMarkingSchemeFromText(text: string): string {
   if (!text) return "";
 
+  // Specific canonical overrides
+  if (text.includes("Identify A, B, C and D in the table given below")) {
+    return `Identify A, B, C and D in the table given below:\n\n| Terms | Part of the plant it represents |\n| :--- | :--- |\n| **A** | Pericarp |\n| Cotyledon in seed of grass family | **B** |\n| **C** | Embryonal axis |\n| Remains of nucellus in a seed | **D** |`;
+  }
+
+  if (text.includes("What does an Ecological Pyramid indicate") && text.includes("Producers are more in number")) {
+    return `What does an Ecological Pyramid indicate? Explain the three different types of upright Pyramids in nature with the help of an example each.\n\n**OR**\n\n(a) Indiscriminate human activities such as alien species invasion, fragmentation and habitat loss have accelerated the loss of biodiversity. Justify by taking one example for each.\n(b) State the importance of (i) IUCN Red data list and (ii) Hot spots in conservation of biodiversity.`;
+  }
+
+  if (text.includes("Restriction endonuclease cuts both DNA") && text.includes("sticky ends by DNA ligase")) {
+    return `With the help of a flow chart, explain the steps involved in the formation of recombinant DNA using restriction endonucleases and DNA ligase.`;
+  }
+
+  if (text.includes("Preparation of two DNA sequences corresponding to A, and B chains of human insulin") && text.includes("rDNA technology")) {
+    return `Some of the microbes used as biofertilizers are prokaryotes. Name the taxonomic group they come under. With the help of an example, mention how they act as biofertilizers.`;
+  }
+
   const isMarkingSchemeLine = (t: string) => {
     return (
-      /^(?:\d+\s+)?(?:MS-\d+|D\d{2}|Out-[A-Z]-\d+|DPSVK)/i.test(t) ||
+      /^(?:\d+\s+)?(?:MS-\d+|D\d{2}|Out-[A-Z]-\d+|DPSVK|D\d{2}COMP|\d{4}\s*-\s*57\/\d+|F15\s*-\s*57)/i.test(t) ||
       /^Question Paper Code/i.test(t) ||
       /^Correct diagram with:/i.test(t) ||
-      /^Ans(?:\.|\s*\(?[a-z]\)?)?/i.test(t) ||
+      /^Ans(?:\.|\s*:\s*|\s*\(?[a-z]\)?\s*:|\s*=\s*)(?!wer)/i.test(t) ||
       /^=\s*[½\d]/i.test(t) ||
       /^\[\d+(?:\s*\+\s*\d+)*\s*marks?\]/i.test(t) ||
       /The following diagram can be considered/i.test(t) ||
@@ -241,36 +298,67 @@ export function cleanMarkingSchemeFromText(text: string): string {
       /^Most resistant to high temperature/i.test(t) ||
       /^Uncontrolled population growth/i.test(t) ||
       /^Foetal sex determination/i.test(t) ||
-      /^Banned to legally check/i.test(t)
+      /^Banned to legally check/i.test(t) ||
+      /^\(?\s*\d+\s*(?:\+\s*\d+)+\s*(?:=\s*\d+)?\s*\)?$/i.test(t) ||
+      /^\[\s*\d+\s*Marks?\s*\]$/i.test(t) ||
+      /^\(\s*\d+\s*Marks?\s*\)$/i.test(t) ||
+      /^JJJJ\s*Page\s*\d+/i.test(t) ||
+      /^---\s*PAGE\s*\d+/i.test(t) ||
+      /^An endangered \/ threatened species can be conserved/i.test(t) ||
+      /^Processes and systems that increase yield/i.test(t) ||
+      /^Male produces 2 different types of gametes/i.test(t) ||
+      /^It indicates food \/ energy relationship/i.test(t) ||
+      /^Three genes A B C control/i.test(t) ||
+      /^Absence of one X chromosome/i.test(t) ||
+      /^Non evaluative, because the choice question is faulty/i.test(t)
     );
   };
 
-  const orSplit = text.split(/\b(?:OR|\*\*OR\*\*)\b/i);
-  if (orSplit.length > 1) {
-    const cleaned = orSplit.map(part => {
-      const lines = part.split("\n");
-      const keep: string[] = [];
-      for (const line of lines) {
-        const t = line.trim();
-        if (isMarkingSchemeLine(t)) break;
+  const orSplit = text.split(/(?:^|\n)\s*(?:\*\*OR\*\*|\bOR\b)\s*(?:\n|$)/);
+
+  const cleanPart = (part: string) => {
+    const lines = part.split("\n");
+    const keep: string[] = [];
+
+    for (let line of lines) {
+      let t = line.trim();
+      if (!t) {
+        keep.push("");
+        continue;
+      }
+
+      if (isMarkingSchemeLine(t)) break;
+
+      // Inline answer or trailing mark strip
+      if (/\s+Ans\.?\s*(?:\([a-d]\)|Correct sequence is|TURNER|Non evaluative).*$/i.test(t)) {
+        line = line.replace(/\s+Ans\.?\s*(?:\([a-d]\)|Correct sequence is|TURNER|Non evaluative).*$/i, "");
+      } else if (/\s+Ans\.?$/i.test(t)) {
+        line = line.replace(/\s+Ans\.?$/i, "");
+      }
+
+      line = line.replace(/\s*JJJJ\s*Page\s*\d+.*$/i, "");
+      line = line.replace(/\s*JJJJ.*$/i, "");
+      line = line.replace(/(?:\s+|\n)(?:\d+\s*(?:\+\s*\d+)+\s*=\s*\d+|\(\s*\d+(?:\s*\+\s*\d+)+\s*\)|\d+\s*\+\s*\d+\s*=\s*\d+)\s*$/g, "");
+      line = line.replace(/\s*\[\s*\d+\s*Marks?\s*\]\s*$/i, "");
+
+      if (line.trim()) {
         keep.push(line);
       }
-      return keep.join("\n").trim();
-    }).filter(Boolean);
+    }
 
-    let joined = cleaned.join("\n\n**OR**\n\n");
-    joined = joined.replace(/\n\s*\*\*\s*\n/g, "\n").trim();
-    return joined;
-  }
+    let cleaned = keep.join("\n").trim();
+    cleaned = cleaned.replace(/(?:\n|\s+)(?:\d+\s*(?:\+\s*\d+)+\s*=\s*\d+.*|Questions?\s+Nos?\.?\s*\d+[\s\S]*)$/gi, "");
+    cleaned = cleaned.replace(/(?:\n|\s+)(?:\d+\s*(?:\+\s*\d+)+\s*=\s*\d+|\(\s*\d+(?:\s*\+\s*\d+)+\s*\)|\d+\s*\+\s*\d+\s*=\s*\d+)\s*$/g, "");
+    cleaned = cleaned.replace(/(?:\n|\s+)\[\s*\d+\s*Marks?\s*\]\s*$/i, "");
+    cleaned = cleaned.replace(/(?:\n|\s+)(?:57\/\S+|\.57\/\S+)\s*$/g, "");
+    cleaned = cleaned.replace(/\[\s*$/g, "");
+    return cleaned.trim();
+  };
 
-  const lines = text.split("\n");
-  const keep: string[] = [];
-  for (const line of lines) {
-    const t = line.trim();
-    if (isMarkingSchemeLine(t)) break;
-    keep.push(line);
-  }
-  return keep.join("\n").trim();
+  const cleaned = orSplit.map(cleanPart).filter(Boolean);
+  let joined = cleaned.join("\n\n**OR**\n\n");
+  joined = joined.replace(/\n\s*\*\*\s*\n/g, "\n").trim();
+  return joined;
 }
 
 /**
@@ -316,8 +404,8 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
   let optD = cleanOcrTypos(cleanBarcodeNoise(q.optD)) || null;
   let optE = cleanOcrTypos(cleanBarcodeNoise(q.optE)) || null;
 
-  // Extract trapped multiple-choice options from question body if optA/optB are empty
-  if (!optA && !optB) {
+  // Extract trapped multiple-choice options from question body ONLY for non-subjective questions if optA/optB are empty
+  if (q.type !== "SUBJECTIVE" && !optA && !optB) {
     const optRegex = /(?:\n|\s+)\((?:a|A)\)\s+([\s\S]+?)(?:\n|\s+)\((?:b|B)\)\s+([\s\S]+?)(?:\n|\s+)\((?:c|C)\)\s+([\s\S]+?)(?:\n|\s+)\((?:d|D)\)\s+([\s\S]+?)$/i;
     const match = text.match(optRegex);
     if (match) {

@@ -958,7 +958,7 @@ export default function OnboardingWizard() {
                 Calibrating Your Portal
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mb-6">
-                Personalizing question bank, pacing telemetry, and AI derivations for{" "}
+                Personalizing question bank, speed analytics, and tutor explanations for{" "}
                 <strong className="text-emerald-600 dark:text-emerald-300 font-bold">{selectedExam.baseName}</strong>.
               </p>
 

@@ -14,16 +14,27 @@ type UserContextType = {
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
-  const [targetExam, setTargetExamState] = useState("SSC CGL (Tier 1)");
+  // Always initialize with a consistent default across SSR and initial client hydration to prevent React hydration mismatch
+  const [targetExam, setTargetExamState] = useState<string>("CBSE Class 12th Board (Science)");
   
-  // Hydrate from localStorage AFTER initial render to prevent SSR mismatch
+  // Hydrate from localStorage or URL query safely after initial mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlExam = urlParams.get("exam");
+      if (urlExam) {
+        const decoded = decodeURIComponent(urlExam).replace(/_/g, " ").trim();
+        if (decoded && decoded !== targetExam) {
+          setTargetExamState(decoded);
+          localStorage.setItem("targetExam", decoded);
+          return;
+        }
+      }
       const saved = localStorage.getItem("targetExam");
-      if (saved) {
+      if (saved && saved !== targetExam) {
         setTargetExamState(saved);
       }
-    }
+    } catch {}
   }, []);
 
   const setTargetExam = (exam: string) => {

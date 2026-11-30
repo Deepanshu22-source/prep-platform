@@ -166,27 +166,30 @@ export default function BookmarkButton({
       {/* TRIGGER BUTTON */}
       {variant === "icon-only" ? (
         <button
+          type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`p-2 rounded-xl transition-all ${
+          className={`p-1.5 rounded-lg transition-all cursor-pointer ${
             isBookmarked
-              ? `${currentMeta.bg} ${currentMeta.color} border ${currentMeta.border}`
-              : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+              ? `${currentMeta.bg} ${currentMeta.color} border ${currentMeta.border} shadow-2xs`
+              : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08]"
           }`}
           title={isBookmarked ? `Bookmarked: ${currentMeta.label}` : "Save to Revision Vault"}
         >
-          <Bookmark className={`w-4 h-4 ${isBookmarked ? "fill-current" : ""}`} />
+          <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? "fill-current" : ""}`} />
         </button>
       ) : variant === "compact" ? (
         <button
+          type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono transition-all ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono transition-all shrink-0 ${
             isBookmarked
               ? `${currentMeta.bg} ${currentMeta.color} border ${currentMeta.border} font-bold`
               : "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 hover:text-black border border-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-400 dark:hover:text-white dark:border-zinc-800 font-medium"
           }`}
+          title={isBookmarked ? `Vault: ${currentMeta.label}` : "Save to Vault"}
         >
-          <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? "fill-current" : ""}`} />
-          <span>{isBookmarked ? currentMeta.label : "Vault"}</span>
+          <Bookmark className={`w-3.5 h-3.5 shrink-0 ${isBookmarked ? "fill-current" : ""}`} />
+          <span>{isBookmarked ? "Saved" : "Vault"}</span>
         </button>
       ) : (
         /* Full Pill Variant */

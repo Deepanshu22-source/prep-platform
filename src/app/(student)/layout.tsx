@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudentSidebar from "@/components/StudentSidebar";
-import { Menu } from "lucide-react";
+import MobileBottomTabs from "@/components/MobileBottomTabs";
+import Link from "next/link";
+import { Menu, Flame, Target } from "lucide-react";
 
 const SIDEBAR_COLLAPSED_KEY = "prepplatform_sidebar_collapsed";
 
@@ -15,8 +17,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const { targetExam, setTargetExam } = useUser();
 
   const isExamPage = pathname === "/exam" || pathname?.startsWith("/exam");
-
+  const isResultsPage = pathname === "/results" || pathname?.startsWith("/results");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [inChapterDepth, setInChapterDepth] = useState(false);
+  const showBottomTabs = !isExamPage && !isResultsPage && !inChapterDepth;
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -27,6 +31,22 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     }
     return false;
   });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleDepthChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean }>).detail;
+      setInChapterDepth(Boolean(detail?.active));
+    };
+    window.addEventListener("prep:chapter-depth", handleDepthChange);
+    return () => window.removeEventListener("prep:chapter-depth", handleDepthChange);
+  }, []);
+
+  useEffect(() => {
+    if (pathname !== "/library") {
+      setInChapterDepth(false);
+    }
+  }, [pathname]);
 
   const handleCloseMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
@@ -95,7 +115,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         <StudentSidebar
           mobileOpen={mobileSidebarOpen}
           onMobileClose={handleCloseMobileSidebar}
-          collapsed={sidebarCollapsed}
+          collapsed={sidebarCollapsed || inChapterDepth}
           onToggleCollapse={handleToggleCollapse}
         />
       )}
@@ -103,37 +123,50 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       {/* ── RIGHT WORKSPACE SHELL (HEADER + SCROLLABLE CONTENT) ─────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
         {!isExamPage && (
-          <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#060813]/90 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors">
-            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
-              {/* Left: Mobile Sidebar Trigger + Active Goal Selector */}
+          <header
+            className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-[#060813]/92 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors ui-chrome ${
+              inChapterDepth ? "hidden lg:block" : ""
+            }`}
+          >
+            <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-12 lg:h-16 flex items-center justify-between gap-2 sm:gap-4">
+              {/* Left: Native Goal Pill Selector */}
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  aria-label="Open navigation sidebar"
-                  aria-expanded={mobileSidebarOpen}
-                  className="lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] flex items-center justify-center text-zinc-700 dark:text-zinc-200 shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
+                {isResultsPage && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileSidebarOpen(true)}
+                    aria-label="Open navigation sidebar"
+                    aria-expanded={mobileSidebarOpen}
+                    className="lg:hidden min-w-[36px] min-h-[36px] w-9 h-9 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] flex items-center justify-center text-zinc-700 dark:text-zinc-200 shadow-2xs active:scale-95 transition-all cursor-pointer shrink-0"
+                  >
+                    <Menu className="w-4 h-4" />
+                  </button>
+                )}
 
-                {/* Active Goal Pill (Visible on Both Mobile & Desktop) */}
-                <div className="flex items-center gap-1 sm:gap-1.5 bg-white dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] px-2.5 py-1.5 rounded-full transition-colors shadow-xs max-w-[220px] xs:max-w-[245px] sm:max-w-[280px]">
-                  <span className="text-[9px] font-bold text-zinc-400 dark:text-white/40 uppercase tracking-wider hidden xs:inline">
-                    GOAL:
-                  </span>
-                  <div className="min-w-0 flex-1 text-xs font-semibold text-zinc-900 dark:text-white">
+                {/* Native App Goal Pill Trigger (Mobile & Desktop) */}
+                <div className="flex items-center gap-1.5 bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/[0.16] dark:hover:border-white/[0.2] px-3 py-1.5 rounded-full transition-all shadow-2xs max-w-[240px] xs:max-w-[280px] sm:max-w-[320px] active:scale-[0.98]">
+                  <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div className="min-w-0 flex-1 text-xs font-bold text-zinc-900 dark:text-white">
                     <SearchableDropdown
                       value={targetExam}
                       onChange={setTargetExam}
-                      className="bg-transparent border-none text-xs font-semibold text-zinc-900 dark:text-white py-0 px-0.5 cursor-pointer truncate"
+                      className="bg-transparent border-none text-xs font-bold text-zinc-900 dark:text-white py-0 px-0.5 cursor-pointer truncate"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Right: Quick 1-Tap Theme Switcher */}
-              <div className="flex items-center shrink-0">
+              {/* Right: Daily Streak / Sprint Pill + 1-Tap Theme Switcher */}
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  href="/library"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[11px] font-mono font-bold transition-all active:scale-95"
+                  title="Daily PYQ Practice Sprint"
+                >
+                  <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                  <span className="hidden xs:inline">Sprint</span>
+                </Link>
+
                 <ThemeToggle variant="toggle" />
               </div>
             </div>
@@ -144,9 +177,23 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         {isExamPage ? (
           <div className="flex-1 w-full">{children}</div>
         ) : (
-          <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-10 sm:pb-12">
+          <main
+            className={`flex-1 w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-6 ${
+              showBottomTabs
+                ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
+                : "pb-10 sm:pb-12"
+            }`}
+          >
             <div className="w-full">{children}</div>
           </main>
+        )}
+
+        {/* ── NATIVE MOBILE BOTTOM TAB BAR (< lg) ───────────────────────────── */}
+        {showBottomTabs && (
+          <MobileBottomTabs
+            moreOpen={mobileSidebarOpen}
+            onOpenMore={() => setMobileSidebarOpen((prev) => !prev)}
+          />
         )}
       </div>
     </div>

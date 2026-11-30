@@ -162,15 +162,43 @@ export async function getErrorLog(
         uniqueQuestionsMap.set(log.questionId, log);
       }
     }
-    const uniqueErrors = Array.from(uniqueQuestionsMap.values());
+    const candidateQuestionIds = Array.from(uniqueQuestionsMap.keys());
+
+    // 4. Verify against student's latest attempt for each question:
+    // If the student later answered the question correctly, it is mastered and removed from the active Error Log!
+    let finalErrors = Array.from(uniqueQuestionsMap.values());
+    if (candidateQuestionIds.length > 0) {
+      const latestTelemetry = await prisma.telemetry.findMany({
+        where: {
+          attempt: { userId },
+          questionId: { in: candidateQuestionIds }
+        },
+        orderBy: { attempt: { createdAt: "desc" } },
+        select: { questionId: true, isCorrect: true, isMarkedReview: true }
+      });
+
+      const masteredQuestionIds = new Set<string>();
+      const processed = new Set<string>();
+      for (const t of latestTelemetry) {
+        if (!processed.has(t.questionId)) {
+          processed.add(t.questionId);
+          // If the most recent attempt is correct and not marked for review, question is conquered!
+          if (t.isCorrect && !t.isMarkedReview) {
+            masteredQuestionIds.add(t.questionId);
+          }
+        }
+      }
+
+      finalErrors = finalErrors.filter((e) => !masteredQuestionIds.has(e.questionId));
+    }
 
     return {
       success: true,
-      data: uniqueErrors,
+      data: finalErrors,
       examSubjects: officialSubjects,
       subjectChaptersMap,
       resolvedExamName: cleanExamName,
-      totalMistakes: uniqueErrors.length
+      totalMistakes: finalErrors.length
     };
   } catch (error) {
     console.error("Error Log Fetch Error:", error);

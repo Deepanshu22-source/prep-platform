@@ -49,7 +49,7 @@ const EXAMS = {
       { name: "AIIMS MBBS", qs: "2,890", chapters: 44, date: "May 2026", href: "/library?exam=NEET_UG", tag: "Legacy" },
     ],
     headline: "Crack NEET with 7,235 official PYQs",
-    sub: "Rationalized 2026 NCERT syllabus, chapter-wise CBT mocks and Gemini AI explanations — built for NEET aspirants.",
+    sub: "Rationalized 2026 NCERT syllabus, chapter-wise CBT mocks and step-by-step tutor derivations — built for NEET aspirants.",
     stat1: "7,235 Questions", stat2: "256 Chapters", stat3: "NTA CBT Pattern",
   },
   engineering: {

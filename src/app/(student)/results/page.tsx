@@ -29,11 +29,13 @@ import {
   Compass
 } from "lucide-react";
 import { generateCognitivePacingReport } from "@/lib/analytics/pacing";
+import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveReviewCard from "@/components/results/BoardSubjectiveReviewCard";
+import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
 import { parseExplanation } from "@/lib/hintEngine";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
@@ -202,7 +204,7 @@ export default function ResultsPage() {
     return (
       <div className="min-h-full flex flex-col items-center justify-center pt-32 space-y-3 font-sans">
         <div className="w-8 h-8 border-2 border-zinc-300 dark:border-white/20 border-t-emerald-500 rounded-full animate-spin" />
-        <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest">Loading test telemetry...</p>
+        <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest">Analyzing your test diagnostics...</p>
       </div>
     );
   }
@@ -228,6 +230,34 @@ export default function ResultsPage() {
     );
   }
 
+  // Aggregated Chapter & Subject Detection
+  const uniqueChapters = useMemo(() => {
+    if (!attempt?.telemetry) return [];
+    return Array.from(
+      new Set(
+        attempt.telemetry
+          .map((t: any) => t.question.chapter?.name)
+          .filter(Boolean)
+      )
+    ) as string[];
+  }, [attempt?.telemetry]);
+
+  const isChapterPractice = useMemo(() => {
+    if (!attempt) return false;
+    const examNameLower = (attempt.examName || attempt.examTitle || "").toLowerCase();
+    return (
+      uniqueChapters.length === 1 ||
+      examNameLower.includes("chapter") ||
+      examNameLower.includes("sprint") ||
+      examNameLower.includes("drill") ||
+      examNameLower.includes("pyq")
+    );
+  }, [attempt, uniqueChapters]);
+
+  const currentChapter = uniqueChapters[0] || attempt?.examName || "Chapter Practice";
+  const currentSubject = attempt?.telemetry?.[0]?.question?.chapter?.subject?.name || "General";
+  const currentChapterId = attempt?.telemetry?.[0]?.question?.chapterId;
+
   // Aggregate Metrics
   const totalQs = attempt.telemetry.length;
   const correctQs = attempt.telemetry.filter((t: any) => t.isCorrect).length;
@@ -239,7 +269,58 @@ export default function ResultsPage() {
   // Attempt & Pacing Calculations
   const attemptedCount = totalQs - unattemptedCount;
   const avgPacePerQ = attemptedCount > 0 ? Math.round(attempt.totalTime / attemptedCount) : 0;
-  const maxPossibleScore = totalQs * 4;
+  
+  // Dynamic Exam Marking Scheme
+  const benchmark = getExamBenchmark(attempt?.examName || attempt?.examTitle || "");
+  const posMarks = benchmark.posMarks;
+  const negMarks = benchmark.negMarks;
+  const maxPossibleScore = Number((totalQs * posMarks).toFixed(1));
+  const earnedMarks = Number((correctQs * posMarks).toFixed(1));
+  const lostMarks = Number((incorrectOnlyCount * negMarks).toFixed(1));
+
+  // Full Mock Percentile & Cutoff Projection (Competition Lens)
+  const estimatedPercentile = useMemo(() => {
+    if (!attempt || maxPossibleScore === 0) return 0;
+    const scoreRatio = Math.max(0, attempt.totalScore / maxPossibleScore);
+    if (scoreRatio >= 0.85) return Number((99.0 + (scoreRatio - 0.85) * 6.5).toFixed(2));
+    if (scoreRatio >= 0.70) return Number((96.0 + (scoreRatio - 0.70) * 20.0).toFixed(2));
+    if (scoreRatio >= 0.50) return Number((88.0 + (scoreRatio - 0.50) * 40.0).toFixed(2));
+    if (scoreRatio >= 0.35) return Number((72.0 + (scoreRatio - 0.35) * 106.0).toFixed(2));
+    return Number(Math.max(12, scoreRatio * 200).toFixed(1));
+  }, [attempt, maxPossibleScore]);
+
+  const cutoffBenchmark = useMemo(() => {
+    const generalCutoff = Math.round(maxPossibleScore * 0.42);
+    const obcCutoff = Math.round(maxPossibleScore * 0.36);
+    const scCutoff = Math.round(maxPossibleScore * 0.25);
+    return {
+      general: generalCutoff,
+      obc: obcCutoff,
+      sc: scCutoff,
+      clearedGeneral: attempt?.totalScore >= generalCutoff,
+      clearedOBC: attempt?.totalScore >= obcCutoff,
+      clearedSC: attempt?.totalScore >= scCutoff
+    };
+  }, [attempt?.totalScore, maxPossibleScore]);
+
+  // Question Format Breakdown (MCQ vs Numerical) for Chapter Drill Lens
+  const typeBreakdown = useMemo(() => {
+    if (!attempt?.telemetry) return { mcq: { total: 0, correct: 0, acc: 0 }, num: { total: 0, correct: 0, acc: 0 } };
+    let mcqT = 0, mcqC = 0, numT = 0, numC = 0;
+    attempt.telemetry.forEach((t: any) => {
+      if (t.question?.type === "NUMERICAL") {
+        numT++;
+        if (t.isCorrect) numC++;
+      } else {
+        mcqT++;
+        if (t.isCorrect) mcqC++;
+      }
+    });
+    return {
+      mcq: { total: mcqT, correct: mcqC, acc: mcqT > 0 ? Math.round((mcqC / mcqT) * 100) : 0 },
+      num: { total: numT, correct: numC, acc: numT > 0 ? Math.round((numC / numT) * 100) : 0 }
+    };
+  }, [attempt?.telemetry]);
 
   // SVG Circular Accuracy Gauge Calculations
   const gaugeRadius = 38;
@@ -261,30 +342,43 @@ export default function ResultsPage() {
 
   const subjects = ["All", ...Array.from(new Set(attempt.telemetry.map((t: any) => t.question.chapter?.subject?.name || "Mixed")))] as string[];
 
-  // Primary navigation segments
-  const mainTabs = [
-    { id: "REVIEW", label: "Question Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
-    { id: "PACING", label: "Pacing Radar", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
-    { id: "SUBJECTS", label: "Subject Breakdown", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> },
-  ];
+  // Primary navigation segments (Dynamically adapted for Chapter Practice vs Full Mock)
+  const mainTabs = useMemo(() => {
+    const tabs: any[] = [
+      { id: "REVIEW", label: "Question Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
+      { id: "PACING", label: "Pacing Radar", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
+    ];
+    if (subjects.length > 2 || !isChapterPractice) {
+      tabs.push({ id: "SUBJECTS", label: "Subject Balance", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> });
+    }
+    return tabs;
+  }, [totalQs, pacingReport, subjects.length, isChapterPractice]);
 
   return (
     <div className="min-h-full pb-36 sm:pb-32 max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 font-sans">
       
-      {/* 1. ELEGANT HEADER STRIP */}
+      {/* 1. DYNAMIC HEADER STRIP (CHAPTER DRILL vs FULL MOCK SIMULATION) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div>
           <div className="flex items-center gap-2 mb-1.5 sm:mb-2">
-            <AppleBadge variant="emerald" dot>
-              {attempt.examName || attempt.examTitle || "Official Mock Exam"} • Completed
+            <AppleBadge variant={isChapterPractice ? "amber" : "emerald"} dot>
+              {isChapterPractice
+                ? `📚 Chapter Practice Drill • ${currentSubject}`
+                : `🏆 Official CBT Simulation • Full Paper`}
             </AppleBadge>
+            <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">• Completed</span>
           </div>
           <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-            Performance Diagnostics
+            {isChapterPractice ? `Chapter Mastery: ${currentChapter}` : "Exam Performance & Percentile"}
           </h1>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            {isChapterPractice
+              ? `Targeted chapter diagnostics on ${totalQs} PYQs from ${currentSubject}.`
+              : `${attempt.examName || "Full Mock Test"} • All-India Benchmark Diagnostic.`}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {totalFailedCount > 0 && (
             <Link
               href={`/exam?mode=reattempt&attemptId=${attempt.id}&filter=${incorrectOnlyCount > 0 ? "incorrect" : "all_failed"}`}
@@ -302,87 +396,146 @@ export default function ResultsPage() {
               </AppleButton>
             </Link>
           )}
-          <Link href="/library" className="shrink-0">
-            <AppleButton variant="secondary" size="md" className="text-xs sm:text-sm">
-              Library
-            </AppleButton>
-          </Link>
+
+          {isChapterPractice ? (
+            <Link href="/library" className="shrink-0">
+              <AppleButton variant="primary" size="md" className="text-xs sm:text-sm font-bold">
+                Continue Chapter PYQs →
+              </AppleButton>
+            </Link>
+          ) : (
+            <Link href="/analytics" className="shrink-0">
+              <AppleButton variant="secondary" size="md" className="text-xs sm:text-sm">
+                Test Series Analytics
+              </AppleButton>
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* 2. REFINED HERO & BENTO KPI GRID (Optimized for Mobile 2x2 & Desktop 12-col) */}
+      {/* 2. REFINED HERO & BENTO KPI GRID (DIFFERENTIATED FOR CHAPTER VS FULL MOCK) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-6">
         
-        {/* HERO CARD: SVG Accuracy Ring & Score Attribution (Col Span 5) */}
-        <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-zinc-50/50 to-zinc-100/30 dark:from-[#12131A] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5">
-          <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-amber-500" /> Exam Scorecard
-            </span>
-            <AppleBadge variant={accuracy >= 75 ? "emerald" : accuracy >= 50 ? "amber" : "rose"}>
-              {accuracy >= 75 ? "Tier 1 Mastery" : accuracy >= 50 ? "Strong Baseline" : "Revision Required"}
-            </AppleBadge>
-          </div>
-
-          <div className="flex items-center gap-4 sm:gap-5 my-2.5 sm:my-3">
-            {/* Circular SVG Accuracy Gauge */}
-            <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
-                <circle
-                  cx="48"
-                  cy="48"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="8"
-                  className="text-zinc-200/80 dark:text-white/[0.08]"
-                />
-                <circle
-                  cx="48"
-                  cy="48"
-                  r={gaugeRadius}
-                  fill="none"
-                  stroke={gaugeColor}
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray={gaugeCircumference}
-                  strokeDashoffset={gaugeOffset}
-                  className="transition-all duration-1000 ease-out"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-lg sm:text-xl font-black font-mono tracking-tight text-zinc-900 dark:text-white">
-                  {accuracy}%
-                </span>
-                <span className="text-[8px] sm:text-[9px] font-mono uppercase text-zinc-500 font-bold">Accuracy</span>
-              </div>
+        {/* HERO CARD (Col Span 5) */}
+        {isChapterPractice ? (
+          /* CHAPTER DRILL HERO: Mastery Gauge & Precision */
+          <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-amber-50/20 to-zinc-100/30 dark:from-[#14120e] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-amber-500/20">
+            <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-amber-500" /> Chapter Mastery Gauge
+              </span>
+              <AppleBadge variant={accuracy >= 75 ? "emerald" : accuracy >= 50 ? "amber" : "rose"}>
+                {accuracy >= 75 ? "Chapter Mastered" : accuracy >= 50 ? "Proficient" : "Revision Required"}
+              </AppleBadge>
             </div>
 
-            {/* Score & Attribution */}
-            <div className="space-y-0.5 sm:space-y-1 min-w-0">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
-                  {attempt.totalScore}
-                </span>
-                <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium">
-                  / {maxPossibleScore} Marks
-                </span>
+            <div className="flex items-center gap-4 sm:gap-5 my-2.5 sm:my-3">
+              {/* Circular SVG Accuracy Gauge */}
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 96 96">
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r={gaugeRadius}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="8"
+                    className="text-zinc-200/80 dark:text-white/[0.08]"
+                  />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r={gaugeRadius}
+                    fill="none"
+                    stroke={gaugeColor}
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={gaugeCircumference}
+                    strokeDashoffset={gaugeOffset}
+                    className="transition-all duration-1000 ease-out"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-lg sm:text-xl font-black font-mono tracking-tight text-zinc-900 dark:text-white">
+                    {accuracy}%
+                  </span>
+                  <span className="text-[8px] sm:text-[9px] font-mono uppercase text-zinc-500 font-bold">Accuracy</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs font-mono">
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{correctQs * 4} pts</span>
-                <span className="text-zinc-300 dark:text-zinc-600">•</span>
-                <span className="text-rose-600 dark:text-rose-400 font-bold">-{incorrectOnlyCount * 1} pts</span>
+
+              {/* Score & Attribution */}
+              <div className="space-y-0.5 sm:space-y-1 min-w-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
+                    {correctQs}
+                  </span>
+                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium">
+                    / {totalQs} Solved Correctly
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-mono">
+                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{earnedMarks} pts</span>
+                  <span className="text-zinc-300 dark:text-zinc-600">•</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">{avgPacePerQ}s / Q</span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight pt-0.5 hidden xs:block">
+                  {accuracy >= 75
+                    ? "🎯 High precision concept execution on this chapter."
+                    : accuracy >= 50
+                    ? "⚡ Good attempt. Target the errors below to cement mastery."
+                    : "💡 Focus on fundamental theorems and formulas before speed drills."}
+                </p>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight pt-0.5 hidden xs:block">
-                {accuracy >= 75
-                  ? "🎯 High precision concept execution."
-                  : accuracy >= 50
-                  ? "⚡ Review incorrect questions to eliminate negative marks."
-                  : "💡 Prioritize core formulas before attempting speed drills."}
-              </p>
             </div>
-          </div>
-        </AppleCard>
+          </AppleCard>
+        ) : (
+          /* FULL MOCK HERO: Percentile, Cutoff & Competition Scorecard */
+          <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-emerald-50/20 to-zinc-100/30 dark:from-[#0a1410] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-emerald-500/20">
+            <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-amber-500" /> Projected Percentile & Score
+              </span>
+              <AppleBadge variant={cutoffBenchmark.clearedGeneral ? "emerald" : "amber"}>
+                {cutoffBenchmark.clearedGeneral ? "Cutoff Cleared" : "Below General Cutoff"}
+              </AppleBadge>
+            </div>
+
+            <div className="flex items-center gap-4 sm:gap-5 my-2.5 sm:my-3">
+              {/* Projected Percentile Badge */}
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 flex flex-col items-center justify-center">
+                <span className="text-lg sm:text-2xl font-black font-mono tracking-tight text-emerald-700 dark:text-emerald-300">
+                  {estimatedPercentile}%
+                </span>
+                <span className="text-[8px] sm:text-[9px] font-mono uppercase text-emerald-800 dark:text-emerald-400 font-bold">
+                  Est. %ile
+                </span>
+              </div>
+
+              {/* Score & Attribution */}
+              <div className="space-y-0.5 sm:space-y-1 min-w-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl sm:text-3xl font-black font-mono text-zinc-900 dark:text-white tracking-tight">
+                    {attempt.totalScore}
+                  </span>
+                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-medium">
+                    / {maxPossibleScore} Marks
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-mono">
+                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{earnedMarks} pts</span>
+                  <span className="text-zinc-300 dark:text-zinc-600">•</span>
+                  <span className="text-rose-600 dark:text-rose-400 font-bold">-{lostMarks} bleed</span>
+                </div>
+                <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-300 leading-tight pt-0.5">
+                  General Cutoff (~{cutoffBenchmark.general}m):{" "}
+                  <strong className={cutoffBenchmark.clearedGeneral ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+                    {cutoffBenchmark.clearedGeneral ? "Cleared" : `Short by ${cutoffBenchmark.general - Math.round(attempt.totalScore)}m`}
+                  </strong>
+                </p>
+              </div>
+            </div>
+          </AppleCard>
+        )}
 
         {/* 3 BENTO CARDS: Mobile 2x2 Grid / Desktop 3-Col (Col Span 7) */}
         <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
@@ -391,7 +544,7 @@ export default function ResultsPage() {
           <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
-                <Clock className="w-3 h-3 text-sky-500" /> Time
+                <Clock className="w-3 h-3 text-sky-500" /> Pacing
               </span>
               <AppleBadge variant="neutral">
                 {avgPacePerQ}s/Q
@@ -410,35 +563,58 @@ export default function ResultsPage() {
             </div>
           </AppleCard>
 
-          {/* Card 2: Question Distribution */}
-          <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
-              <Target className="w-3 h-3 text-emerald-500" /> Split
-            </span>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono">
-                <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-0.5">
-                  <Check className="w-3 h-3" /> {correctQs}
-                </span>
-                <span className="text-rose-700 dark:text-rose-400 font-bold flex items-center gap-0.5">
-                  <X className="w-3 h-3" /> {incorrectOnlyCount}
-                </span>
-                <span className="text-zinc-500 font-medium">
-                  {unattemptedCount} Skip
-                </span>
+          {/* Card 2: Question Distribution / Format Breakdown */}
+          {isChapterPractice ? (
+            <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
+                <Target className="w-3 h-3 text-amber-500" /> Format Split
+              </span>
+              <div className="space-y-1 text-xs font-mono">
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">MCQ:</span>
+                  <span className="font-bold text-zinc-900 dark:text-white">{typeBreakdown.mcq.acc}% ({typeBreakdown.mcq.correct}/{typeBreakdown.mcq.total})</span>
+                </div>
+                {typeBreakdown.num.total > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-zinc-600 dark:text-zinc-400">Numerical:</span>
+                    <span className="font-bold text-zinc-900 dark:text-white">{typeBreakdown.num.acc}% ({typeBreakdown.num.correct}/{typeBreakdown.num.total})</span>
+                  </div>
+                )}
               </div>
-              {/* Segmented Micro Progress Bar */}
-              <div className="w-full h-1.5 sm:h-2 rounded-full bg-zinc-200/70 dark:bg-white/10 flex overflow-hidden">
-                <div style={{ width: `${(correctQs / Math.max(1, totalQs)) * 100}%` }} className="bg-emerald-500 transition-all duration-700" />
-                <div style={{ width: `${(incorrectOnlyCount / Math.max(1, totalQs)) * 100}%` }} className="bg-rose-500 transition-all duration-700" />
-                <div style={{ width: `${(unattemptedCount / Math.max(1, totalQs)) * 100}%` }} className="bg-zinc-300 dark:bg-zinc-600 transition-all duration-700" />
+              <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04] flex items-center justify-between">
+                <span>{accuracy}% Total Accuracy</span>
               </div>
-            </div>
-            <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04] flex items-center justify-between">
-              <span>{Math.round((correctQs / Math.max(1, totalQs)) * 100)}% Pass</span>
-              <span>Total: {totalQs}</span>
-            </div>
-          </AppleCard>
+            </AppleCard>
+          ) : (
+            <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold flex items-center gap-1">
+                <Target className="w-3 h-3 text-emerald-500" /> Question Split
+              </span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-0.5">
+                    <Check className="w-3 h-3" /> {correctQs}
+                  </span>
+                  <span className="text-rose-700 dark:text-rose-400 font-bold flex items-center gap-0.5">
+                    <X className="w-3 h-3" /> {incorrectOnlyCount}
+                  </span>
+                  <span className="text-zinc-500 font-medium">
+                    {unattemptedCount} Skip
+                  </span>
+                </div>
+                {/* Segmented Micro Progress Bar */}
+                <div className="w-full h-1.5 sm:h-2 rounded-full bg-zinc-200/70 dark:bg-white/10 flex overflow-hidden">
+                  <div style={{ width: `${(correctQs / Math.max(1, totalQs)) * 100}%` }} className="bg-emerald-500 transition-all duration-700" />
+                  <div style={{ width: `${(incorrectOnlyCount / Math.max(1, totalQs)) * 100}%` }} className="bg-rose-500 transition-all duration-700" />
+                  <div style={{ width: `${(unattemptedCount / Math.max(1, totalQs)) * 100}%` }} className="bg-zinc-300 dark:bg-zinc-600 transition-all duration-700" />
+                </div>
+              </div>
+              <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pt-1 border-t border-zinc-100 dark:border-white/[0.04] flex items-center justify-between">
+                <span>{Math.round((correctQs / Math.max(1, totalQs)) * 100)}% Pass</span>
+                <span>Total: {totalQs}</span>
+              </div>
+            </AppleCard>
+          )}
 
           {/* Card 3: Actionable Recovery CTA (Full width on mobile, 1 col on sm+) */}
           <AppleCard variant="default" padding="sm" className={`col-span-2 sm:col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4 ${incorrectOnlyCount > 0 ? "bg-rose-50/40 dark:bg-rose-950/10 border-rose-200/60 dark:border-rose-500/20" : "bg-emerald-50/40 dark:bg-emerald-950/10 border-emerald-200/60 dark:border-emerald-500/20"}`}>
@@ -450,7 +626,11 @@ export default function ResultsPage() {
                 {incorrectOnlyCount > 0 ? `${incorrectOnlyCount} Errors Found` : "Zero Errors!"}
               </p>
               <p className="text-[10px] sm:text-[11px] text-zinc-500 leading-tight pt-0.5">
-                {incorrectOnlyCount > 0 ? "Fix mistakes right now while questions are fresh." : "Flawless accuracy on attempted questions."}
+                {incorrectOnlyCount > 0
+                  ? "Fix mistakes right now while questions are fresh."
+                  : isChapterPractice
+                  ? "Flawless accuracy on this chapter's drill set!"
+                  : "Flawless accuracy on attempted questions."}
               </p>
             </div>
             {incorrectOnlyCount > 0 ? (
@@ -462,10 +642,16 @@ export default function ResultsPage() {
                   <RotateCcw className="w-3 h-3 mr-1" /> Re-attempt Errors
                 </AppleButton>
               </Link>
+            ) : isChapterPractice ? (
+              <Link href="/library" className="block pt-0.5">
+                <AppleButton variant="primary" size="sm" className="w-full text-xs font-bold justify-center py-1.5">
+                  Continue Chapter →
+                </AppleButton>
+              </Link>
             ) : (
               <Link href="/library" className="block pt-0.5">
                 <AppleButton variant="secondary" size="sm" className="w-full text-xs font-bold justify-center py-1.5">
-                  Next Chapter
+                  Next Test
                 </AppleButton>
               </Link>
             )}
@@ -917,97 +1103,15 @@ export default function ResultsPage() {
                           )}
 
                           {/* UNIFIED MASTERY SOLUTION & DERIVATION SHEET */}
-                          <div className="mt-5 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-3.5">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-800 dark:text-zinc-200 font-mono">
-                                <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                <span>Mastery Solution & Derivation</span>
-                              </div>
-
-                              {/* Optional Gemini AI Deep Dive (if not already fetched) */}
-                              {!explanations[q.id] && !parsedExpl?.concept ? (
-                                <button
-                                  onClick={() => handleExplain(t)}
-                                  disabled={isCurrentlyExplaining}
-                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                  <Sparkles className={`w-3 h-3 ${isCurrentlyExplaining ? "animate-spin text-amber-500" : ""}`} />
-                                  <span>{isCurrentlyExplaining ? "Analyzing..." : "Ask Gemini AI Deep Dive"}</span>
-                                </button>
-                              ) : null}
-                            </div>
-
-                            {/* Unified Solution Content */}
-                            {hasAnySolution ? (
-                              <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] text-xs sm:text-sm leading-relaxed text-zinc-800 dark:text-zinc-200 space-y-3.5">
-                                
-                                {/* 1. Core Concept */}
-                                {concept && (
-                                  <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-500/20 space-y-1">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-400 font-bold flex items-center gap-1.5">
-                                      <Lightbulb className="w-3.5 h-3.5 text-indigo-500" /> Core Scientific Principle
-                                    </span>
-                                    <div className="text-indigo-950 dark:text-indigo-100">
-                                      <MathText content={concept} />
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* 2. Governing Formula */}
-                                {formula && (
-                                  <div className="p-3.5 rounded-xl bg-zinc-100/70 dark:bg-white/[0.04] border border-zinc-200 dark:border-white/[0.08] space-y-1">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold flex items-center gap-1.5">
-                                      <Compass className="w-3.5 h-3.5 text-zinc-500" /> Governing Formula / Equation
-                                    </span>
-                                    <div className="font-mono text-zinc-900 dark:text-zinc-100">
-                                      <MathText content={formula} />
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* 3. Derivation Breakdown */}
-                                {derivation && (
-                                  <div className="space-y-1.5">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-bold block">
-                                      Step-by-Step Derivation
-                                    </span>
-                                    <div className="overflow-x-auto">
-                                      <MathText content={derivation} />
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* 4. Topper's Exam Shortcut */}
-                                {examTrick && (
-                                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-300 space-y-1">
-                                    <span className="text-[10px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-400 font-bold flex items-center gap-1.5">
-                                      <Zap className="w-3.5 h-3.5 text-amber-500" /> Topper Speed Shortcut (&lt; 15s)
-                                    </span>
-                                    <div>
-                                      <MathText content={examTrick} />
-                                    </div>
-                                  </div>
-                                )}
-
-                              </div>
-                            ) : healingLoading[q.id] ? (
-                              <div className="flex items-center gap-2.5 p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.04] text-xs font-mono text-zinc-600 dark:text-zinc-400 animate-pulse border border-zinc-200 dark:border-white/10">
-                                <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
-                                <span>Generating step-by-step mathematical derivation & saving to database...</span>
-                              </div>
-                            ) : (
-                              <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between gap-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-                                <span>Official answer key verified as <strong className="text-zinc-900 dark:text-white font-mono">{q.correctAnswer}</strong>.</span>
-                                <button
-                                  onClick={() => handleAutoHeal(q.id)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors shrink-0 cursor-pointer shadow-sm"
-                                >
-                                  <Sparkles className="w-3.5 h-3.5" />
-                                  <span>Generate Step Solution</span>
-                                </button>
-                              </div>
-                            )}
-
+                          <div className="mt-5 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08]">
+                            <UnifiedSolutionView
+                              explanation={aiExpl || parsedExpl || { solutionHtml: q.solutionHtml, text: q.solution }}
+                              officialKey={{ label: q.correctAnswer }}
+                              isCorrect={t.isCorrect}
+                              isHealing={Boolean(healingLoading[q.id])}
+                              onRegenerate={() => handleAutoHeal(q.id)}
+                              showQuestionStatus={false}
+                            />
                           </div>
                         </div>
                       )}
@@ -1069,7 +1173,7 @@ export default function ResultsPage() {
             <PacingQuadrantChart report={pacingReport} attemptId={attempt.id} />
           ) : (
             <AppleCard variant="default" padding="lg" className="text-center py-12">
-              <p className="text-zinc-500 text-sm">Insufficient pacing telemetry to generate cognitive radar.</p>
+              <p className="text-zinc-500 text-sm">Solve more questions to unlock your speed & pacing radar.</p>
             </AppleCard>
           )}
         </div>

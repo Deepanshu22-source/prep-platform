@@ -2,28 +2,34 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useMotionValue, animate } from "framer-motion";
 import confetti from "canvas-confetti";
 import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
-import { cleanShiftLabel } from "@/lib/examUtils";
-import { 
-  ChevronLeft, 
-  ChevronRight, 
-  Sun, 
-  Moon, 
-  Sparkles, 
-  CheckCircle2, 
-  XCircle, 
-  HelpCircle, 
-  Layers, 
+import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
+import { cleanShiftLabel, normalizeOfficialKey, evaluateAnswerCorrectness } from "@/lib/examUtils";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Sun,
+  Moon,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  Layers,
   ArrowRight,
   BookOpen,
   Calendar,
   X,
   Lightbulb,
-  AlertCircle
+  Share2,
+  Maximize2,
+  Check,
+  Clock,
+  Eye,
+  EyeOff
 } from "lucide-react";
 
 interface QuestionTelemetry {
@@ -63,73 +69,21 @@ interface ApplePracticeWorkspaceProps {
   chapterId?: string;
 }
 
-import { getQuestionHint, parseExplanation, QuestionHint } from "@/lib/hintEngine";
+import { getQuestionHint, parseExplanation, QuestionHint, isPlaceholderExplanation, isPlaceholderHint } from "@/lib/hintEngine";
+import { StructuredHintView } from "@/components/exam/StructuredHintView";
 import {
   getOrGenerateQuestionExplanation,
   getOrGenerateQuestionHint,
 } from "@/actions/autoExplanation";
-import { Loader2 } from "lucide-react";
+import { Loader2, Zap, AlertTriangle } from "lucide-react";
+import { AppleButton, AppleCard, AppleModal } from "@/components/ui";
+import { triggerHaptic } from "@/lib/haptics";
 
 function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
   if (!activeQuestion) return { label: "", letter: null, detail: null };
-  const raw = String(activeQuestion.correctAnswer || "").trim();
-
-  // 1. Single letter (A, B, C, D, E)
-  if (/^[A-E]$/i.test(raw)) {
-    const letter = raw.toUpperCase();
-    const idx = ["A", "B", "C", "D", "E"].indexOf(letter);
-    const optText = options[idx];
-    return {
-      label: `Option ${letter}`,
-      letter,
-      detail: optText || null
-    };
-  }
-
-  // 2. Numeric 1-5 (NTA standard format)
-  if (/^[1-5]$/.test(raw)) {
-    const idx = parseInt(raw, 10) - 1;
-    const letter = ["A", "B", "C", "D", "E"][idx];
-    const optText = options[idx];
-    return {
-      label: `Option ${letter}`,
-      letter,
-      detail: optText || null
-    };
-  }
-
-  // 3. Match against options array (accounting for MathML or LaTeX differences)
-  const cleanRaw = raw.replace(/<[^>]*>/g, '').replace(/[\$\\ ]/g, '').trim();
-  for (let i = 0; i < options.length; i++) {
-    const opt = options[i] || "";
-    const cleanOpt = opt.replace(/<[^>]*>/g, '').replace(/[\$\\ ]/g, '').trim();
-    if (opt === raw || (cleanOpt && cleanOpt === cleanRaw)) {
-      const letter = ["A", "B", "C", "D", "E"][i];
-      return {
-        label: `Option ${letter}`,
-        letter,
-        detail: opt
-      };
-    }
-  }
-
-  // 4. Numerical question type
-  if (activeQuestion.type === "NUMERICAL") {
-    const cleanNum = raw.replace(/<[^>]*>/g, '').replace(/[\$]/g, '').trim();
-    return {
-      label: cleanNum || raw,
-      letter: null,
-      detail: null
-    };
-  }
-
-  // 5. Fallback: clean tags if it looks like MathML
-  const cleanFallback = raw.replace(/<[^>]*>/g, '').replace(/[\$]/g, '').trim();
-  return {
-    label: cleanFallback || raw,
-    letter: null,
-    detail: null
-  };
+  const res = normalizeOfficialKey(activeQuestion.correctAnswer, options);
+  if (res.label) return res;
+  return { label: String(activeQuestion.correctAnswer || ""), letter: null, detail: null };
 }
 
 const renderExplanationContent = (
@@ -137,124 +91,36 @@ const renderExplanationContent = (
   options: string[],
   targetExam: string,
   healed?: any,
-  isHealing?: boolean
+  isHealing?: boolean,
+  onGenerate?: (questionId: string, force?: boolean) => void,
+  isCorrect?: boolean | null,
+  onToggleHide?: () => void
 ) => {
-  if (isHealing) {
-    return (
-      <div className="flex items-center gap-2.5 p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.04] text-xs font-mono text-zinc-600 dark:text-zinc-400 animate-pulse border border-zinc-200 dark:border-white/10 font-sans">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
-        <span>Generating step-by-step mathematical derivation & saving to database...</span>
-      </div>
-    );
-  }
-
   const parsed = healed || parseExplanation(activeQuestion?.aiExplanation);
-
-  // 1. If solutionHtml exists (e.g. from official JEE/NEET source)
-  if (parsed?.solutionHtml) {
-    return (
-      <div className="space-y-3 font-sans">
-        <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
-          <span>📐</span>
-          <span>Official Step-by-Step Derivation</span>
-        </h4>
-        <div className="p-4 rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 shadow-2xs text-zinc-900 dark:text-zinc-100 leading-relaxed font-sans">
-          <MathText content={parsed.solutionHtml} className="text-zinc-900 dark:text-zinc-100" />
-        </div>
-      </div>
-    );
-  }
-
-  // 2. If structured stepByStep / concept / formula / examTrick exists
-  if (parsed?.stepByStep || parsed?.concept || parsed?.formula || parsed?.examTrick) {
-    return (
-      <div className="space-y-3 font-sans">
-        {parsed.stepByStep && (
-          <div className="p-4 rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 shadow-2xs">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-800 dark:text-emerald-400 mb-2 flex items-center gap-1.5">
-              <span>✍️</span>
-              <span>Step-by-Step Solution</span>
-            </h4>
-            <div className="text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed">
-              <MathText content={parsed.stepByStep} className="text-zinc-900 dark:text-zinc-100" />
-            </div>
-          </div>
-        )}
-
-        {parsed.concept && (
-          <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-500/20">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-indigo-900 dark:text-indigo-300 mb-1.5 flex items-center gap-1.5">
-              <span>💡</span>
-              <span>Core Concept</span>
-            </h4>
-            <div className="text-sm text-indigo-950 dark:text-indigo-100 leading-relaxed">
-              <MathText content={parsed.concept} className="text-indigo-950 dark:text-indigo-100" />
-            </div>
-          </div>
-        )}
-
-        {parsed.formula && (
-          <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-500/20">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-amber-900 dark:text-amber-300 mb-1.5 flex items-center gap-1.5">
-              <span>📐</span>
-              <span>Governing Formula & Rules</span>
-            </h4>
-            <div className="text-sm text-amber-950 dark:text-amber-100 leading-relaxed">
-              <MathText content={parsed.formula} className="text-amber-950 dark:text-amber-100" />
-            </div>
-          </div>
-        )}
-
-        {parsed.examTrick && (
-          <div className="p-3.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-500/20">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-teal-900 dark:text-teal-300 mb-1.5 flex items-center gap-1.5">
-              <span>⚡</span>
-              <span>Exam Pacing & Elimination Trick</span>
-            </h4>
-            <div className="text-sm text-teal-950 dark:text-teal-100 leading-relaxed">
-              <MathText content={parsed.examTrick} className="text-teal-950 dark:text-teal-100" />
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // 3. If plain text explanation exists
-  const textContent = parsed?.text || activeQuestion?.explanation;
-  if (textContent) {
-    return (
-      <div className="space-y-2 font-sans">
-        <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
-          <span>📖</span>
-          <span>Verified Solution</span>
-        </h4>
-        <div className="p-4 rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 shadow-2xs text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed">
-          <MathText content={textContent} className="text-zinc-900 dark:text-zinc-100" />
-        </div>
-      </div>
-    );
-  }
-
-  // 4. Default fallback: Pedagogical statement with official key
   const officialKey = getOfficialKeyDisplay(activeQuestion, options);
+
   return (
-    <div className="text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed space-y-2 font-sans">
-      <p className="font-bold text-zinc-900 dark:text-white">
-        Official Verified Answer:
-      </p>
-      <div className="p-3.5 rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 shadow-2xs">
-        <MathText 
-          content={`The official verified answer according to ${targetExam} answer key is **${officialKey.label}**${officialKey.detail ? ` (${officialKey.detail})` : ""}.`}
-          className="text-zinc-900 dark:text-zinc-100"
-        />
-      </div>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Calibrated specifically against official NTA / exam agency standards. Ideal solve pacing: {activeQuestion?.idealTime || 60} seconds.
-      </p>
-    </div>
+    <UnifiedSolutionView
+      explanation={parsed || (activeQuestion?.explanation ? { text: activeQuestion.explanation } : null)}
+      officialKey={officialKey}
+      isCorrect={isCorrect}
+      isHealing={isHealing}
+      onRegenerate={onGenerate ? () => onGenerate(activeQuestion.id, true) : undefined}
+      onToggleHide={onToggleHide}
+      showQuestionStatus={isCorrect !== undefined && isCorrect !== null}
+    />
   );
 };
+
+
+
+
+
+
+
+
+
+
 
 export default function ApplePracticeWorkspace({
   questions,
@@ -291,65 +157,136 @@ export default function ApplePracticeWorkspace({
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
+  const stripRef = useRef<HTMLDivElement | null>(null);
 
-  // Dynamic Horizontal Palette Auto-Centering Refs
-  const paletteScrollRef = useRef<HTMLDivElement>(null);
-  const activePaletteButtonRef = useRef<HTMLButtonElement>(null);
+  // Per-Question Stopwatch (Marks App style live speed tracker)
+  const [questionSeconds, setQuestionSeconds] = useState(0);
 
-  // Precision horizontal auto-centering: uses getBoundingClientRect to guarantee active Q is centered
   useEffect(() => {
-    const scrollPaletteToActive = (smooth: boolean = true) => {
-      const container = paletteScrollRef.current;
-      const activeBtn = activePaletteButtonRef.current;
-      if (!container || !activeBtn) return;
+    setQuestionSeconds(0);
+    const timer = setInterval(() => {
+      setQuestionSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [currentIndex]);
 
-      const containerRect = container.getBoundingClientRect();
-      const buttonRect = activeBtn.getBoundingClientRect();
+  // Directional card animation + live finger-tracking horizontal swipe between questions
+  const prevIndexRef = useRef<number>(currentIndex);
+  const slideDir =
+    currentIndex > prevIndexRef.current
+      ? "next"
+      : currentIndex < prevIndexRef.current
+      ? "prev"
+      : "none";
 
-      // Exact pixel position of the button inside the scroll track, immune to page margins and zoom
-      const absolutePositionInTrack = container.scrollLeft + (buttonRect.left - containerRect.left);
-      const targetScrollLeft = absolutePositionInTrack - (containerRect.width / 2) + (buttonRect.width / 2);
+  useEffect(() => {
+    prevIndexRef.current = currentIndex;
+    const stripEl = stripRef.current;
+    if (stripEl) {
+      const activePill = stripEl.querySelector<HTMLElement>(`[data-q-strip-idx="${currentIndex}"]`);
+      activePill?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, [currentIndex]);
 
-      container.scrollTo({
-        left: Math.max(0, targetScrollLeft),
-        behavior: smooth ? "smooth" : "auto",
-      });
+  const dragX = useMotionValue(0);
+  const swipeStartRef = useRef<{ x: number; y: number; locked: "h" | "v" | null } | null>(null);
+
+  const handleQuestionTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1 || showPaletteDrawer || showSprintCelebration) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "input, textarea, .katex-display, .no-scrollbar, [data-no-swipe='true']"
+      )
+    ) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      locked: null,
     };
+  };
 
-    // Immediate smooth scroll on question switch
-    scrollPaletteToActive(true);
+  const handleQuestionTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    if (!start || e.touches.length !== 1) return;
 
-    // Frame-aligned follow-up ensuring precision after browser DOM reflow
-    const rafId = requestAnimationFrame(() => scrollPaletteToActive(false));
-    return () => cancelAnimationFrame(rafId);
-  }, [currentIndex, questions.length]);
+    const dx = e.touches[0].clientX - start.x;
+    const dy = e.touches[0].clientY - start.y;
 
-  const loadAiHintIfNeeded = (qId: string) => {
-    if (dynamicHints[qId] || hintLoading[qId]) return;
+    if (start.locked === null && Math.hypot(dx, dy) > 10) {
+      start.locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? "h" : "v";
+    }
+
+    if (start.locked === "h") {
+      const atStart = currentIndex === 0 && dx > 0;
+      const atEnd = currentIndex >= questions.length - 1 && dx < 0;
+      dragX.set(atStart || atEnd ? dx * 0.22 : dx * 0.85);
+    }
+  };
+
+  const handleQuestionTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || e.changedTouches.length !== 1) {
+      animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
+      return;
+    }
+    if (typeof window !== "undefined" && window.getSelection()?.toString()) {
+      animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
+      return;
+    }
+
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+
+    if (start.locked === "h" || (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
+      if (dx < -62 && currentIndex < questions.length - 1) {
+        triggerHaptic("light");
+        dragX.set(0);
+        onNavigate(currentIndex + 1);
+        return;
+      } else if (dx > 62 && currentIndex > 0) {
+        triggerHaptic("light");
+        dragX.set(0);
+        onNavigate(currentIndex - 1);
+        return;
+      }
+    }
+    animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
+  };
+
+  const loadAiHintIfNeeded = (qId: string, force = false) => {
+    if ((dynamicHints[qId] && !force) || hintLoading[qId]) return;
     const q = questions.find((item) => item.id === qId) || activeQuestion;
     if (!q) return;
 
     const parsed = parseExplanation(q.aiExplanation);
-    if (parsed?.hint) {
+    if (!force && parsed?.hint && !isPlaceholderHint(parsed.hint)) {
       setDynamicHints((prev) => ({ ...prev, [qId]: parsed.hint }));
       return;
     }
 
     const local = getQuestionHint(q);
-    if (
-      local &&
-      !local.title.startsWith("Governing Law for") &&
-      !local.title.startsWith("Approach Guide")
-    ) {
+    if (!force && local && !isPlaceholderHint(local)) {
       setDynamicHints((prev) => ({ ...prev, [qId]: local }));
       return;
     }
 
     // Trigger Gemini self-healing on-demand
     setHintLoading((prev) => ({ ...prev, [qId]: true }));
-    getOrGenerateQuestionHint(qId)
+    getOrGenerateQuestionHint(qId, force)
       .then((res) => {
-        if (res.success && res.hint) {
+        if (res.success && res.hint && !isPlaceholderHint(res.hint)) {
           setDynamicHints((prev) => ({ ...prev, [qId]: res.hint! }));
         }
       })
@@ -383,7 +320,26 @@ export default function ApplePracticeWorkspace({
     status: "UNATTEMPTED",
   };
 
-  // Auto-heal solution if absent when revealed/expanded
+  const handleGenerateGeminiSolution = async (questionId: string, force = false) => {
+    if (!questionId || healingLoading[questionId]) return;
+    setHealingLoading((prev) => ({ ...prev, [questionId]: true }));
+    try {
+      const res = await getOrGenerateQuestionExplanation(questionId, force);
+      if (res.success && res.explanation) {
+        setHealedExplanations((prev) => ({
+          ...prev,
+          [questionId]: res.explanation,
+        }));
+      }
+    } finally {
+      setHealingLoading((prev) => ({
+        ...prev,
+        [questionId]: false,
+      }));
+    }
+  };
+
+  // Auto-heal solution if absent or a generic answer-key placeholder when revealed/expanded
   useEffect(() => {
     if (!activeQuestion?.id) return;
     loadAiHintIfNeeded(activeQuestion.id);
@@ -396,30 +352,17 @@ export default function ApplePracticeWorkspace({
     const parsed =
       healedExplanations[activeQuestion.id] ||
       parseExplanation(activeQuestion.aiExplanation);
-    const hasSolution =
+    const isPlaceholder = isPlaceholderExplanation(parsed);
+    const hasValidSolution =
       parsed &&
+      !isPlaceholder &&
       (parsed.solutionHtml ||
         parsed.stepByStep ||
-        parsed.concept ||
-        (parsed.text && parsed.text.length > 20));
+        parsed.examTrick ||
+        (parsed.text && parsed.text.length > 30));
 
-    if (!hasSolution && !healingLoading[activeQuestion.id]) {
-      setHealingLoading((prev) => ({ ...prev, [activeQuestion.id]: true }));
-      getOrGenerateQuestionExplanation(activeQuestion.id)
-        .then((res) => {
-          if (res.success && res.explanation) {
-            setHealedExplanations((prev) => ({
-              ...prev,
-              [activeQuestion.id]: res.explanation,
-            }));
-          }
-        })
-        .finally(() => {
-          setHealingLoading((prev) => ({
-            ...prev,
-            [activeQuestion.id]: false,
-          }));
-        });
+    if (!hasValidSolution && !healingLoading[activeQuestion.id]) {
+      handleGenerateGeminiSolution(activeQuestion.id);
     }
   }, [
     activeQuestion?.id,
@@ -541,24 +484,24 @@ export default function ApplePracticeWorkspace({
 
   return (
     <div
-      className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-none ${
+      className={`h-[100dvh] overflow-hidden overscroll-none flex flex-col font-sans transition-colors duration-200 select-none ${
         paperMode ? "bg-[#F7F5F0] text-zinc-900" : "bg-[#F9FAFB] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100"
       }`}
     >
       {/* ── TOP SUBTLE PROGRESS BAR ────────────────────────────────────── */}
-      <div className="w-full h-1 bg-black/[0.06] dark:bg-white/[0.06] overflow-hidden">
+      <div className="w-full h-1 bg-black/[0.06] dark:bg-white/[0.06] overflow-hidden shrink-0">
         <div
           className="h-full bg-emerald-500 transition-all duration-300 ease-out"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
-      {/* ── 1. MINIMAL APPLE HEADER ────────────────────────────────────── */}
+      {/* ── 1. LOCKED NATIVE HEADER ────────────────────────────────────── */}
       <header
-        className={`sticky top-0 z-40 px-4 sm:px-6 h-14 border-b flex items-center justify-between backdrop-blur-2xl transition-colors ${
+        className={`shrink-0 z-40 px-3.5 sm:px-6 h-12 sm:h-14 border-b flex items-center justify-between backdrop-blur-2xl transition-colors ${
           paperMode
-            ? "bg-white/80 border-black/[0.08]"
-            : "bg-white/80 dark:bg-[#060813]/85 border-black/[0.08] dark:border-white/[0.08]"
+            ? "bg-white/85 border-black/[0.08]"
+            : "bg-white/85 dark:bg-[#060813]/90 border-black/[0.08] dark:border-white/[0.08]"
         }`}
       >
         {/* Left: Exit & Title */}
@@ -584,7 +527,10 @@ export default function ApplePracticeWorkspace({
 
         {/* Center: Question Counter Pill (Clickable to open jump drawer) */}
         <button
-          onClick={() => setShowPaletteDrawer(true)}
+          onClick={() => {
+            triggerHaptic("light");
+            setShowPaletteDrawer(true);
+          }}
           className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-xs font-mono font-medium transition-all cursor-pointer shrink-0 ${
             paperMode
               ? "bg-black/[0.03] border-black/[0.08] text-zinc-800 hover:bg-black/[0.06]"
@@ -599,10 +545,24 @@ export default function ApplePracticeWorkspace({
           <span className="hidden sm:inline text-[10px] opacity-60">
             ({answeredCount} solved)
           </span>
+          <span className="text-[10px] opacity-60">▾</span>
         </button>
 
         {/* Right: Controls & Complete Button */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Time Spent Pill */}
+          <div
+            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-mono font-medium border ${
+              paperMode
+                ? "bg-black/[0.04] border-black/[0.08] text-zinc-800"
+                : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
+            }`}
+            title="Time spent on this question"
+          >
+            <Clock className="w-3 h-3 text-amber-500 shrink-0" />
+            <span>{formatTime(questionSeconds)}</span>
+          </div>
+
           {/* Eye comfort toggle */}
           <button
             onClick={togglePaperMode}
@@ -619,7 +579,7 @@ export default function ApplePracticeWorkspace({
           {/* Language toggle */}
           <button
             onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-            className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold border transition-all cursor-pointer ${
+            className={`px-2 py-1 rounded-full text-[11px] sm:text-xs font-mono font-semibold border transition-all cursor-pointer ${
               paperMode
                 ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
                 : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
@@ -628,68 +588,98 @@ export default function ApplePracticeWorkspace({
             {language === "en" ? "EN" : "HI"}
           </button>
 
-          {/* Time Spent Pill */}
-          <div
-            className={`hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium border ${
-              paperMode
-                ? "bg-black/[0.02] border-black/[0.06] text-zinc-600"
-                : "bg-black/[0.02] dark:bg-white/[0.02] border-black/[0.06] dark:border-white/[0.06] text-zinc-600 dark:text-zinc-400"
-            }`}
-          >
-            {formatTime(totalSeconds)}
-          </div>
-
-          {/* Complete Session Button */}
+          {/* Complete Session Button: shown on desktop; on mobile, back/exit handles saving */}
           <button
             onClick={onSubmit}
-            className="px-4 py-1.5 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
+            className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
           >
             Finish
           </button>
         </div>
       </header>
 
-      {/* ── 2. CENTERED READING CANVAS ─────────────────────────────────── */}
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-28 flex flex-col justify-between">
-        <div key={activeQuestion.id || currentIndex} className="space-y-6 animate-in fade-in duration-150">
-          
-          {/* Question Metadata Row */}
-          <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                <span>Question {currentIndex + 1 + currentOffset}</span>
-                {totalAvailableQuestions > 0 && (
-                  <span className="text-zinc-400 font-normal text-xs">
-                    of {totalAvailableQuestions}
-                  </span>
-                )}
-              </span>
+      {/* ── 1B. MARKS-STYLE HORIZONTAL QUICK QUESTION STRIP ─────────────── */}
+      {totalQuestions > 1 && (
+        <div
+          ref={stripRef}
+          data-no-swipe="true"
+          className={`shrink-0 h-10 px-3.5 sm:px-6 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
+            paperMode
+              ? "bg-[#F2EFE8]/90 border-black/[0.06]"
+              : "bg-zinc-50/90 dark:bg-[#090b16]/95 border-black/[0.06] dark:border-white/[0.06]"
+          }`}
+        >
+          {questions.map((q, idx) => {
+            const stat = telemetry[q.id];
+            const isCurrent = idx === currentIndex;
+            const isAnswered =
+              stat?.selectedOption !== null && stat?.selectedOption !== "";
+            const isCorrect = stat?.isCorrect;
+            const absoluteNum = idx + 1 + currentOffset;
 
-              {/* Status Badge (Solved Correct / Mistake) */}
-              {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
-                activeStats.isCorrect ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Solved Correct</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
-                    <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                    <span>Past Mistake</span>
-                  </span>
-                )
-              )}
+            return (
+              <button
+                key={q.id || idx}
+                type="button"
+                data-q-strip-idx={idx}
+                onClick={() => {
+                  triggerHaptic("light");
+                  onNavigate(idx);
+                }}
+                className={`h-7 min-w-[30px] px-2 rounded-lg font-mono text-[11px] font-semibold flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 border ${
+                  isCurrent
+                    ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-900 dark:border-white font-bold shadow-xs ring-2 ring-emerald-500/35"
+                    : isAnswered
+                    ? isCorrect
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35"
+                    : "bg-white/80 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.08] dark:border-white/[0.07] hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                {absoluteNum}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── 2. SCROLLABLE READING CANVAS (FINGER-TRACKING SWIPE PAGER) ──── */}
+      <main
+        onTouchStart={handleQuestionTouchStart}
+        onTouchMove={handleQuestionTouchMove}
+        onTouchEnd={handleQuestionTouchEnd}
+        className="flex-1 overflow-y-auto overscroll-y-contain touch-pan-y overflow-x-hidden"
+      >
+        <div className="max-w-3xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 min-h-full flex flex-col justify-between">
+          <motion.div style={{ x: dragX }}>
+            <motion.div
+              key={activeQuestion.id || currentIndex}
+              initial={{
+                opacity: 0.72,
+                x: slideDir === "next" ? 28 : slideDir === "prev" ? -28 : 0,
+              }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
+              className="space-y-4 sm:space-y-6"
+            >
+          
+          {/* ── 1. CLEAN SINGLE-LINE METADATA ROW (ZERO REDUNDANCY) ───────── */}
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+              <span className="font-mono font-bold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 shrink-0">
+                Q{currentIndex + 1 + currentOffset}
+              </span>
 
               {/* Year & Shift Pill */}
               {activeQuestion.year && (
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold border transition-colors shadow-xs ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-bold border transition-colors shadow-xs shrink-0 ${
                     paperMode
                       ? "bg-amber-100/90 text-amber-950 border-amber-300"
                       : "bg-amber-100/80 text-amber-950 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
                   }`}
                 >
-                  <Calendar className="w-3.5 h-3.5 text-amber-800 dark:text-amber-400 shrink-0" />
+                  <Calendar className="w-3 h-3 text-amber-800 dark:text-amber-400 shrink-0" />
                   <span>
                     {activeQuestion.year}
                     {activeQuestion.shift && activeQuestion.shift !== "null"
@@ -702,10 +692,10 @@ export default function ApplePracticeWorkspace({
                 </span>
               )}
 
-              {/* Chapter Pill */}
+              {/* Chapter Pill (hidden on narrow mobile to keep reading top ultra-clean) */}
               {(activeQuestion.chapter?.name || activeQuestion.chapter) && (
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-colors truncate max-w-[260px] sm:max-w-none shadow-xs ${
+                  className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-colors truncate max-w-[260px] sm:max-w-none shadow-xs ${
                     paperMode
                       ? "bg-indigo-100/90 text-indigo-950 border-indigo-300"
                       : "bg-indigo-100/80 text-indigo-950 border-indigo-300/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
@@ -719,7 +709,29 @@ export default function ApplePracticeWorkspace({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Quick Actions (Bookmark, Report, Share) */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  triggerHaptic("light");
+                  const shareText = `${examTitle || targetExam} — Q${currentIndex + 1 + currentOffset}\n\n${(activeQuestion.text || "").slice(0, 280)}\n\nPractice on PrepPlatform: ${typeof window !== "undefined" ? window.location.href : ""}`;
+                  try {
+                    if (typeof navigator !== "undefined" && navigator.share) {
+                      await navigator.share({ title: `${targetExam} Question`, text: shareText });
+                    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+                      await navigator.clipboard.writeText(shareText);
+                      setShareCopied(true);
+                      setTimeout(() => setShareCopied(false), 1800);
+                    }
+                  } catch {}
+                }}
+                aria-label="Share question"
+                title="Share question"
+                className="p-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
+              </button>
               <BookmarkButton questionId={activeQuestion.id} variant="compact" />
               <ReportQuestionModal
                 questionId={activeQuestion.id}
@@ -727,63 +739,6 @@ export default function ApplePracticeWorkspace({
                 currentAnswer={activeQuestion.correctAnswer}
                 variant="compact"
               />
-            </div>
-          </div>
-
-          {/* MARKS-style Inline Question Palette Navigator Strip */}
-          <div className="flex items-center gap-2 py-1.5 px-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06] overflow-hidden shadow-2xs">
-            <span className="text-[10px] font-mono uppercase text-zinc-400 font-bold px-1 shrink-0 flex items-center gap-1 select-none">
-              <span>Palette:</span>
-            </span>
-
-            {/* Scrollable Question Number Track (Auto-Centers Active Question) */}
-            <div 
-              ref={paletteScrollRef}
-              className="relative flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
-            >
-              {questions.map((q, qIdx) => {
-                const stat = telemetry[q.id];
-                const isCurrent = qIdx === currentIndex;
-                const isAnswered = stat?.selectedOption !== null && stat?.selectedOption !== "";
-                const isCorrect = stat?.isCorrect;
-                const absoluteNum = qIdx + 1 + currentOffset;
-
-                return (
-                  <button
-                    key={q.id}
-                    ref={isCurrent ? activePaletteButtonRef : null}
-                    type="button"
-                    onClick={() => onNavigate(qIdx)}
-                    className={`
-                      min-w-[32px] h-7 px-2 rounded-lg font-mono text-[11px] font-bold flex items-center justify-center transition-all cursor-pointer shrink-0 select-none
-                      ${
-                        isCurrent
-                          ? "ring-2 ring-blue-500 bg-blue-500 text-white font-black scale-105 shadow-xs"
-                          : isAnswered
-                          ? isCorrect
-                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40"
-                            : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40"
-                          : "bg-white dark:bg-white/[0.04] text-zinc-500 dark:text-zinc-400 border border-black/[0.06] dark:border-white/[0.06] hover:text-black dark:hover:text-white"
-                      }
-                    `}
-                    title={`Q${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct ✓" : "Mistake ✗") : "Unattempted"}`}
-                  >
-                    <span>{absoluteNum}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Fixed Drawer Trigger Button (Never Collides with Numbers) */}
-            <div className="shrink-0 pl-2 border-l border-black/[0.06] dark:border-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => setShowPaletteDrawer(true)}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Layers className="w-3 h-3 text-blue-500" />
-                <span>All Qs ({totalAvailableQuestions || totalQuestions}) ▾</span>
-              </button>
             </div>
           </div>
 
@@ -812,8 +767,8 @@ export default function ApplePracticeWorkspace({
             </div>
           )}
 
-          {/* Question Text */}
-          <div className="text-[17px] sm:text-[19px] leading-relaxed font-semibold text-zinc-900 dark:text-zinc-100">
+          {/* Question Text (Refined for optical readability with MathText) */}
+          <div className="text-[16px] sm:text-[17.5px] leading-[1.65] font-normal text-zinc-900 dark:text-zinc-100">
             <MathText
               content={
                 language === "hi" && activeQuestion.text_hi
@@ -828,141 +783,127 @@ export default function ApplePracticeWorkspace({
           {/* Attached Diagrams */}
           {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
             <div className="my-4 max-w-xl flex flex-col gap-4">
-              {activeQuestion.imageUrls.map((url: string, idx: number) => {
+              {(Array.from(new Set(activeQuestion.imageUrls || [])) as string[]).map((url: string, idx: number) => {
                 const text =
                   language === "hi" && activeQuestion.text_hi
                     ? activeQuestion.text_hi
                     : activeQuestion.text;
-                if (text && (text.includes(`[IMAGE_${idx + 1}]`) || text.includes(url))) {
+                const inlineCount = (text ? text.match(/\[IMAGE_\d+\]/g) || [] : []).length;
+                if (idx < inlineCount || (text && (text.includes(`[IMAGE_${idx + 1}]`) || text.includes(url)))) {
                   return null;
                 }
                 return (
-                  <img
+                  <button
                     key={idx}
-                    src={url}
-                    alt={`Diagram ${idx + 1}`}
-                    className="w-full h-auto rounded-2xl border border-white/[0.08] bg-black/20"
-                  />
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("light");
+                      setZoomImageUrl(url);
+                    }}
+                    className="relative group rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-black/20 cursor-zoom-in text-left"
+                  >
+                    <img
+                      src={url}
+                      alt={`Diagram ${idx + 1}`}
+                      className="w-full h-auto"
+                    />
+                    <span className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-black/70 text-white text-[10px] font-mono inline-flex items-center gap-1 backdrop-blur-xs">
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Tap to Zoom</span>
+                    </span>
+                  </button>
                 );
               })}
             </div>
           )}
 
-          {/* Progressive Hint Card */}
-          {hintsOpen[activeQuestion.id] && (() => {
-            const isLoading = hintLoading[activeQuestion.id];
-            const currentHint =
-              dynamicHints[activeQuestion.id] ||
-              parseExplanation(activeQuestion.aiExplanation)?.hint ||
-              (!isLoading ? getQuestionHint(activeQuestion) : null);
-
-            return (
-              <div id="practice-hint-card" className="p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/20 border border-amber-300/80 dark:border-amber-500/30 text-amber-950 dark:text-amber-100 shadow-xs animate-in fade-in slide-in-from-top-1 duration-150 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 font-mono">
-                    <span>{currentHint?.icon || "💡"}</span>
-                    <span>Hint: {currentHint?.title || (isLoading ? "Calibrating..." : "Approach Guide")}</span>
-                    {isLoading && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-normal text-amber-600 dark:text-amber-400 ml-2">
-                        <Sparkles className="w-3 h-3 animate-spin text-amber-500" />
-                        <span>Formulating AI hint...</span>
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleHint(activeQuestion.id)}
-                    className="text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white p-0.5 rounded cursor-pointer"
-                    title="Close hint"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="text-sm leading-relaxed text-zinc-900 dark:text-zinc-100 font-sans">
-                  {isLoading ? (
-                    <div className="animate-pulse space-y-2 py-1">
-                      <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
-                        <Sparkles className="w-3.5 h-3.5 animate-spin text-amber-500" />
-                        <span>Formulating pedagogical clue for this specific question...</span>
-                      </div>
-                      <div className="h-3.5 bg-amber-200/60 dark:bg-amber-800/40 rounded w-3/4" />
-                      <div className="h-3.5 bg-amber-200/40 dark:bg-amber-800/30 rounded w-1/2" />
-                    </div>
-                  ) : currentHint ? (
-                    <div className="space-y-2.5">
-                      <div>
-                        {currentHint.strategy && (
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80 dark:text-amber-400/85 mb-0.5">
-                            Clue 1 • Core Concept
-                          </div>
-                        )}
-                        <MathText
-                          content={currentHint.concept || currentHint.content}
-                          className="text-zinc-900 dark:text-zinc-100"
-                        />
-                      </div>
-
-                      {currentHint.strategy && (
-                        <div className="pt-2 border-t border-amber-200/60 dark:border-amber-800/40">
-                          {!revealedStrategy[activeQuestion.id] ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRevealedStrategy((prev) => ({
-                                  ...prev,
-                                  [activeQuestion.id]: true,
-                                }))
-                              }
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 hover:underline cursor-pointer transition-colors"
-                            >
-                              <span>Still stuck? Reveal Step 2 Strategy</span>
-                              <span className="text-amber-600 dark:text-amber-400">→</span>
-                            </button>
-                          ) : (
-                            <div className="space-y-1 animate-in fade-in duration-200">
-                              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80 dark:text-amber-400/85">
-                                Clue 2 • Solving Strategy
-                              </div>
-                              <MathText
-                                content={currentHint.strategy}
-                                className="text-zinc-900 dark:text-zinc-100"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="animate-pulse space-y-1.5 py-1">
-                      <div className="h-3.5 bg-amber-200/60 dark:bg-amber-800/40 rounded w-3/4" />
-                      <div className="h-3.5 bg-amber-200/40 dark:bg-amber-800/30 rounded w-1/2" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-
           {/* Options / Answer Input */}
-          {isBoardExamActive &&
-          (activeQuestion.type === "SUBJECTIVE" || !options.length) ? (
-            <BoardSubjectiveWorkspace
-              questionId={activeQuestion.id}
-              questionNumber={currentIndex + 1}
-              examTitle={examTitle || targetExam}
-              marks={Number(activeQuestion.marks ?? 3)}
-              correctAnswerText={activeQuestion.correctAnswer}
-              savedAnswer={activeStats.selectedOption || null}
-              onAnswerChange={(payload) => onSelectOption(payload)}
-              sessionToken={sessionToken}
-            />
+          {activeQuestion.type === "SUBJECTIVE" || (!options.length && activeQuestion.type !== "NUMERICAL") ? (
+            <div className="space-y-4 pt-1">
+              {isBoardExamActive && (
+                <BoardSubjectiveWorkspace
+                  questionId={activeQuestion.id}
+                  questionNumber={currentIndex + 1}
+                  examTitle={examTitle || targetExam}
+                  marks={Number(activeQuestion.marks ?? 3)}
+                  correctAnswerText={activeQuestion.correctAnswer}
+                  savedAnswer={activeStats.selectedOption || null}
+                  onAnswerChange={(payload) => onSelectOption(payload)}
+                  sessionToken={sessionToken}
+                />
+              )}
+
+              {/* MARKS-style Inline Subjective Answer & Marking Scheme Self-Check */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AppleButton
+                    type="button"
+                    variant={subjectiveRevealed[activeQuestion.id] ? "secondary" : "primary"}
+                    size="md"
+                    icon={
+                      subjectiveRevealed[activeQuestion.id] ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )
+                    }
+                    onClick={() => {
+                      triggerHaptic("light");
+                      setSubjectiveRevealed((prev) => ({
+                        ...prev,
+                        [activeQuestion.id]: !prev[activeQuestion.id],
+                      }));
+                    }}
+                  >
+                    {subjectiveRevealed[activeQuestion.id]
+                      ? "Hide Official Answer"
+                      : "Show Official Answer"}
+                  </AppleButton>
+
+                  <AppleButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    icon={<BookOpen className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      triggerHaptic("light");
+                      handleRevealSolution(activeQuestion.id);
+                    }}
+                  >
+                    Step-by-Step Solution →
+                  </AppleButton>
+                </div>
+
+                {subjectiveRevealed[activeQuestion.id] && (
+                  <AppleCard
+                    variant={paperMode ? "default" : "selected"}
+                    padding="md"
+                    className={
+                      paperMode
+                        ? "bg-emerald-50/75 border-emerald-300/80 text-zinc-900"
+                        : "border-emerald-500/35"
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-emerald-500/20">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Official Answer & Marking Key</span>
+                      </span>
+                    </div>
+                    <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100">
+                      <MathText content={activeQuestion.correctAnswer || "Refer to step-by-step solution."} />
+                    </div>
+                  </AppleCard>
+                )}
+              </div>
+            </div>
           ) : activeQuestion.type === "NUMERICAL" ? (
-            <div className="max-w-sm mt-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-mono uppercase tracking-wider font-bold text-zinc-800 dark:text-zinc-200">
-                  Enter Numerical Answer
-                </label>
-                <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+            <div className="max-w-md w-full mt-5 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-mono">
+                <span className="font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+                  ENTER NUMERICAL ANSWER
+                </span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Integer or Decimal
                 </span>
               </div>
@@ -970,14 +911,14 @@ export default function ApplePracticeWorkspace({
                 <input
                   type="text"
                   inputMode="decimal"
-                  className={`w-full rounded-2xl p-4 text-xl font-mono font-bold outline-none border-2 transition-all shadow-xs ${
+                  className={`w-full rounded-2xl p-4 sm:p-5 text-xl sm:text-2xl font-mono font-bold outline-none border-2 transition-all shadow-xs ${
                     activeStats.selectedOption !== null && activeStats.selectedOption !== ""
                       ? activeStats.isCorrect
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-100 dark:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
-                        : "bg-rose-50 border-rose-400 text-rose-950 dark:bg-rose-950/20 dark:text-rose-100 dark:border-rose-500 focus:ring-4 focus:ring-rose-500/15"
+                        ? "bg-emerald-50/80 border-emerald-500 text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-100 dark:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
+                        : "bg-rose-50/80 border-rose-400 text-rose-950 dark:bg-rose-950/20 dark:text-rose-100 dark:border-rose-500 focus:ring-4 focus:ring-rose-500/15"
                       : paperMode
-                      ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-500/15"
-                      : "bg-white dark:bg-[#12131A] border-zinc-300 dark:border-white/[0.18] text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-emerald-500 dark:focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/15"
+                      ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15"
+                      : "bg-amber-50/20 dark:bg-[#0c0d15] border-amber-300/80 dark:border-amber-400/50 text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-4 focus:ring-amber-400/15"
                   }`}
                   placeholder="Type your answer (e.g. 5)"
                   value={activeStats.selectedOption || ""}
@@ -993,7 +934,7 @@ export default function ApplePracticeWorkspace({
                   </button>
                 )}
               </div>
-              <p className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400 leading-tight">
                 Official NTA numerical format: Enter the exact integer or decimal value without units.
               </p>
             </div>
@@ -1002,22 +943,21 @@ export default function ApplePracticeWorkspace({
               {options.map((opt, i) => {
                 if (!opt) return null;
                 const isSelected = activeStats.selectedOption === opt;
-                const hasAnswered = activeStats.selectedOption !== null;
+                const hasAnswered = activeStats.selectedOption !== null && activeStats.selectedOption !== "";
                 const isOptionCorrect = activeStats.isCorrect && isSelected;
                 const isOptionWrong = !activeStats.isCorrect && isSelected;
                 
-                const isRevealed = Boolean(revealedSolutions[activeQuestion.id]);
-                // In Option A, only reveal the official answer if the student explicitly unlocked "Reveal Solution"
+                const officialKeyMeta = normalizeOfficialKey(activeQuestion.correctAnswer, options);
+                const letter = ["A", "B", "C", "D", "E"][i] || String(i + 1);
+
+                // When answered and incorrect, immediately highlight the official correct option in green!
                 const isOfficialAnswer =
-                  isRevealed &&
                   hasAnswered &&
                   !activeStats.isCorrect &&
-                  (String(activeQuestion.correctAnswer).trim() === ["A", "B", "C", "D", "E"][i] ||
-                    String(activeQuestion.correctAnswer).trim() === String(i + 1) ||
-                    String(activeQuestion.correctAnswer).trim() === opt.trim() ||
-                    getOfficialKeyDisplay(activeQuestion, options).letter === ["A", "B", "C", "D", "E"][i]);
-
-                const letter = ["A", "B", "C", "D", "E"][i] || String(i + 1);
+                  (officialKeyMeta.index === i ||
+                    officialKeyMeta.letter === letter ||
+                    evaluateAnswerCorrectness(activeQuestion, opt) ||
+                    evaluateAnswerCorrectness(activeQuestion, letter));
 
                 let displayOpt = opt;
                 if (language === "hi") {
@@ -1031,9 +971,19 @@ export default function ApplePracticeWorkspace({
                 return (
                   <div
                     key={i}
-                    onClick={() => onSelectOption(opt)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectOption(opt);
+                      }
+                    }}
+                    onClick={() => {
+                      onSelectOption(opt);
+                    }}
                     className={`
-                      flex items-center p-4 rounded-2xl border cursor-pointer transition-all duration-150 min-h-[58px] group
+                      flex items-center p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[56px] group active:scale-[0.98] ui-chrome
                       ${
                         isOptionCorrect
                           ? "bg-emerald-500/15 border-emerald-500 text-zinc-900 dark:text-white font-medium shadow-xs"
@@ -1042,34 +992,34 @@ export default function ApplePracticeWorkspace({
                           : isOfficialAnswer
                           ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-200"
                           : isSelected
-                          ? "bg-black/[0.06] dark:bg-white/[0.08] border-black/30 dark:border-white/40 text-zinc-900 dark:text-white font-medium shadow-xs"
+                          ? "bg-blue-500/10 dark:bg-blue-500/15 border-blue-500 dark:border-blue-400 text-zinc-950 dark:text-white font-semibold shadow-xs"
                           : paperMode
                           ? "bg-white border-black/[0.08] hover:border-black/[0.16] text-zinc-800"
-                          : "bg-white dark:bg-[#12131A] border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] text-zinc-900 dark:text-zinc-300 shadow-xs"
+                          : "bg-white dark:bg-[#0c0d15] border-zinc-200/90 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/[0.16] text-zinc-900 dark:text-zinc-100 shadow-2xs"
                       }
                     `}
                   >
-                    {/* Key Pill */}
+                    {/* Key Pill (Circular Radio Style) */}
                     <div
-                      className={`w-7 h-7 rounded-xl flex items-center justify-center font-mono text-xs font-semibold mr-3.5 shrink-0 border transition-colors ${
+                      className={`w-7 sm:w-8 h-7 sm:h-8 rounded-full flex items-center justify-center font-mono text-xs sm:text-sm font-bold mr-3.5 shrink-0 border transition-all ${
                         isOptionCorrect
-                          ? "bg-emerald-500 border-emerald-400 text-black font-bold"
+                          ? "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-xs"
                           : isOptionWrong
-                          ? "bg-rose-500 border-rose-400 text-white font-bold"
+                          ? "bg-rose-500 border-rose-400 text-white font-extrabold shadow-xs"
                           : isOfficialAnswer
-                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-700 dark:text-emerald-300 font-bold"
+                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-700 dark:text-emerald-300 font-extrabold"
                           : isSelected
-                          ? "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent font-bold"
+                          ? "bg-blue-600 text-white dark:bg-blue-500 dark:text-white border-blue-500 font-extrabold shadow-xs"
                           : paperMode
                           ? "bg-zinc-100 border-zinc-200 text-zinc-900 group-hover:text-black font-bold"
-                          : "bg-zinc-100 dark:bg-white/[0.08] border-zinc-200 dark:border-white/[0.08] text-zinc-900 dark:text-zinc-300 group-hover:text-black dark:group-hover:text-white font-bold"
+                          : "bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-300 group-hover:text-black dark:group-hover:text-white font-bold"
                       }`}
                     >
                       {letter}
                     </div>
 
                     {/* Option Text */}
-                    <div className="flex-1 text-[15px] sm:text-[16px] leading-snug font-medium text-zinc-900 dark:text-zinc-100">
+                    <div className="flex-1 text-[15px] sm:text-[16px] leading-relaxed font-normal text-zinc-900 dark:text-zinc-100 text-left">
                       <MathText
                         content={
                           displayOpt &&
@@ -1078,10 +1028,10 @@ export default function ApplePracticeWorkspace({
                             displayOpt.includes("_")) &&
                           !displayOpt.includes("$") &&
                           !displayOpt.includes("![")
-                            ? `$${displayOpt}$`
-                            : displayOpt || ""
+                            ? `$${displayOpt.trim()}$`
+                            : (displayOpt || "").replace(/\$\$/g, "$")
                         }
-                        className="text-zinc-900 dark:text-zinc-100"
+                        className="option-math text-left text-zinc-900 dark:text-zinc-100"
                       />
                     </div>
 
@@ -1103,138 +1053,72 @@ export default function ApplePracticeWorkspace({
             </div>
           )}
 
-          {/* ── 3. INSTANT STEP-BY-STEP DERIVATION & GUIDED RETRY ───────── */}
+          {/* ── 3. COMPACT INSTANT FEEDBACK BAR (ZERO LAYOUT SHIFT) ───────── */}
           {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
-            <div
-              className={`p-5 rounded-2xl border transition-all mt-6 space-y-3.5 shadow-xs ${
-                activeStats.isCorrect
-                  ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-500/30 text-emerald-950 dark:text-emerald-100"
-                  : "bg-amber-50/90 dark:bg-amber-950/20 border-amber-200 dark:border-amber-500/30 text-amber-950 dark:text-amber-100"
-              }`}
-            >
-              <div className="flex items-center justify-between flex-wrap gap-2.5">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span
-                    className={`font-bold text-sm flex items-center gap-1.5 ${
-                      activeStats.isCorrect
-                        ? "text-emerald-800 dark:text-emerald-400"
-                        : "text-amber-900 dark:text-amber-400"
-                    }`}
-                  >
-                    {activeStats.isCorrect ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        <span>✓ Correct!</span>
-                      </>
-                    ) : !revealedSolutions[activeQuestion.id] ? (
-                      <>
-                        <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span>Not quite! Try again</span>
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                        <span>Review Solution</span>
-                      </>
-                    )}
+            <div className="mt-4 p-3 px-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 font-sans shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                {activeStats.isCorrect ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Correct
                   </span>
-                  
-                  {/* Official Key Badge - Only shown if correct OR explicitly revealed */}
-                  {(activeStats.isCorrect || revealedSolutions[activeQuestion.id]) ? (
-                    <span
-                      className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border shadow-2xs ${
-                        activeStats.isCorrect
-                          ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30"
-                          : "bg-amber-100 dark:bg-amber-500/20 text-amber-950 dark:text-amber-300 border-amber-300 dark:border-amber-500/30"
-                      }`}
-                    >
-                      Official Key: {getOfficialKeyDisplay(activeQuestion, options).label}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-amber-800/80 dark:text-amber-300/80 font-sans">
-                      Rethink your steps or check the hint to solve it yourself!
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {/* If incorrect and not yet revealed: show Hint & Reveal Solution buttons */}
-                  {!activeStats.isCorrect && !revealedSolutions[activeQuestion.id] && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => toggleHint(activeQuestion.id)}
-                        className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shadow-2xs transition-all flex items-center gap-1 cursor-pointer"
-                      >
-                        <Lightbulb className="w-3.5 h-3.5" />
-                        <span>{hintsOpen[activeQuestion.id] ? "Hide Hint" : "Open Hint"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRevealSolution(activeQuestion.id)}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white dark:bg-white/10 hover:bg-zinc-100 dark:hover:bg-white/20 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 shadow-2xs transition-all cursor-pointer"
-                      >
-                        Reveal Solution
-                      </button>
-                    </>
-                  )}
-
-                  {/* If correct OR explicitly revealed: show step derivation toggle */}
-                  {(activeStats.isCorrect || revealedSolutions[activeQuestion.id]) && (
-                    <button
-                      onClick={() => toggleDrillExplanation(activeQuestion.id)}
-                      className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-white dark:bg-white/10 hover:bg-zinc-100 dark:hover:bg-white/20 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-white/10 shadow-2xs transition-all cursor-pointer"
-                    >
-                      {drillExplanations[activeQuestion.id]
-                        ? "Hide Solution"
-                        : "Show Step Derivation →"}
-                    </button>
-                  )}
-                </div>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                    <XCircle className="w-3.5 h-3.5 text-rose-500" /> Incorrect
+                  </span>
+                )}
+                <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">
+                  Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{getOfficialKeyDisplay(activeQuestion, options).label}</strong>
+                </span>
               </div>
-
-              {/* Step Derivation details if revealed/expanded */}
-              {(activeStats.isCorrect || revealedSolutions[activeQuestion.id]) && drillExplanations[activeQuestion.id] && (
-                <div className="pt-4 border-t border-zinc-200/80 dark:border-white/10">
-                  {renderExplanationContent(
-                    activeQuestion,
-                    options,
-                    targetExam,
-                    healedExplanations[activeQuestion.id],
-                    healingLoading[activeQuestion.id]
-                  )}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => toggleDrillExplanation(activeQuestion.id)}
+                className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>View Solution →</span>
+              </button>
             </div>
           )}
+            </motion.div>
+          </motion.div>
         </div>
+      </main>
 
-        {/* ── 4. APPLE FLOATING BOTTOM DOCK (ERGONOMIC FIXED THUMB ZONE) ───── */}
-        <div className="fixed bottom-4 sm:bottom-6 left-0 right-0 z-30 pointer-events-none px-3 sm:px-4 flex justify-center">
-          <div className="w-auto min-w-[280px] max-w-md p-1.5 rounded-full bg-white/95 dark:bg-[#12131A]/95 border border-zinc-200/90 dark:border-white/[0.12] backdrop-blur-2xl flex items-center justify-between gap-1.5 sm:gap-2 shadow-2xl pointer-events-auto">
-            <button
-              disabled={currentIndex === 0}
-              onClick={() => onNavigate(currentIndex - 1)}
-              className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Back</span>
-            </button>
+      {/* ── 4. ANCHORED NATIVE BOTTOM ACTION BAR (LOCKED FOOTER, ZERO FLOAT) */}
+      <footer
+        className={`shrink-0 z-30 border-t backdrop-blur-2xl ui-chrome pb-[max(0.55rem,env(safe-area-inset-bottom))] ${
+          paperMode
+            ? "bg-white/95 border-black/[0.08]"
+            : "bg-white/95 dark:bg-[#0b0d17]/95 border-zinc-200/90 dark:border-white/[0.1]"
+        }`}
+      >
+        <div className="max-w-3xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <AppleButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={currentIndex === 0}
+            icon={<ChevronLeft className="w-3.5 h-3.5" />}
+            onClick={() => {
+              triggerHaptic("light");
+              onNavigate(currentIndex - 1);
+            }}
+            className="rounded-full px-3 sm:px-4"
+          >
+            Back
+          </AppleButton>
 
-            {/* Placement A: Hint Button in Floating Bottom Dock */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Hint Button */}
             <button
               type="button"
               onClick={() => {
-                const nextState = !hintsOpen[activeQuestion.id];
+                triggerHaptic("light");
                 toggleHint(activeQuestion.id);
-                if (nextState) {
-                  setTimeout(() => {
-                    document.getElementById("practice-hint-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  }, 60);
-                }
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-mono font-bold transition-all flex items-center gap-1.5 shadow-2xs active:scale-[0.96] cursor-pointer shrink-0 ${
+              className={`px-3 py-2 rounded-full text-xs font-mono font-bold transition-all flex items-center gap-1.5 shadow-2xs active:scale-[0.96] cursor-pointer shrink-0 ${
                 hintsOpen[activeQuestion.id]
                   ? "bg-amber-400 text-black border border-amber-500 shadow-amber-500/20"
                   : "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30"
@@ -1246,273 +1130,470 @@ export default function ApplePracticeWorkspace({
             </button>
 
             <button
-              onClick={onClearResponse}
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                onClearResponse();
+              }}
               disabled={activeStats.selectedOption === null}
-              className="text-[11px] font-mono font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 disabled:opacity-20 cursor-pointer px-2 shrink-0"
+              className="text-[11px] font-mono font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 disabled:opacity-20 cursor-pointer px-2 py-2 shrink-0"
             >
               Clear
             </button>
+          </div>
 
-            {currentIndex < totalQuestions - 1 ? (
+          {currentIndex < totalQuestions - 1 ? (
+            <AppleButton
+              type="button"
+              variant="primary"
+              size="sm"
+              iconRight={<ChevronRight className="w-3.5 h-3.5" />}
+              onClick={() => {
+                triggerHaptic("light");
+                onNavigate(currentIndex + 1);
+              }}
+              className="rounded-full px-4 sm:px-5"
+            >
+              Next
+            </AppleButton>
+          ) : hasNextSprint ? (
+            <AppleButton
+              type="button"
+              variant="primary"
+              size="sm"
+              iconRight={<ChevronRight className="w-3.5 h-3.5" />}
+              onClick={() => {
+                triggerHaptic("medium");
+                router.push(
+                  `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                    targetExam
+                  )}&count=all&startIndex=${nextOffset}`
+                );
+              }}
+              className="rounded-full px-4 sm:px-5"
+            >
+              {`Next (Q#${nextOffset + 1})`}
+            </AppleButton>
+          ) : (
+            <AppleButton
+              type="button"
+              variant="emerald"
+              size="sm"
+              iconRight={<ArrowRight className="w-3.5 h-3.5" />}
+              onClick={() => {
+                triggerHaptic("success");
+                handleCompleteClick();
+              }}
+              className="rounded-full px-4 sm:px-5"
+            >
+              Complete Chapter
+            </AppleButton>
+          )}
+        </div>
+      </footer>
+
+      {/* ── 5. JUMP DRAWER (NATIVE BOTTOM SHEET ON MOBILE / MODAL ON DESKTOP) */}
+      <AppleModal
+        isOpen={showPaletteDrawer}
+        onClose={() => setShowPaletteDrawer(false)}
+        title="Practice Questions Overview"
+        icon={<Layers className="w-4 h-4 text-emerald-500" />}
+        maxWidth="lg"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-60 overflow-y-auto custom-scrollbar p-1">
+            {questions.map((q, idx) => {
+              const stat = telemetry[q.id];
+              const isCurrent = idx === currentIndex;
+              const isAnswered =
+                stat?.selectedOption !== null && stat?.selectedOption !== "";
+              const isCorrect = stat?.isCorrect;
+              const absoluteNum = idx + 1 + currentOffset;
+
+              return (
+                <button
+                  key={q.id}
+                  onClick={() => {
+                    triggerHaptic("light");
+                    onNavigate(idx);
+                    setShowPaletteDrawer(false);
+                  }}
+                  className={`
+                    h-10 rounded-xl font-mono text-xs font-semibold flex items-center justify-center transition-all cursor-pointer relative active:scale-95
+                    ${
+                      isCurrent
+                        ? "ring-2 ring-blue-500 text-blue-700 dark:text-blue-300 font-bold bg-blue-500/15 border border-blue-500/40"
+                        : isAnswered
+                        ? isCorrect
+                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-bold"
+                          : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-bold"
+                        : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
+                    }
+                  `}
+                  title={`Question ${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct" : "Mistake") : "Unattempted"}`}
+                >
+                  <span>{absoluteNum}</span>
+                  {isCurrent && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 absolute -bottom-0.5" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/30 border border-emerald-500" />
+                  {correctCount} Correct
+                </span>
+                <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-md bg-rose-500/30 border border-rose-500" />
+                  {mistakeCount} Mistake
+                </span>
+                <span className="flex items-center gap-1.5 text-zinc-500 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-md bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20" />
+                  {unattemptedCount} Unattempted
+                </span>
+              </div>
+
               <button
-                onClick={() => onNavigate(currentIndex + 1)}
-                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] shrink-0"
+                onClick={() => setShowPaletteDrawer(false)}
+                className="px-4 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black hover:opacity-90 text-xs font-semibold cursor-pointer"
               >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                Resume
               </button>
-            ) : hasNextSprint ? (
+            </div>
+          </div>
+        </div>
+      </AppleModal>
+
+      {/* ── 6. APPLE SPRINT CELEBRATION SHEET ─────────────────────────── */}
+      <AppleModal
+        isOpen={showSprintCelebration}
+        onClose={() => setShowSprintCelebration(false)}
+        maxWidth="md"
+        surfaceClassName="bg-[#12131A] border border-white/[0.12] text-white"
+        className="space-y-6 overflow-hidden"
+      >
+        {/* Ambient emerald header glow */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 bg-emerald-500/15 blur-2xl rounded-full pointer-events-none" />
+
+        <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-xs font-mono text-emerald-400 uppercase tracking-wider font-semibold">
+              Sprint Complete
+            </span>
+          </div>
+          <button
+            onClick={() => setShowSprintCelebration(false)}
+            className="p-1.5 rounded-full text-zinc-400 hover:text-white cursor-pointer"
+            aria-label="Close sprint summary"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="text-center space-y-1.5">
+          <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/[0.08] mx-auto flex items-center justify-center text-emerald-400 mb-3 shadow-inner">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl font-bold text-white tracking-tight">
+            Sprint Finished!
+          </h2>
+          <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+            Questions {currentOffset + 1}–{currentOffset + totalQuestions} completed.
+          </p>
+        </div>
+
+        {/* Score & Accuracy Stats */}
+        <div className="grid grid-cols-3 gap-2.5 text-center">
+          <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+            <div className="text-[10px] font-mono uppercase text-zinc-400">Solved</div>
+            <div className="text-base font-bold text-white mt-0.5">{answeredCount}/{totalQuestions}</div>
+          </div>
+          <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+            <div className="text-[10px] font-mono uppercase text-zinc-400">Accuracy</div>
+            <div className="text-base font-bold text-emerald-400 mt-0.5">{sprintAccuracy}%</div>
+          </div>
+          <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+            <div className="text-[10px] font-mono uppercase text-zinc-400">Pace</div>
+            <div className="text-base font-bold text-white mt-0.5">
+              {totalQuestions > 0 ? Math.round(totalSeconds / Math.max(1, answeredCount)) : 0}s/Q
+            </div>
+          </div>
+        </div>
+
+        {/* Total Chapter Progress Ledger */}
+        {totalAvailableQuestions > 0 && (
+          <div className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-400">Overall Chapter Progress</span>
+              <span className="font-mono text-zinc-200 font-semibold">
+                {Math.min(totalAvailableQuestions, nextOffset)} / {totalAvailableQuestions} Qs
+              </span>
+            </div>
+            <div className="w-full bg-white/[0.06] h-1.5 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-500"
+                style={{
+                  width: `${Math.min(100, Math.round((Math.min(totalAvailableQuestions, nextOffset) / totalAvailableQuestions) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Action Buttons */}
+        <div className="space-y-2 pt-1">
+          {hasNextSprint ? (
+            <>
               <button
                 onClick={() => {
+                  setShowSprintCelebration(false);
                   router.push(
                     `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
                       targetExam
                     )}&count=all&startIndex=${nextOffset}`
                   );
                 }}
-                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] shrink-0"
+                className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
               >
-                <span>Next (Q#{nextOffset + 1})</span>
+                <span>
+                  Continue Full Chapter Practice (All {totalAvailableQuestions - nextOffset} Qs Remaining)
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowSprintCelebration(false);
+                  const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
+                  router.push(
+                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                      targetExam
+                    )}&count=${nextCount}&offset=${nextOffset}`
+                  );
+                }}
+                className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-xs font-semibold transition-all border border-white/[0.08] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>
+                  Start Next Sprint (Questions {nextOffset + 1}–{Math.min(totalAvailableQuestions, nextOffset + sprintSize)})
+                </span>
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={onSubmit}
+              className="w-full py-3.5 rounded-xl bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+            >
+              <span>Finish & View Comprehensive Analysis</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              onClick={() => setShowSprintCelebration(false)}
+              className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
+            >
+              Review Answers
+            </button>
+            <button
+              onClick={() => router.push("/library")}
+              className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
+            >
+              Exit to Library
+            </button>
+          </div>
+        </div>
+      </AppleModal>
+
+      {/* ── 7. FULL-SCREEN PINCH-FRIENDLY DIAGRAM LIGHTBOX ────────────── */}
+      {zoomImageUrl && (
+        <div
+          onClick={() => setZoomImageUrl(null)}
+          className="fixed inset-0 z-[60] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setZoomImageUrl(null)}
+            aria-label="Close zoomed diagram"
+            className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomImageUrl}
+            alt="Zoomed question diagram"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[85dvh] rounded-2xl object-contain touch-pinch-zoom bg-white p-2"
+          />
+          <p className="text-[11px] font-mono text-zinc-400 mt-3">
+            Pinch to zoom • Tap outside to close
+          </p>
+        </div>
+      )}
+      {/* ── 8. APPLE BOTTOM SHEET / MODAL: STRATEGIC HINT (MARKS APP STYLE) ── */}
+      <AppleModal
+        isOpen={Boolean(hintsOpen[activeQuestion.id])}
+        onClose={() => toggleHint(activeQuestion.id)}
+        title={
+          dynamicHints[activeQuestion.id]?.title
+            ? `Hint: ${dynamicHints[activeQuestion.id].title}`
+            : "Strategic Clue & Method"
+        }
+        subtitle="Step-by-step guidance without spoiling the final answer"
+        icon={<Lightbulb className="w-4 h-4 text-amber-500" />}
+        maxWidth="lg"
+      >
+        <div className="space-y-4">
+          {(() => {
+            const isLoading = hintLoading[activeQuestion.id];
+            const rawHint =
+              dynamicHints[activeQuestion.id] ||
+              parseExplanation(activeQuestion.aiExplanation)?.hint ||
+              (!isLoading ? getQuestionHint(activeQuestion) : null);
+
+            const isJunk = isPlaceholderHint(rawHint);
+            const currentHint = !isJunk ? rawHint : null;
+
+            if (isLoading || isJunk) {
+              return (
+                <div className="py-6 text-center space-y-3 font-sans">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                    <Sparkles className="w-4 h-4 animate-spin text-amber-500" />
+                    <span>Unlocking strategic clue & governing formula...</span>
+                  </div>
+                  <div className="h-3.5 bg-amber-200/50 dark:bg-amber-800/30 rounded-md w-3/4 mx-auto animate-pulse" />
+                  <div className="h-3.5 bg-amber-200/30 dark:bg-amber-800/20 rounded-md w-1/2 mx-auto animate-pulse" />
+                </div>
+              );
+            }
+
+            if (currentHint) {
+              return (
+                <StructuredHintView
+                  hint={currentHint}
+                  revealedStrategy={revealedStrategy[activeQuestion.id]}
+                  onRevealStrategy={() =>
+                    setRevealedStrategy((prev) => ({
+                      ...prev,
+                      [activeQuestion.id]: true,
+                    }))
+                  }
+                />
+              );
+            }
+
+            return (
+              <div className="py-4 space-y-2">
+                <div className="h-3.5 bg-amber-200/50 dark:bg-amber-800/30 rounded w-3/4 animate-pulse" />
+                <div className="h-3.5 bg-amber-200/30 dark:bg-amber-800/20 rounded w-1/2 animate-pulse" />
+              </div>
+            );
+          })()}
+
+          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => loadAiHintIfNeeded(activeQuestion.id, true)}
+              disabled={hintLoading[activeQuestion.id]}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span>Ask Tutor</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleHint(activeQuestion.id)}
+              className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+            >
+              Got it, let me solve →
+            </button>
+          </div>
+        </div>
+      </AppleModal>
+
+      {/* ── 9. APPLE BOTTOM SHEET / MODAL: VERIFIED SOLUTION (ZERO LAYOUT JUMP) ── */}
+      <AppleModal
+        isOpen={Boolean(drillExplanations[activeQuestion.id])}
+        onClose={() => toggleDrillExplanation(activeQuestion.id)}
+        title="Official Solution Breakdown"
+        subtitle={getOfficialKeyDisplay(activeQuestion, options).label}
+        icon={<BookOpen className="w-4 h-4 text-emerald-500" />}
+        maxWidth="xl"
+      >
+        <div className="space-y-4">
+          {renderExplanationContent(
+            activeQuestion,
+            options,
+            targetExam,
+            healedExplanations[activeQuestion.id],
+            healingLoading[activeQuestion.id],
+            handleGenerateGeminiSolution,
+            activeStats.isCorrect,
+            () => toggleDrillExplanation(activeQuestion.id)
+          )}
+
+          {/* Quick Action Footer in Sheet: Move to next question seamlessly */}
+          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => toggleDrillExplanation(activeQuestion.id)}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+
+            {currentIndex < totalQuestions - 1 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  toggleDrillExplanation(activeQuestion.id);
+                  triggerHaptic("light");
+                  onNavigate(currentIndex + 1);
+                }}
+                className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1.5"
+              >
+                <span>Next Question</span>
                 <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            ) : hasNextSprint ? (
+              <button
+                type="button"
+                onClick={() => {
+                  toggleDrillExplanation(activeQuestion.id);
+                  triggerHaptic("medium");
+                  router.push(
+                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                      targetExam
+                    )}&count=all&startIndex=${nextOffset}`
+                  );
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1.5"
+              >
+                <span>Next Sprint</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
               <button
-                onClick={handleCompleteClick}
-                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-bold shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-[0.98] shrink-0"
+                type="button"
+                onClick={() => {
+                  toggleDrillExplanation(activeQuestion.id);
+                  handleCompleteClick();
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
               >
-                <span>Complete Chapter</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                Finish Session ✓
               </button>
             )}
           </div>
         </div>
-      </main>
-
-      {/* ── 5. JUMP DRAWER (OVERVIEW PALETTE SHEET) ───────────────────── */}
-      {showPaletteDrawer && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#12131A] border border-black/[0.08] dark:border-white/[0.08] text-zinc-900 dark:text-white rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] dark:border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-emerald-500" />
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                  Practice Questions Overview
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowPaletteDrawer(false)}
-                className="p-1 rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-60 overflow-y-auto custom-scrollbar p-1">
-              {questions.map((q, idx) => {
-                const stat = telemetry[q.id];
-                const isCurrent = idx === currentIndex;
-                const isAnswered =
-                  stat?.selectedOption !== null && stat?.selectedOption !== "";
-                const isCorrect = stat?.isCorrect;
-                const absoluteNum = idx + 1 + currentOffset;
-
-                return (
-                  <button
-                    key={q.id}
-                    onClick={() => {
-                      onNavigate(idx);
-                      setShowPaletteDrawer(false);
-                    }}
-                    className={`
-                      h-10 rounded-xl font-mono text-xs font-semibold flex items-center justify-center transition-all cursor-pointer relative
-                      ${
-                        isCurrent
-                          ? "ring-2 ring-blue-500 text-blue-700 dark:text-blue-300 font-bold bg-blue-500/15 border border-blue-500/40"
-                          : isAnswered
-                          ? isCorrect
-                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-bold"
-                            : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-bold"
-                          : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
-                      }
-                    `}
-                    title={`Question ${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct" : "Mistake") : "Unattempted"}`}
-                  >
-                    <span>{absoluteNum}</span>
-                    {isCurrent && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 absolute -bottom-0.5" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2.5">
-              <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono">
-                <div className="flex items-center gap-3">
-                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/30 border border-emerald-500" />
-                    {correctCount} Correct
-                  </span>
-                  <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-md bg-rose-500/30 border border-rose-500" />
-                    {mistakeCount} Mistake
-                  </span>
-                  <span className="flex items-center gap-1.5 text-zinc-500 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-md bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20" />
-                    {unattemptedCount} Unattempted
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => setShowPaletteDrawer(false)}
-                  className="px-4 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black hover:opacity-90 text-xs font-semibold cursor-pointer"
-                >
-                  Resume
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 6. APPLE SPRINT CELEBRATION SHEET ─────────────────────────── */}
-      {showSprintCelebration && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#12131A] border border-white/[0.12] rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-6 shadow-2xl relative overflow-hidden">
-            {/* Ambient emerald header glow */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 bg-emerald-500/15 blur-2xl rounded-full pointer-events-none" />
-
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs font-mono text-emerald-400 uppercase tracking-wider font-semibold">
-                  Sprint Complete
-                </span>
-              </div>
-              <button
-                onClick={() => setShowSprintCelebration(false)}
-                className="p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="text-center space-y-1.5">
-              <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/[0.08] mx-auto flex items-center justify-center text-emerald-400 mb-3 shadow-inner">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <h2 className="text-xl font-bold text-white tracking-tight">
-                Sprint Finished!
-              </h2>
-              <p className="text-xs text-zinc-400 max-w-xs mx-auto">
-                Questions {currentOffset + 1}–{currentOffset + totalQuestions} completed.
-              </p>
-            </div>
-
-            {/* Score & Accuracy Stats */}
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-                <div className="text-[10px] font-mono uppercase text-zinc-400">Solved</div>
-                <div className="text-base font-bold text-white mt-0.5">{answeredCount}/{totalQuestions}</div>
-              </div>
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-                <div className="text-[10px] font-mono uppercase text-zinc-400">Accuracy</div>
-                <div className="text-base font-bold text-emerald-400 mt-0.5">{sprintAccuracy}%</div>
-              </div>
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
-                <div className="text-[10px] font-mono uppercase text-zinc-400">Pace</div>
-                <div className="text-base font-bold text-white mt-0.5">
-                  {totalQuestions > 0 ? Math.round(totalSeconds / Math.max(1, answeredCount)) : 0}s/Q
-                </div>
-              </div>
-            </div>
-
-            {/* Total Chapter Progress Ledger */}
-            {totalAvailableQuestions > 0 && (
-              <div className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Overall Chapter Progress</span>
-                  <span className="font-mono text-zinc-200 font-semibold">
-                    {Math.min(totalAvailableQuestions, nextOffset)} / {totalAvailableQuestions} Qs
-                  </span>
-                </div>
-                <div className="w-full bg-white/[0.06] h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.min(100, Math.round((Math.min(totalAvailableQuestions, nextOffset) / totalAvailableQuestions) * 100))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-1">
-              {hasNextSprint ? (
-                <>
-                  <button
-                    onClick={() => {
-                      setShowSprintCelebration(false);
-                      router.push(
-                        `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                          targetExam
-                        )}&count=all&startIndex=${nextOffset}`
-                      );
-                    }}
-                    className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                  >
-                    <span>
-                      Continue Full Chapter Practice (All {totalAvailableQuestions - nextOffset} Qs Remaining)
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setShowSprintCelebration(false);
-                      const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
-                      router.push(
-                        `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                          targetExam
-                        )}&count=${nextCount}&offset=${nextOffset}`
-                      );
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-xs font-semibold transition-all border border-white/[0.08] flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      Start Next Sprint (Questions {nextOffset + 1}–{Math.min(totalAvailableQuestions, nextOffset + sprintSize)})
-                    </span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={onSubmit}
-                  className="w-full py-3.5 rounded-xl bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-                >
-                  <span>Finish & View Comprehensive Analysis</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={() => setShowSprintCelebration(false)}
-                  className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
-                >
-                  Review Answers
-                </button>
-                <button
-                  onClick={() => router.push("/library")}
-                  className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
-                >
-                  Exit to Library
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </AppleModal>
     </div>
   );
 }

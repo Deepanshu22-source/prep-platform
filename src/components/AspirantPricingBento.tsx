@@ -44,7 +44,7 @@ export default function AspirantPricingBento() {
           Simple, student-first membership.
         </h2>
         <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-3 leading-relaxed">
-          Start for free with core chapter drills. Upgrade to Aspirant Pro to unlock the entire 24-year shift archive, Gemini AI derivations, and national percentile simulations.
+          Start for free with core chapter drills. Upgrade to Aspirant Pro to unlock the entire 24-year shift archive, instant step-by-step derivations, and national percentile simulations.
         </p>
       </div>
 
@@ -92,7 +92,7 @@ export default function AspirantPricingBento() {
               </div>
               <div className="flex items-center gap-2.5 text-zinc-400 dark:text-zinc-500">
                 <Minus className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" />
-                <span>No Gemini AI instant conceptual derivations</span>
+                <span>No instant step-by-step tutor derivations</span>
               </div>
               <div className="flex items-center gap-2.5 text-zinc-400 dark:text-zinc-500">
                 <Minus className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0" />
@@ -140,7 +140,7 @@ export default function AspirantPricingBento() {
                 </span>
               </div>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2">
-                Unlocks the complete 24-year shift library, Gemini AI explanations, and Mathongo pacing telemetry.
+                Unlocks the complete 24-year shift library, step-by-step tutor derivations, and speed pacing analytics.
               </p>
             </div>
 
@@ -155,7 +155,7 @@ export default function AspirantPricingBento() {
               </div>
               <div className="flex items-center gap-2.5 text-zinc-800 dark:text-zinc-200 font-medium">
                 <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
-                <span>Gemini AI 1-Click Conceptual Derivations</span>
+                <span>1-Click Step-by-Step Derivations</span>
               </div>
               <div className="flex items-center gap-2.5 text-zinc-800 dark:text-zinc-200 font-medium">
                 <Check className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
@@ -217,7 +217,7 @@ export default function AspirantPricingBento() {
               </div>
               <div className="flex items-center gap-2.5 text-zinc-800 dark:text-zinc-200 font-medium">
                 <Check className="w-4 h-4 text-purple-500 dark:text-purple-400 shrink-0" />
-                <span>Predicted All-India Rank & College Cutoff Telemetry</span>
+                <span>Predicted All-India Rank & College Cutoff Analytics</span>
               </div>
               <div className="flex items-center gap-2.5 text-zinc-800 dark:text-zinc-200 font-medium">
                 <Check className="w-4 h-4 text-purple-500 dark:text-purple-400 shrink-0" />

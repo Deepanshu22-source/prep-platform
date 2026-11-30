@@ -1,21 +1,66 @@
 "use server";
 
+import fs from "fs";
+import path from "path";
 import { prisma } from "@/lib/prisma";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer";
 import { getNcertChapterMeta, hasClassLevelCurriculum } from "@/lib/ncertTaxonomy";
 
-// 5-minute in-memory cache for library taxonomy
-const libraryCache = new Map<string, { timestamp: number; data: any }>();
-const CACHE_TTL_MS = 5 * 60 * 1000;
-const CACHE_VERSION = "v8";
+// Persistent 24-hour in-memory cache attached to globalThis across Next.js reloads
+const globalForLibrary = globalThis as unknown as {
+  libraryCache?: Map<string, { timestamp: number; data: any }>;
+  prewarmed?: boolean;
+};
+
+const libraryCache = globalForLibrary.libraryCache || new Map<string, { timestamp: number; data: any }>();
+if (process.env.NODE_ENV !== "production") {
+  globalForLibrary.libraryCache = libraryCache;
+}
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_VERSION = "v10";
+const DISK_CACHE_DIR = path.join(process.cwd(), ".next", "cache", "prep_taxonomy");
+
+function getDiskCache(cacheKey: string) {
+  try {
+    const filePath = path.join(DISK_CACHE_DIR, `${encodeURIComponent(cacheKey)}.json`);
+    if (fs.existsSync(filePath)) {
+      const stats = fs.statSync(filePath);
+      if (Date.now() - stats.mtimeMs < CACHE_TTL_MS) {
+        const raw = fs.readFileSync(filePath, "utf-8");
+        return JSON.parse(raw);
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function setDiskCache(cacheKey: string, data: any) {
+  try {
+    if (!fs.existsSync(DISK_CACHE_DIR)) {
+      fs.mkdirSync(DISK_CACHE_DIR, { recursive: true });
+    }
+    const filePath = path.join(DISK_CACHE_DIR, `${encodeURIComponent(cacheKey)}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(data));
+  } catch {}
+}
 
 export async function getLibraryData(targetExam: string) {
   try {
     const cacheKey = `${CACHE_VERSION}_${targetExam}`;
+
+    // 1. Instant RAM Cache (< 0.05ms)
     const cached = libraryCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return cached.data;
+    }
+
+    // 2. High-speed local SSD disk cache (~1ms)
+    const diskData = getDiskCache(cacheKey);
+    if (diskData) {
+      libraryCache.set(cacheKey, { timestamp: Date.now(), data: diskData });
+      return diskData;
     }
 
     const ALIAS_MAP: Record<string, string> = {
@@ -123,22 +168,10 @@ export async function getLibraryData(targetExam: string) {
       include: {
         subjects: {
           include: {
-            chapters: {
-              where: {
-                questions: {
-                  some: {}
-                }
-              }
-            },
+            chapters: true,
             sections: {
               include: {
-                chapters: {
-                  where: {
-                    questions: {
-                      some: {}
-                    }
-                  }
-                }
+                chapters: true
               }
             }
           }
@@ -422,6 +455,7 @@ export async function getLibraryData(targetExam: string) {
 
     const result = { subjects, chapters: allFormattedItems, examMeta, error: null };
     libraryCache.set(cacheKey, { timestamp: Date.now(), data: result });
+    setDiskCache(cacheKey, result);
 
     // Background server cache pre-warming for sibling phases
     const SIBLING_PAIRS: Record<string, string> = {
@@ -458,4 +492,87 @@ export async function getLibraryData(targetExam: string) {
     console.error("Library DB Error:", error);
     return { subjects: ["All"], chapters: [], error: "Failed to fetch library data." };
   }
+}
+
+/**
+ * Syncs per-chapter progress (solved / correct / incorrect) from Postgres Telemetry
+ * so students switching between laptop and mobile see accurate chapter progress.
+ */
+export async function getUserChapterProgressAction(userId: string, targetExam: string) {
+  try {
+    if (!userId || !targetExam) return { success: false, progressMap: {} };
+
+    const rawExam = decodeURIComponent(targetExam).replace(/_/g, " ").trim();
+    const phase = await prisma.examPhase.findFirst({
+      where: {
+        OR: [
+          { name: rawExam },
+          { name: { equals: rawExam, mode: "insensitive" } },
+          { name: { contains: rawExam, mode: "insensitive" } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!phase) return { success: true, progressMap: {} };
+
+    const logs = await prisma.telemetry.findMany({
+      where: {
+        attempt: { userId },
+        question: { examPhaseId: phase.id },
+        studentAnswer: { not: null },
+      },
+      orderBy: { attempt: { createdAt: "desc" } },
+      take: 5000,
+      select: {
+        questionId: true,
+        isCorrect: true,
+        question: { select: { chapterId: true } },
+      },
+    });
+
+    const latestByQ = new Map<string, { chapterId: string; isCorrect: boolean }>();
+    for (const log of logs) {
+      if (!latestByQ.has(log.questionId) && log.question?.chapterId) {
+        latestByQ.set(log.questionId, {
+          chapterId: log.question.chapterId,
+          isCorrect: log.isCorrect,
+        });
+      }
+    }
+
+    const progressMap: Record<string, { solved: number; correct: number; incorrect: number }> = {};
+    for (const entry of latestByQ.values()) {
+      const ch = progressMap[entry.chapterId] || { solved: 0, correct: 0, incorrect: 0 };
+      ch.solved += 1;
+      if (entry.isCorrect) ch.correct += 1;
+      else ch.incorrect += 1;
+      progressMap[entry.chapterId] = ch;
+    }
+
+    return { success: true, progressMap };
+  } catch (error) {
+    console.error("getUserChapterProgressAction Error:", error);
+    return { success: false, progressMap: {} };
+  }
+}
+
+// Top target exams pre-warmed in background for instant 0ms responses
+const TOP_EXAMS_TO_PREWARM = [
+  "CBSE Class 12th Board (Science)",
+  "CBSE Class 10th Board",
+  "NEET UG",
+  "JEE Main",
+  "SSC CGL (Tier 1)",
+  "RRB NTPC Graduate (CBT 1)",
+  "RRB ALP (CBT 1)",
+];
+
+if (!globalForLibrary.prewarmed) {
+  globalForLibrary.prewarmed = true;
+  setTimeout(() => {
+    TOP_EXAMS_TO_PREWARM.forEach((exam) => {
+      getLibraryData(exam).catch(() => {});
+    });
+  }, 100);
 }

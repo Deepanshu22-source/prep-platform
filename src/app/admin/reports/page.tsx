@@ -46,8 +46,12 @@ export default function AdminQuestionReportsPortal() {
   const [totalCount, setTotalCount] = useState(0);
 
   // Edit / Custom Resolution Modal State
+  const [chaptersByPhase, setChaptersByPhase] = useState<
+    Record<string, Array<{ id: string; name: string; subjectId: string; subjectName: string }>>
+  >({});
   const [selectedReport, setSelectedReport] = useState<any | null>(null);
   const [customAnswer, setCustomAnswer] = useState("");
+  const [customChapterId, setCustomChapterId] = useState("");
   const [adminNote, setAdminNote] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -74,6 +78,9 @@ export default function AdminQuestionReportsPortal() {
           filteredData = filteredData.filter((r: any) => r.aiVerdict === "CONFIRMED_ERROR");
         }
         setReports(filteredData);
+        if (res.chaptersByPhase) {
+          setChaptersByPhase(res.chaptersByPhase);
+        }
         if (res.pagination) {
           setTotalPages(res.pagination.totalPages);
           setTotalCount(res.pagination.totalCount);
@@ -95,7 +102,45 @@ export default function AdminQuestionReportsPortal() {
     loadReports(page, activeFilter);
   }, [page, activeFilter, issueTypeFilter]);
 
+  const resolveSuggestedChapterId = (report: any): string => {
+    const options = chaptersByPhase[report?.question?.examPhaseId] || [];
+    const targetName = (report?.suggestedAnswer || "").trim().toLowerCase();
+    if (!targetName) return "";
+    const exact = options.find((c) => c.name.toLowerCase() === targetName);
+    return exact?.id || "";
+  };
+
   const handle1ClickFix = async (report: any) => {
+    if (report.issueType === "WRONG_CHAPTER") {
+      const targetChapterId = resolveSuggestedChapterId(report);
+      if (!targetChapterId) {
+        setSelectedReport(report);
+        setCustomChapterId(report.question?.chapterId || "");
+        return;
+      }
+
+      setIsProcessing(true);
+      try {
+        const res = await resolveQuestionReportAction({
+          reportId: report.id,
+          decision: "RESOLVE_AND_REWARD",
+          updatedChapterId: targetChapterId,
+          adminNotes: "1-Click auto-reclassified via AI-verified Wrong Chapter report."
+        });
+        if (res.success) {
+          showToast("success", res.message || "Chapter updated & coins awarded!");
+          loadReports(page, activeFilter);
+        } else {
+          showToast("error", res.error || "Failed to update chapter");
+        }
+      } catch (err: any) {
+        showToast("error", err?.message || "Failed to process chapter fix");
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+
     const suggestedKey = report.suggestedAnswer || (report.aiVerdict === "CONFIRMED_ERROR" ? report.suggestedAnswer : null);
     if (!suggestedKey) {
       // Prompt user with modal to specify the correct key
@@ -155,10 +200,12 @@ export default function AdminQuestionReportsPortal() {
     if (!selectedReport) return;
     setIsProcessing(true);
     try {
+      const isChapterReport = selectedReport.issueType === "WRONG_CHAPTER";
       const res = await resolveQuestionReportAction({
         reportId: selectedReport.id,
         decision: "RESOLVE_AND_REWARD",
-        updatedCorrectAnswer: customAnswer.trim() || undefined,
+        updatedCorrectAnswer: isChapterReport ? undefined : customAnswer.trim() || undefined,
+        updatedChapterId: isChapterReport ? customChapterId || undefined : undefined,
         adminNotes: adminNote.trim() || undefined
       });
 
@@ -166,6 +213,7 @@ export default function AdminQuestionReportsPortal() {
         showToast("success", res.message || "Resolved successfully!");
         setSelectedReport(null);
         setCustomAnswer("");
+        setCustomChapterId("");
         setAdminNote("");
         loadReports(page, activeFilter);
       } else {
@@ -378,6 +426,7 @@ export default function AdminQuestionReportsPortal() {
             >
               <option value="ALL">All Categories</option>
               <option value="WRONG_ANSWER_KEY">Wrong Answer Key</option>
+              <option value="WRONG_CHAPTER">Wrong Chapter</option>
               <option value="TYPO_FORMATTING">Typo / LaTeX Error</option>
               <option value="DIAGRAM_ISSUE">Diagram / Image Issue</option>
               <option value="OUT_OF_SYLLABUS">Out of Syllabus</option>
@@ -443,6 +492,7 @@ export default function AdminQuestionReportsPortal() {
                       {/* Issue Category Pill */}
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/[0.05] text-zinc-300 border border-white/10">
                         {report.issueType === "WRONG_ANSWER_KEY" && "🎯 Wrong Answer Key"}
+                        {report.issueType === "WRONG_CHAPTER" && "🏷️ Wrong Chapter"}
                         {report.issueType === "TYPO_FORMATTING" && "📐 Typo / LaTeX"}
                         {report.issueType === "DIAGRAM_ISSUE" && "🖼️ Diagram Issue"}
                         {report.issueType === "OUT_OF_SYLLABUS" && "📚 Out of Syllabus"}
@@ -517,21 +567,42 @@ export default function AdminQuestionReportsPortal() {
 
                     {/* Right: Audit & Student Report Details (5 cols) */}
                     <div className="lg:col-span-5 space-y-3">
-                      {/* Current Key vs Student Claim */}
+                      {/* Current Key/Chapter vs Student Claim */}
                       <div className="p-3.5 rounded-xl bg-black/40 border border-white/[0.06] space-y-2 text-xs">
-                        <div className="flex items-center justify-between pb-2 border-b border-white/[0.04]">
-                          <span className="text-zinc-400">Stored Official Key:</span>
-                          <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                            {q?.correctAnswer}
-                          </span>
-                        </div>
-                        {report.suggestedAnswer && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-400">Student Claimed Key:</span>
-                            <span className="font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                              {report.suggestedAnswer}
-                            </span>
-                          </div>
+                        {report.issueType === "WRONG_CHAPTER" ? (
+                          <>
+                            <div className="flex items-center justify-between pb-2 border-b border-white/[0.04]">
+                              <span className="text-zinc-400">Stored Chapter:</span>
+                              <span className="font-mono font-bold text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
+                                {q?.chapter?.name || "Unknown"}
+                              </span>
+                            </div>
+                            {report.suggestedAnswer && (
+                              <div className="flex items-center justify-between">
+                                <span className="text-zinc-400">Suggested Chapter:</span>
+                                <span className="font-mono font-bold text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                  {report.suggestedAnswer}
+                                </span>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between pb-2 border-b border-white/[0.04]">
+                              <span className="text-zinc-400">Stored Official Key:</span>
+                              <span className="font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                                {q?.correctAnswer}
+                              </span>
+                            </div>
+                            {report.suggestedAnswer && (
+                              <div className="flex items-center justify-between">
+                                <span className="text-zinc-400">Student Claimed Key:</span>
+                                <span className="font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                                  {report.suggestedAnswer}
+                                </span>
+                              </div>
+                            )}
+                          </>
                         )}
                         {report.description && (
                           <div className="pt-2 border-t border-white/[0.04] text-zinc-300 text-[11px]">
@@ -566,7 +637,13 @@ export default function AdminQuestionReportsPortal() {
                         <div className="flex items-center gap-1.5 font-bold">
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>
-                            {isConfirmedError
+                            {report.issueType === "WRONG_CHAPTER"
+                              ? isConfirmedError
+                                ? "🏷️ Gemini Audit: Chapter Placement Mismatch!"
+                                : isLikelyValid
+                                ? "✅ Gemini Audit: Stored Chapter Appears Valid"
+                                : "⚠️ Gemini Audit: Queued for Human Verification"
+                              : isConfirmedError
                               ? "🎯 Gemini Audit: Stored Answer Key is Erroneous!"
                               : isLikelyValid
                               ? "✅ Gemini Audit: Stored Key Appears Factually Valid"
@@ -608,7 +685,11 @@ export default function AdminQuestionReportsPortal() {
                           type="button"
                           onClick={() => {
                             setSelectedReport(report);
-                            setCustomAnswer(report.suggestedAnswer || q?.correctAnswer || "");
+                            if (report.issueType === "WRONG_CHAPTER") {
+                              setCustomChapterId(resolveSuggestedChapterId(report) || q?.chapterId || "");
+                            } else {
+                              setCustomAnswer(report.suggestedAnswer || q?.correctAnswer || "");
+                            }
                             setAdminNote("");
                           }}
                           disabled={isProcessing}
@@ -697,23 +778,45 @@ export default function AdminQuestionReportsPortal() {
             </div>
 
             <p className="text-xs text-zinc-400">
-              Updating this answer key will immediately fix live test scoring, update future telemetry, clear the cached explanation, and award +50 coins to the reporting student.
+              {selectedReport.issueType === "WRONG_CHAPTER"
+                ? "Moving this question to the verified chapter will immediately fix library practice & analytics grouping and award +50 coins to the reporting student."
+                : "Updating this answer key will immediately fix live test scoring, update future telemetry, clear the cached explanation, and award +50 coins to the reporting student."}
             </p>
 
             <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                  New Official Answer Key
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customAnswer}
-                  onChange={(e) => setCustomAnswer(e.target.value)}
-                  placeholder="e.g. A, B, C, D or exact numerical"
-                  className="w-full px-3 py-2 text-xs bg-white/[0.04] border border-white/10 rounded-xl text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+              {selectedReport.issueType === "WRONG_CHAPTER" ? (
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    Destination Subject & Chapter
+                  </label>
+                  <select
+                    value={customChapterId}
+                    onChange={(e) => setCustomChapterId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white/[0.04] border border-white/10 rounded-xl text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">Select target chapter...</option>
+                    {(chaptersByPhase[selectedReport.question?.examPhaseId] || []).map((ch) => (
+                      <option key={ch.id} value={ch.id} className="bg-[#0D111E] text-white">
+                        {ch.subjectName} → {ch.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                    New Official Answer Key
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customAnswer}
+                    onChange={(e) => setCustomAnswer(e.target.value)}
+                    placeholder="e.g. A, B, C, D or exact numerical"
+                    className="w-full px-3 py-2 text-xs bg-white/[0.04] border border-white/10 rounded-xl text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
@@ -740,7 +843,10 @@ export default function AdminQuestionReportsPortal() {
               <button
                 type="button"
                 onClick={handleCustomResolveSubmit}
-                disabled={isProcessing || !customAnswer.trim()}
+                disabled={
+                  isProcessing ||
+                  (selectedReport.issueType === "WRONG_CHAPTER" ? !customChapterId : !customAnswer.trim())
+                }
                 className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-lg shadow-emerald-900/40 transition-all disabled:opacity-50"
               >
                 {isProcessing ? "Applying Hotfix..." : "Apply Hotfix & Award 50 Coins"}

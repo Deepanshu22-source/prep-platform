@@ -185,7 +185,7 @@ export default function BoardSubjectiveReviewCard({
 
       </div>
 
-      {/* ── 2. GEMINI AI STEP-RUBRIC VALUATION REPORT ───────────────────────────── */}
+      {/* ── 2. TUTOR AI STEP-RUBRIC VALUATION REPORT ───────────────────────────── */}
       {!evaluation ? (
         <button
           onClick={handleEvaluate}
@@ -194,7 +194,7 @@ export default function BoardSubjectiveReviewCard({
         >
           <Sparkles className="w-4 h-4 text-amber-300 animate-spin" />
           <span>
-            {isEvaluating ? "Gemini is evaluating your handwritten steps..." : "Valuate with Gemini Board Examiner"}
+            {isEvaluating ? "Evaluating your handwritten steps..." : "Valuate with Board Examiner"}
           </span>
         </button>
       ) : (
@@ -206,7 +206,7 @@ export default function BoardSubjectiveReviewCard({
               <Sparkles className="w-5 h-5 text-emerald-500" />
               <div>
                 <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                  Gemini Board Examiner Valuation
+                  Board Examiner Step Valuation
                 </h4>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Evaluated using Semantic Step-Marking against CBSE Valuation Scheme

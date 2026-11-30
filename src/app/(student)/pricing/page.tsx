@@ -31,7 +31,7 @@ export default function PricingPage() {
           Straightforward plans for every aspirant.
         </h1>
         <p className="text-sm md:text-base text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
-          Access verified past year questions, smart chapter-level tests, and real-time behavioral error telemetry.
+          Access verified past year questions, smart chapter-level tests, and real-time mistake tracking and speed analysis.
         </p>
       </div>
 

@@ -45,6 +45,11 @@ export interface ScoreTruthSummary {
   posMarksPerQ: number;
   negMarksPerQ: number;
   unlockableMarks: number;
+  wastedTimeSeconds: number;
+  overtimeQuestionsCount: number;
+  swappedToWrongCount: number;
+  cutoffDelta: number;
+  cutoffCleared: boolean;
 }
 
 export interface AttemptHistoryItem {
@@ -93,6 +98,27 @@ export interface DifficultyTierStat {
   netMarks: number;
 }
 
+export interface SectionalPerformanceItem {
+  subjectId: string;
+  subjectName: string;
+  subjectColor: string;
+  bankQuestions: number;
+  attempted: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  accuracy: number;
+  netScore: number;
+  grossScore: number;
+  negativeMarksLost: number;
+  maxPossibleMarks: number;
+  avgTimeSec: number;
+  cutoffScore: number;
+  cutoffCleared: boolean;
+  status: "STRONG" | "MODERATE" | "WEAK" | "UNATTEMPTED";
+  firstChapterId?: string;
+}
+
 export interface DeepScopeBundle {
   scoreTruth: ScoreTruthSummary;
   recentAttempts: AttemptHistoryItem[];
@@ -100,6 +126,7 @@ export interface DeepScopeBundle {
   difficultyLadder: DifficultyTierStat[];
   pacingReport: CognitivePacingReport | null;
   marksComparative: MarksComparativeAnalyticsResult;
+  sectionalMatrix: SectionalPerformanceItem[];
 }
 
 export interface DeepAnalyticsResponse {
@@ -540,6 +567,96 @@ function computeChapterRoi(
     .sort((a, b) => b.priorityScore - a.priorityScore);
 }
 
+function computeSectionalMatrix(
+  meta: CachedPhaseMetadata,
+  scopedLogs: any[],
+  benchmark: ExamBenchmarkConfig,
+  chapterRoi: ChapterRoiItem[]
+): SectionalPerformanceItem[] {
+  const { subjects } = meta;
+  if (!subjects || subjects.length === 0) return [];
+
+  const subjectLogsMap = new Map<string, any[]>();
+  for (const s of subjects) {
+    subjectLogsMap.set(s.id, []);
+  }
+
+  for (const log of scopedLogs) {
+    const sId = log.question?.subjectId;
+    if (sId && subjectLogsMap.has(sId)) {
+      subjectLogsMap.get(sId)!.push(log);
+    }
+  }
+
+  const subjectFirstChapterMap = new Map<string, string>();
+  for (const ch of chapterRoi) {
+    if (!subjectFirstChapterMap.has(ch.subjectId)) {
+      subjectFirstChapterMap.set(ch.subjectId, ch.chapterId);
+    }
+  }
+
+  const numSubjects = Math.max(1, subjects.length);
+  const sectionalCutoff = Math.round(benchmark.cutoffMarks / numSubjects);
+  const sectionalMaxMarks = Math.round(benchmark.maxMarks / numSubjects);
+
+  return subjects.map((subj, idx) => {
+    const logs = subjectLogsMap.get(subj.id) || [];
+    const color = resolveSubjectColor(subj.name, idx);
+
+    let attempted = 0;
+    let correct = 0;
+    let wrong = 0;
+    let totalTime = 0;
+
+    for (const l of logs) {
+      if (l.isCorrect || (l.studentAnswer !== null && l.studentAnswer !== "")) {
+        attempted++;
+        if (l.isCorrect) correct++;
+        else wrong++;
+      }
+      totalTime += Math.max(0, l.timeSpent || 0);
+    }
+
+    const skipped = Math.max(0, logs.length - attempted);
+    const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
+    const grossScore = Number((correct * benchmark.posMarks).toFixed(1));
+    const negativeMarksLost = Number((wrong * benchmark.negMarks).toFixed(1));
+    const netScore = Number((grossScore - negativeMarksLost).toFixed(1));
+    const avgTimeSec = attempted > 0 ? Math.round(totalTime / attempted) : 0;
+    const cutoffCleared = attempted > 0 && netScore >= sectionalCutoff;
+
+    let status: "STRONG" | "MODERATE" | "WEAK" | "UNATTEMPTED" = "UNATTEMPTED";
+    if (attempted > 0) {
+      if (accuracy >= 75) status = "STRONG";
+      else if (accuracy >= 55) status = "MODERATE";
+      else status = "WEAK";
+    }
+
+    const bankQuestions = subj._count?.questions || 0;
+
+    return {
+      subjectId: subj.id,
+      subjectName: subj.name,
+      subjectColor: color,
+      bankQuestions,
+      attempted,
+      correct,
+      wrong,
+      skipped,
+      accuracy,
+      netScore,
+      grossScore,
+      negativeMarksLost,
+      maxPossibleMarks: sectionalMaxMarks,
+      avgTimeSec,
+      cutoffScore: sectionalCutoff,
+      cutoffCleared,
+      status,
+      firstChapterId: subjectFirstChapterMap.get(subj.id),
+    };
+  });
+}
+
 function buildScopeBundle(
   meta: CachedPhaseMetadata,
   scopedAttempts: RawAttemptRecord[],
@@ -722,6 +839,32 @@ function buildScopeBundle(
     };
   });
 
+  const chapterRoi = computeChapterRoi(meta, scopedLogs, benchmark);
+  const sectionalMatrix = computeSectionalMatrix(meta, scopedLogs, benchmark, chapterRoi);
+
+  // Compute Cold Truth Diagnostics: Wasted Time, Overtime Traps, Cutoff Delta
+  let wastedTimeSeconds = 0;
+  let overtimeQuestionsCount = 0;
+  let swappedToWrongCount = 0;
+
+  for (const t of scopedLogs) {
+    const isAtt = Boolean(t.isCorrect || (t.studentAnswer !== null && t.studentAnswer !== ""));
+    const timeSpent = t.timeSpent || 0;
+    const ideal = t.question?.idealTime || benchmark.idealStandardSec || 60;
+    if (isAtt && !t.isCorrect) {
+      wastedTimeSeconds += timeSpent;
+    }
+    if (timeSpent > ideal * 1.5) {
+      overtimeQuestionsCount++;
+    }
+    if ((t.answerSwaps || 0) > 0 && !t.isCorrect) {
+      swappedToWrongCount++;
+    }
+  }
+
+  const cutoffDelta = Number((netScore - benchmark.cutoffMarks).toFixed(1));
+  const cutoffCleared = netScore >= benchmark.cutoffMarks;
+
   return {
     scoreTruth: {
       attemptsCount: scopedAttempts.length,
@@ -745,12 +888,18 @@ function buildScopeBundle(
       posMarksPerQ: benchmark.posMarks,
       negMarksPerQ: benchmark.negMarks,
       unlockableMarks,
+      wastedTimeSeconds,
+      overtimeQuestionsCount,
+      swappedToWrongCount,
+      cutoffDelta,
+      cutoffCleared,
     },
     recentAttempts,
-    chapterRoi: computeChapterRoi(meta, scopedLogs, benchmark),
+    chapterRoi,
     difficultyLadder: computeDifficultyLadder(scopedLogs, benchmark),
     pacingReport,
     marksComparative: buildMarksComparativeForAttempts(meta, scopedAttempts, now),
+    sectionalMatrix,
   };
 }
 

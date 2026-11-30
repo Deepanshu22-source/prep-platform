@@ -226,7 +226,7 @@ export default function RealtimeExamAlertsToast() {
     <aside
       aria-label="Breaking Exam Alerts"
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-3 w-full max-w-sm sm:max-w-md pointer-events-none px-3 sm:px-0"
+      className="fixed bottom-20 lg:bottom-4 right-4 z-50 flex flex-col gap-3 w-full max-w-sm sm:max-w-md pointer-events-none px-3 sm:px-0"
     >
       {alerts.map((alert) => {
         const typeConfig = getTypeTheme(alert.updateType);

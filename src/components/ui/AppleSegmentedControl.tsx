@@ -27,11 +27,11 @@ export default function AppleSegmentedControl({
   className = "",
 }: AppleSegmentedControlProps) {
   const containerPadding = size === "sm" ? "p-1 gap-1" : "p-1 sm:p-1.5 gap-1 sm:gap-1.5";
-  const itemPadding = size === "sm" ? "px-2.5 sm:px-3 py-1 text-xs" : "px-2.5 sm:px-3.5 py-1.5 text-xs";
+  const itemPadding = size === "sm" ? "px-1.5 sm:px-3 py-1 text-xs" : "px-2 sm:px-3.5 py-1.5 text-xs";
 
   return (
     <div
-      className={`inline-flex items-center rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
+      className={`w-full sm:w-auto flex items-center rounded-xl bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06] backdrop-blur-md ${containerPadding} ${className}`}
     >
       {options.map((option) => {
         const isActive = activeId === option.id;
@@ -41,7 +41,7 @@ export default function AppleSegmentedControl({
             type="button"
             onClick={() => onChange(option.id)}
             className={`
-              flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium whitespace-nowrap transition-all duration-150 cursor-pointer select-none
+              flex-1 min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium transition-all duration-150 cursor-pointer select-none
               ${itemPadding}
               ${
                 isActive
@@ -55,17 +55,17 @@ export default function AppleSegmentedControl({
                 {option.icon}
               </span>
             )}
-            <span className={option.shortLabel ? "hidden xs:inline sm:inline" : ""}>
-              {option.label}
-            </span>
-            {option.shortLabel && (
-              <span className="xs:hidden">
-                {option.shortLabel}
-              </span>
+            {option.shortLabel ? (
+              <>
+                <span className="hidden sm:inline truncate">{option.label}</span>
+                <span className="sm:hidden truncate">{option.shortLabel}</span>
+              </>
+            ) : (
+              <span className="truncate">{option.label}</span>
             )}
             {option.count !== undefined && (
               <span
-                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
+                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md shrink-0 ${
                   isActive ? "bg-black/10 text-zinc-900 font-bold" : "bg-black/5 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400"
                 }`}
               >

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import { triggerHaptic } from "@/lib/haptics";
 
 // THE SINGLE SOURCE OF TRUTH FOR ALL EXAMS
 export const EXAM_CATEGORIES = {
@@ -78,9 +79,105 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
         <span className="ml-2 text-[10px] text-[#8E8E93]">{isOpen ? "▲" : "▼"}</span>
       </div>
 
-      {/* THE SEARCHABLE DROPDOWN MENU */}
+      {/* ── MOBILE NATIVE BOTTOM SHEET (< sm) ── */}
       {isOpen && (
-        <div className="fixed sm:absolute inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:left-0 sm:min-w-[320px] max-w-[calc(100vw-24px)] z-[9999] mt-2 bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl flex flex-col backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
+        <div className="sm:hidden fixed inset-0 z-[9999] flex flex-col justify-end">
+          {/* Backdrop */}
+          <div
+            onClick={() => {
+              triggerHaptic("light");
+              setIsOpen(false);
+            }}
+            className="fixed inset-0 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
+          />
+
+          {/* Bottom Sheet Drawer */}
+          <div className="relative z-10 w-full max-h-[82vh] bg-zinc-950 dark:bg-[#10121a] border-t border-zinc-800 dark:border-white/10 rounded-t-3xl shadow-2xl flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom duration-250">
+            {/* Grab handle */}
+            <div className="w-12 h-1.5 bg-zinc-700 dark:bg-white/20 rounded-full mx-auto my-3 shrink-0" />
+
+            {/* Header */}
+            <div className="px-4 pb-3 flex items-center justify-between border-b border-zinc-800/80 dark:border-white/[0.08]">
+              <div>
+                <span className="text-sm font-bold text-white block">Select Target Exam Goal</span>
+                <span className="text-[11px] text-zinc-400 font-mono">Sets your PYQ bank & mock patterns</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("light");
+                  setIsOpen(false);
+                }}
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-zinc-300 text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Search Input */}
+            <div className="p-3 border-b border-zinc-800/80 dark:border-white/[0.08]">
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-zinc-500 text-xs">🔍</span>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search SSC, JEE, NEET, RRB, Banking, UPSC..."
+                  className="w-full bg-zinc-900 dark:bg-white/[0.05] border border-zinc-700 dark:border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-emerald-500/60 transition-colors"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Exam Categories Grouped List */}
+            <div className="flex-1 overflow-y-auto p-3 divide-y divide-zinc-900 dark:divide-white/[0.04] custom-scrollbar">
+              {filteredCategories.length === 0 ? (
+                <div className="p-6 text-center text-xs text-zinc-500">
+                  No exams found matching "{searchTerm}"
+                </div>
+              ) : (
+                filteredCategories.map(({ cat, exams }) => (
+                  <div key={cat} className="py-2.5 first:pt-1 last:pb-1">
+                    <div className="px-2.5 py-1 text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-mono">
+                      {cat}
+                    </div>
+                    <div className="mt-1 space-y-1">
+                      {exams.map((exam) => {
+                        const isSelected = value === exam;
+                        return (
+                          <div
+                            key={exam}
+                            onClick={() => {
+                              triggerHaptic("light");
+                              onChange(exam);
+                              setIsOpen(false);
+                              setSearchTerm("");
+                            }}
+                            className={`px-3 py-2 text-xs rounded-xl cursor-pointer transition-all flex items-center justify-between active:scale-[0.98] ${
+                              isSelected
+                                ? "bg-emerald-500 text-white font-bold shadow-xs"
+                                : "text-zinc-200 hover:bg-zinc-900 dark:hover:bg-white/[0.06] hover:text-white"
+                            }`}
+                          >
+                            <span className="truncate">{exam}</span>
+                            {isSelected && (
+                              <span className="text-white text-xs font-black shrink-0 ml-2">✓</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DESKTOP DROPDOWN MENU (sm+) ── */}
+      {isOpen && (
+        <div className="hidden sm:flex absolute left-0 top-full min-w-[320px] max-w-[calc(100vw-24px)] z-[9999] mt-2 bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl flex-col backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
           <div className="p-2.5 border-b border-zinc-900 bg-zinc-950">
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-zinc-500 text-xs">🔍</span>
@@ -94,16 +191,20 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
               />
             </div>
           </div>
-          
+
           <div className="flex-1 overflow-y-auto p-1.5 max-h-72 custom-scrollbar divide-y divide-zinc-900/50">
             {filteredCategories.length === 0 ? (
-              <div className="p-4 text-center text-xs text-zinc-500">No exams found matching "{searchTerm}"</div>
+              <div className="p-4 text-center text-xs text-zinc-500">
+                No exams found matching "{searchTerm}"
+              </div>
             ) : (
               filteredCategories.map(({ cat, exams }) => (
                 <div key={cat} className="py-2 first:pt-1 last:pb-1">
-                  <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">{cat}</div>
+                  <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">
+                    {cat}
+                  </div>
                   <div className="mt-1 space-y-0.5">
-                    {exams.map(exam => {
+                    {exams.map((exam) => {
                       const isSelected = value === exam;
                       return (
                         <div
@@ -115,8 +216,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                           }}
                           className={`px-2.5 py-1.5 text-xs rounded-md cursor-pointer transition-colors flex items-center justify-between ${
                             isSelected
-                              ? 'bg-white text-black font-semibold' 
-                              : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                              ? "bg-white text-black font-semibold"
+                              : "text-zinc-300 hover:bg-zinc-900 hover:text-white"
                           }`}
                         >
                           <span className="truncate">{exam}</span>

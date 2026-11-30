@@ -13,6 +13,8 @@ import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
 import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal";
 import ApplePracticeWorkspace from "@/components/exam/ApplePracticeWorkspace";
+import { triggerHaptic } from "@/lib/haptics";
+import { readOfflinePack, writeOfflinePack } from "@/lib/offlineCache";
 import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2, Grid3X3, X } from "lucide-react";
 
 
@@ -240,9 +242,9 @@ function ExamEngineContent() {
       const isChapterTest = modeParam === "test";
 
       const rawCount = searchParams.get("count");
-      // CRITICAL: When practicing a chapter (type === "chapter" and not timed test mode),
-      // NEVER cap at 15 or 25! ALWAYS load all chapter questions for continuous uninterrupted practice!
-      const isCountAll = (type === "chapter" && !isChapterTest) || rawCount === "all";
+      // CRITICAL: Respect explicit count (e.g. count=15 or count=25 sprint).
+      // Only default to "all" when explicitly requested or when practicing a specific chapter without an explicit count.
+      const isCountAll = rawCount === "all" || (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
       const countParam: number | "all" | undefined = isCountAll
         ? "all"
         : rawCount && !isNaN(parseInt(rawCount, 10))
@@ -262,58 +264,57 @@ function ExamEngineContent() {
         } catch {}
       }
 
-      const res = await getExamQuestions(
-        effectiveExam, 
-        type, 
-        chapterId || undefined, 
-        subjectId || undefined, 
-        sectionId || undefined, 
-        year, 
-        shift,
-        countParam,
-        isCountAll ? undefined : offsetParam,
-        filterParam
-      );
-      if (res.questions && res.questions.length > 0) {
-        setQuestions(res.questions);
-        setTotalAvailableQuestions(res.totalCount || res.questions.length);
+      const hydrateChapterPayload = (
+        payloadQuestions: any[],
+        payloadTotalCount: number,
+        preserveExistingTelemetry: boolean
+      ) => {
+        setQuestions(payloadQuestions);
+        setTotalAvailableQuestions(payloadTotalCount || payloadQuestions.length);
 
-        // Jump directly to requested starting question index (e.g. from clicking specific question in chapter feed)
-        const initialIdx = startIndexParam !== undefined 
-          ? startIndexParam 
-          : (isCountAll && offsetParam !== undefined ? offsetParam : 0);
-        if (!isNaN(initialIdx) && initialIdx >= 0 && initialIdx < res.questions.length) {
+        const initialIdx =
+          startIndexParam !== undefined
+            ? startIndexParam
+            : isCountAll && offsetParam !== undefined
+            ? offsetParam
+            : 0;
+        if (
+          !preserveExistingTelemetry &&
+          !isNaN(initialIdx) &&
+          initialIdx >= 0 &&
+          initialIdx < payloadQuestions.length
+        ) {
           setCurrentIndex(initialIdx);
         }
-        
-        // Dynamically override exam title to reflect exact year, shift, or chapter
+
+        const firstQ = payloadQuestions[0];
+        const resolvedPhaseName = firstQ?.chapter?.subject?.examPhase?.name || firstQ?.subject?.examPhase?.name || effectiveExam;
+
         if (type === "full") {
-          const firstQ = res.questions[0];
           const actualYear = year || firstQ?.year;
-          const actualShift = (shift && shift !== "null") ? shift : firstQ?.shift;
+          const actualShift = shift && shift !== "null" ? shift : firstQ?.shift;
           const subjName = firstQ?.subject?.name;
 
           if (actualYear && actualShift) {
-            setExamTitleOverride(`${effectiveExam} ${actualYear} (${actualShift})`);
+            setExamTitleOverride(`${resolvedPhaseName} ${actualYear} (${actualShift})`);
           } else if (actualYear && subjName) {
-            setExamTitleOverride(`${effectiveExam} ${actualYear} • ${subjName}`);
+            setExamTitleOverride(`${resolvedPhaseName} ${actualYear} • ${subjName}`);
           } else if (actualYear) {
-            setExamTitleOverride(`${effectiveExam} ${actualYear} Official Paper`);
+            setExamTitleOverride(`${resolvedPhaseName} ${actualYear} Official Paper`);
           } else {
-            setExamTitleOverride(`${effectiveExam} Full Mock Test`);
+            setExamTitleOverride(`${resolvedPhaseName} Full Mock Test`);
           }
         } else if (type === "chapter") {
-          const chName = res.questions[0]?.chapter?.name;
-          setExamTitleOverride(chName ? `${effectiveExam} • ${chName}` : `${effectiveExam} Chapter Practice`);
+          const chName = payloadQuestions[0]?.chapter?.name;
+          setExamTitleOverride(chName ? `${resolvedPhaseName} • ${chName}` : `${resolvedPhaseName} Chapter Practice`);
         } else if (type === "subject") {
-          const subjName = res.questions[0]?.subject?.name;
-          setExamTitleOverride(subjName ? `${effectiveExam} • ${subjName}` : `${effectiveExam} Subject Drill`);
+          const subjName = payloadQuestions[0]?.subject?.name;
+          setExamTitleOverride(subjName ? `${resolvedPhaseName} • ${subjName}` : `${resolvedPhaseName} Subject Drill`);
         } else if (type === "section") {
-          const secName = res.questions[0]?.section?.name;
-          setExamTitleOverride(secName ? `${effectiveExam} • ${secName}` : `${effectiveExam} Sectional Mock`);
+          const secName = payloadQuestions[0]?.section?.name;
+          setExamTitleOverride(secName ? `${resolvedPhaseName} • ${secName}` : `${resolvedPhaseName} Sectional Mock`);
         }
 
-        // Load persistent question-level solved status ledger for Chapter Practice
         let savedQStatus: Record<string, { isCorrect: boolean; selectedOption: any; timeSpent?: number }> = {};
         if (chapterId && typeof window !== "undefined") {
           try {
@@ -322,23 +323,81 @@ function ExamEngineContent() {
           } catch {}
         }
 
-        // Initialize Telemetry Map
-        const initialTelemetry: Record<string, QuestionTelemetry> = {};
-        res.questions.forEach((q: any, idx: number) => {
-          const prevSolved = savedQStatus[q.id];
-          const isInitialTarget = idx === (initialIdx >= 0 ? initialIdx : 0);
-          initialTelemetry[q.id] = {
-            questionId: q.id,
-            timeSpent: prevSolved?.timeSpent || 0,
-            swaps: 0,
-            visits: isInitialTarget ? 1 : (prevSolved ? 1 : 0), // Mark targeted or previously solved as visited
-            selectedOption: prevSolved ? prevSolved.selectedOption : null,
-            isCorrect: prevSolved ? prevSolved.isCorrect : false,
-            isMarkedReview: false,
-            status: prevSolved ? "ATTEMPTED" : (isInitialTarget ? "UNATTEMPTED" : "NOT_VISITED"),
-          };
+        setTelemetry((prevTelemetry) => {
+          const nextMap: Record<string, QuestionTelemetry> = {};
+          payloadQuestions.forEach((q: any, idx: number) => {
+            const existing = preserveExistingTelemetry ? prevTelemetry[q.id] : undefined;
+            if (existing) {
+              nextMap[q.id] = existing;
+              return;
+            }
+            const prevSolved = savedQStatus[q.id];
+            const isInitialTarget = idx === (initialIdx >= 0 ? initialIdx : 0);
+            nextMap[q.id] = {
+              questionId: q.id,
+              timeSpent: prevSolved?.timeSpent || 0,
+              swaps: 0,
+              visits: isInitialTarget ? 1 : prevSolved ? 1 : 0,
+              selectedOption: prevSolved ? prevSolved.selectedOption : null,
+              isCorrect: prevSolved ? prevSolved.isCorrect : false,
+              isMarkedReview: false,
+              status: prevSolved ? "ATTEMPTED" : isInitialTarget ? "UNATTEMPTED" : "NOT_VISITED",
+            };
+          });
+          return nextMap;
         });
-        setTelemetry(initialTelemetry);
+      };
+
+      // Instant 0ms IndexedDB hydration for chapter practice (Stale-While-Revalidate)
+      const offlineKey =
+        type === "chapter" && chapterId && !isChapterTest && !filterParam
+          ? `ch::${effectiveExam}::${chapterId}`
+          : null;
+      let cachedPackQuestions: any[] | null = null;
+
+      if (offlineKey) {
+        const cached = await readOfflinePack<{ questions: any[]; totalCount: number }>(offlineKey);
+        if (cached?.questions?.length) {
+          cachedPackQuestions = cached.questions;
+          hydrateChapterPayload(cached.questions, cached.totalCount || cached.questions.length, false);
+          setLoading(false);
+        }
+      }
+
+      try {
+        const res = await getExamQuestions(
+          effectiveExam,
+          type,
+          chapterId || undefined,
+          subjectId || undefined,
+          sectionId || undefined,
+          year,
+          shift,
+          countParam,
+          isCountAll ? undefined : offsetParam,
+          filterParam
+        );
+        if (res.questions && res.questions.length > 0) {
+          // Seamlessly hydrate fresh server questions so typo fixes, answer key corrections,
+          // and diagram updates are immediately visible without requiring a manual page refresh,
+          // while preserving active student telemetry (timer, selected options).
+          hydrateChapterPayload(
+            res.questions,
+            res.totalCount || res.questions.length,
+            cachedPackQuestions !== null
+          );
+
+          if (offlineKey) {
+            writeOfflinePack(offlineKey, {
+              questions: res.questions,
+              totalCount: res.totalCount || res.questions.length,
+            }).catch(() => {});
+          }
+        }
+      } catch (err) {
+        if (!cachedPackQuestions) {
+          console.error("Failed to fetch questions:", err);
+        }
       }
       setLoading(false);
     }
@@ -376,11 +435,25 @@ function ExamEngineContent() {
   // Handle Option Selection
   const handleSelectOption = (option: string) => {
     const activeQ = questions[currentIndex];
+    if (!activeQ) return;
+    const isInstantPractice =
+      (type === "chapter" && searchParams.get("mode") !== "test") ||
+      mode === "reattempt" ||
+      mode === "revision";
+    const resolvedCorrect =
+      option === "__SELF_CORRECT__"
+        ? true
+        : option === "__SELF_WRONG__"
+        ? false
+        : evaluateAnswerCorrectness(activeQ, option);
+    triggerHaptic(
+      isInstantPractice ? (resolvedCorrect ? "success" : "medium") : "light"
+    );
     
     setTelemetry((prev) => {
       const currentStats = prev[activeQ.id];
       const isSwap = currentStats.selectedOption !== null && currentStats.selectedOption !== option;
-      const isCorrect = evaluateAnswerCorrectness(activeQ, option);
+      const isCorrect = resolvedCorrect;
       
       const nextTelemetry = {
         ...prev,
@@ -572,18 +645,64 @@ function ExamEngineContent() {
     router.push("/results");
   };
 
-  // Clear the selected response
+  // Clear the selected response and synchronize continuous chapter ledger
   const handleClearResponse = () => {
     const activeQuestion = questions[currentIndex];
+    if (!activeQuestion) return;
+
     setTelemetry(prev => ({
       ...prev,
       [activeQuestion.id]: {
         ...prev[activeQuestion.id],
         selectedOption: null,
         isCorrect: false,
-        swaps: prev[activeQuestion.id].swaps + 1
+        swaps: (prev[activeQuestion.id]?.swaps || 0) + 1
       }
     }));
+
+    if (chapterId && typeof window !== "undefined") {
+      try {
+        const offset = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : 0;
+        const rawQ = localStorage.getItem(`pp_q_status_${chapterId}`);
+        if (rawQ) {
+          const qMap: Record<string, any> = JSON.parse(rawQ);
+          if (qMap[activeQuestion.id]) {
+            delete qMap[activeQuestion.id];
+            localStorage.setItem(`pp_q_status_${chapterId}`, JSON.stringify(qMap));
+
+            // Synchronize aggregate chapter progress ledger
+            const totalSolved = Object.keys(qMap).length;
+            const correctCount = Object.values(qMap).filter((v: any) => v.isCorrect).length;
+            const incorrectCount = totalSolved - correctCount;
+            const accuracy = totalSolved > 0 ? Math.round((correctCount / totalSolved) * 100) : 0;
+
+            localStorage.setItem(
+              `pp_ch_progress_${chapterId}`,
+              JSON.stringify({
+                solved: totalSolved,
+                correct: correctCount,
+                incorrect: incorrectCount,
+                lastOffset: offset,
+                lastQuestionIndex: currentIndex + offset + 1,
+                timestamp: Date.now()
+              })
+            );
+            localStorage.setItem(
+              `pp_chapter_progress_${chapterId}`,
+              JSON.stringify({
+                solvedCount: totalSolved,
+                correctCount,
+                incorrectCount,
+                accuracy,
+                lastUpdated: Date.now()
+              })
+            );
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to clear chapter progress from localStorage:", err);
+      }
+    }
   };
 
   // Mark for review AND go next
@@ -686,7 +805,7 @@ function ExamEngineContent() {
     const modeParam = searchParams.get("mode");
     const isChapterTest = modeParam === "test";
     const rawCount = searchParams.get("count");
-    const isCountAll = (type === "chapter" && !isChapterTest) || rawCount === "all";
+    const isCountAll = rawCount === "all" || (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
     const countParam: number | "all" | undefined = isCountAll
       ? "all"
       : rawCount && !isNaN(parseInt(rawCount, 10))
@@ -1146,7 +1265,7 @@ function ExamEngineContent() {
                         key={i}
                         onClick={() => handleSelectOption(opt)}
                         className={`
-                          flex items-center p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-150 min-h-[52px]
+                          flex items-center p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[52px] active:scale-[0.98] ui-chrome
                           ${isSelected 
                             ? (paperMode 
                                 ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold ring-2 ring-emerald-500/40 shadow-sm'
@@ -1160,7 +1279,7 @@ function ExamEngineContent() {
                         `}
                       >
                         <div className={`
-                          shrink-0 w-8 h-8 flex items-center justify-center rounded-xl font-bold font-mono text-xs mr-3.5 border transition-colors
+                          shrink-0 w-8 h-8 flex items-center justify-center rounded-xl font-bold font-mono text-xs sm:text-sm mr-3.5 border transition-colors
                           ${isSelected 
                             ? 'bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm' 
                             : (paperMode ? 'bg-zinc-200 border-zinc-300 text-zinc-700' : 'bg-white/[0.05] border-white/[0.08] text-zinc-400')
@@ -1168,14 +1287,14 @@ function ExamEngineContent() {
                         `}>
                           {letter}
                         </div>
-                        <div className="flex-1">
+                        <div className="flex-1 text-left">
                           <MathText 
                             content={
                               (displayOpt && (displayOpt.includes('\\') || displayOpt.includes('^') || displayOpt.includes('_')) && !displayOpt.includes('$') && !displayOpt.includes('![') && !displayOpt.includes('<img')) 
-                              ? `$${displayOpt}$` 
-                              : (displayOpt || "")
+                              ? `$${displayOpt.trim()}$` 
+                              : (displayOpt || "").replace(/\$\$/g, "$")
                             } 
-                            className={`text-[15px] sm:text-[16px] leading-snug ${
+                            className={`option-math text-left text-[15px] sm:text-[16px] leading-snug ${
                               isSelected 
                                 ? (paperMode ? 'text-emerald-950 font-bold' : 'text-white font-semibold')
                                 : (paperMode ? 'text-zinc-800' : 'text-zinc-200')

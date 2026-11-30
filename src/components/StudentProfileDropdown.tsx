@@ -128,7 +128,7 @@ export default function StudentProfileDropdown({
             )}
             <div className="flex items-center gap-1.5 mt-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">Goal: {targetExam || "Exam Prep"}</span>
+              <span suppressHydrationWarning className="truncate">Goal: {targetExam || "Exam Prep"}</span>
             </div>
           </div>
 
@@ -147,7 +147,7 @@ export default function StudentProfileDropdown({
                 </div>
               </div>
               <Link
-                href="/exam?type=chapter&submode=drill"
+                href="/library"
                 onClick={handleLinkAction}
                 className="text-[10px] font-mono font-bold px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer shrink-0"
               >

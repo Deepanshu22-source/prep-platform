@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { parseTcsIonHtml, ExtractedQuestionItem } from "@/lib/extractor/tcsIonParser";
 import { parseOfficialAnswerKeyText, reconcileQuestionsWithOfficialKey } from "@/lib/extractor/answerKeyReconciler";
 import { extractWithGeminiVision } from "@/lib/extractor/geminiVisionExtractor";
+import { resolveBatchToCanonicalPhaseTaxonomy } from "@/lib/ingestion/adminTaxonomyNormalizer";
 
 export const maxDuration = 300; 
 
@@ -59,14 +60,18 @@ async function processPdfInBackground(
       });
 
       // Fetch strict syllabus tree for the target exam
-      const examPhase = await prisma.examPhase.findUnique({
-        where: { name: exam },
-        include: { subjects: { include: { sections: true } } }
+      const examPhase = await prisma.examPhase.findFirst({
+        where: { name: { equals: exam, mode: "insensitive" } },
+        include: { subjects: { include: { sections: true, chapters: true } } }
+      }) || await prisma.examPhase.findFirst({
+        where: { name: { startsWith: exam, mode: "insensitive" } },
+        include: { subjects: { include: { sections: true, chapters: true } } }
       });
 
       const syllabusTree = examPhase?.subjects?.map(s => ({
         subject: s.name,
-        sections: s.sections.map(sec => sec.name)
+        sections: s.sections.map(sec => sec.name),
+        chapters: s.chapters.map(ch => ch.name),
       })) || [];
 
       finalQuestions = await extractWithGeminiVision({
@@ -100,6 +105,51 @@ async function processPdfInBackground(
 
     if (finalQuestions.length === 0) {
       throw new Error("No valid questions could be extracted from the uploaded document.");
+    }
+
+    // -------------------------------------------------------------------------
+    // PATHWAY 4: 4-STAGE CANONICAL TAXONOMY & AI CHAPTER VERIFICATION
+    // Guarantees even TCS iON HTML or AI Vision guessed chapters map strictly
+    // onto real DB Subject/Chapter taxonomy before Admin Review Staging.
+    // -------------------------------------------------------------------------
+    try {
+      const targetPhase = await prisma.examPhase.findFirst({
+        where: { name: { equals: exam, mode: "insensitive" } },
+        select: { id: true }
+      }) || await prisma.examPhase.findFirst({
+        where: { name: { startsWith: exam, mode: "insensitive" } },
+        select: { id: true }
+      });
+
+      if (targetPhase) {
+        await prisma.backgroundJob.update({
+          where: { id: jobId },
+          data: { message: "Verifying canonical Subject & Chapter taxonomy for extracted questions..." }
+        });
+        const resolved = await resolveBatchToCanonicalPhaseTaxonomy(
+          prisma,
+          targetPhase.id,
+          finalQuestions.map(q => ({
+            subject: q.subject,
+            section: q.section,
+            chapter: q.chapter,
+            text: q.text,
+            passage: q.passage,
+            optA: q.optA,
+            optB: q.optB,
+            optC: q.optC,
+            optD: q.optD,
+          })),
+          { verifyAll: true }
+        );
+        finalQuestions = finalQuestions.map((q, idx) => ({
+          ...q,
+          subject: resolved[idx]?.subjectName || q.subject,
+          chapter: resolved[idx]?.chapterName || q.chapter,
+        }));
+      }
+    } catch (taxErr: any) {
+      console.warn("Pre-staging canonical chapter verification skipped:", taxErr?.message);
     }
 
     // COMPLETE JOB: Stage questions for Human-in-the-Loop visual review

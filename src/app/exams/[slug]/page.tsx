@@ -104,7 +104,7 @@ export default async function DynamicExamPortalPage({ params }: { params: Promis
     },
     {
       question: `Where can I practice chapter-wise PYQs for ${exam.shortTitle}?`,
-      answer: `PrepPlatform provides chapter-wise verified PYQ tests and full mocks with live AI telemetry and error tracking for ${exam.shortTitle}.`
+      answer: `PrepPlatform provides chapter-wise verified PYQ tests and full mocks with live speed analytics and error tracking for ${exam.shortTitle}.`
     }
   ];
 

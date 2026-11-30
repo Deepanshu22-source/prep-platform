@@ -233,8 +233,8 @@ export default function SubjectChapterTreeCard({
                                 </span>
                                 <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 block mt-0.5">
                                   {ch.attempted > 0
-                                    ? `${ch.accuracy}% Acc • ${ch.attempted} Qs (${ch.avgTimeSpent}s avg)`
-                                    : `${ch.bankQuestions} PYQs • ${ch.examWeightagePct}% Exam Weight`}
+                                    ? `${ch.accuracy}% Acc • ${ch.attempted} / ${ch.bankQuestions} Solved (${ch.avgTimeSpent}s/Q)`
+                                    : `${ch.bankQuestions} Available PYQs • ${ch.examWeightagePct}% Weight`}
                                 </span>
                               </div>
                             </div>
@@ -243,9 +243,13 @@ export default function SubjectChapterTreeCard({
                               href={`/exam?type=chapter&chapterId=${encodeURIComponent(
                                 ch.chapterId
                               )}&exam=${encodeURIComponent(targetExam)}`}
-                              className="min-h-[36px] px-3 py-1 rounded-full bg-zinc-200/80 hover:bg-zinc-300/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-900 dark:text-white text-xs font-semibold inline-flex items-center gap-0.5 transition-colors shrink-0"
+                              className={`min-h-[34px] px-3.5 py-1 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-all shrink-0 active:scale-95 ${
+                                ch.attempted > 0 && ch.accuracy < 60
+                                  ? "bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold"
+                                  : "bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-zinc-900 dark:text-white"
+                              }`}
                             >
-                              <span>Practice</span>
+                              <span>{ch.attempted > 0 && ch.accuracy < 60 ? "⚡ Boost" : "Practice"}</span>
                               <ChevronRight className="w-3.5 h-3.5" />
                             </Link>
                           </div>

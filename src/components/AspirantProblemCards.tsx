@@ -20,7 +20,7 @@ export default function AspirantProblemCards() {
       tagColor: "bg-amber-500/15 text-amber-300 border-amber-500/30",
       headline: "Raw accuracy without timing is fatal on exam day.",
       problemText: "A student with 85% accuracy who spends 3.5 minutes on Physics questions will leave 25 questions unattempted. Standard test platforms only show total marks, hiding fatal time-sink habits.",
-      solutionHeadline: "Mathongo-Grade Pacing Telemetry",
+      solutionHeadline: "Mathongo-Grade Speed & Accuracy Analytics",
       solutionText: "Our engine tracks sub-second cognitive time, categorizing every response into Perfect Speed, Overtime (Correct but slow), Wasted (Wrong + slow), and Blind Guessing."
     },
     {

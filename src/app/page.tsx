@@ -41,7 +41,7 @@ export default function Home() {
     {
       step: "03",
       title: "Get AI Diagnostics",
-      desc: "Gemini AI analyses your speed, accuracy and weak zones, then generates a personalised improvement roadmap.",
+      desc: "Intelligent analytics evaluate your speed, accuracy and weak zones, then generate a personalised improvement roadmap.",
       icon: Brain,
       color: "text-violet-400",
       border: "border-violet-500/20",

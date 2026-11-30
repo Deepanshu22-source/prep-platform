@@ -24,6 +24,7 @@ function safeRevalidate(paths: string[]) {
 
 export type IssueType =
   | "WRONG_ANSWER_KEY"
+  | "WRONG_CHAPTER"
   | "TYPO_FORMATTING"
   | "DIAGRAM_ISSUE"
   | "OUT_OF_SYLLABUS"
@@ -41,6 +42,7 @@ export interface ResolveReportInput {
   reportId: string;
   decision: "RESOLVE_AND_REWARD" | "REJECT";
   updatedCorrectAnswer?: string;
+  updatedChapterId?: string;
   adminNotes?: string;
 }
 
@@ -78,11 +80,21 @@ export async function submitQuestionReportAction(input: SubmitReportInput) {
       }
     }
 
-    // Verify question exists
+    // Verify question exists (with full ExamPhase taxonomy if WRONG_CHAPTER audit is needed)
     const question = await prisma.question.findUnique({
       where: { id: questionId },
       include: {
-        examPhase: { select: { name: true } },
+        examPhase: {
+          select: {
+            name: true,
+            subjects: {
+              select: {
+                name: true,
+                chapters: { select: { name: true } }
+              }
+            }
+          }
+        },
         subject: { select: { name: true } },
         chapter: { select: { name: true } }
       }
@@ -128,7 +140,55 @@ export async function submitQuestionReportAction(input: SubmitReportInput) {
     let aiReasoning = "Automated consistency audit queued for administrative review.";
 
     try {
-      const prompt = `
+      const validChapterNames = new Set<string>(
+        (question.examPhase?.subjects || []).flatMap(s => s.chapters.map(c => c.name))
+      );
+      const syllabusBlock = (question.examPhase?.subjects || [])
+        .map(s => `- ${s.name}: ${s.chapters.map(c => c.name).join(", ")}`)
+        .join("\n");
+
+      const prompt = issueType === "WRONG_CHAPTER"
+        ? `
+You are the Chief Syllabus Auditor for Indian Competitive Examinations (SSC, Railways RRB, Banking, UPSC, NEET, JEE).
+An examinee reported that the following question is placed in the WRONG Chapter/Topic:
+
+=== CURRENT TAXONOMY ===
+Exam: ${question.examPhase?.name || "Competitive Exam"}
+Current Subject: ${question.subject?.name || "General"}
+Current Chapter: ${question.chapter?.name || "General"}
+
+=== AVAILABLE SYLLABUS CHAPTERS IN THIS EXAM ===
+${syllabusBlock || "None listed"}
+
+=== QUESTION CONTENT ===
+Passage: ${question.passage || "None"}
+Question Text: ${question.text}
+Option A: ${question.optA || "N/A"}
+Option B: ${question.optB || "N/A"}
+Option C: ${question.optC || "N/A"}
+Option D: ${question.optD || "N/A"}
+
+=== STUDENT'S REPORT ===
+Student's Suggested Chapter: "${suggestedAnswer || "None"}"
+Student's Note: "${description || "Belongs to another chapter"}"
+
+=== YOUR TASK ===
+1. Identify the PRIMARY chapter/concept tested by this question.
+2. Check if Current Chapter ("${question.chapter?.name || "General"}") is wrong and another exact chapter from the syllabus list fits much better.
+3. Classify the verdict strictly:
+   - "CONFIRMED_ERROR": Current Chapter is clearly wrong; pick exact "recommendedChapter" from the syllabus list above.
+   - "LIKELY_VALID": Current Chapter is already accurate.
+   - "NEEDS_MANUAL_REVIEW": Borderline / spans multiple chapters.
+
+Return strict JSON:
+{
+  "verdict": "CONFIRMED_ERROR" | "LIKELY_VALID" | "NEEDS_MANUAL_REVIEW",
+  "reasoning": "2 concise sentences explaining why this question belongs to that chapter.",
+  "recommendedChapter": "Exact chapter name from the syllabus list above, or current chapter if valid",
+  "confidenceScore": 0.95
+}
+`
+        : `
 You are the Chief Academic Auditor for Indian Competitive Examinations (SSC, UPSC, Banking, NEET, JEE).
 An examinee has flagged a potential error on the following question:
 
@@ -201,13 +261,24 @@ Return a strict JSON object with this exact shape:
         aiReasoning = auditResult.reasoning || aiReasoning;
       }
 
+      const updateReportData: { aiVerdict: string; aiReasoning: string; suggestedAnswer?: string } = {
+        aiVerdict,
+        aiReasoning
+      };
+
+      if (
+        issueType === "WRONG_CHAPTER" &&
+        !suggestedAnswer?.trim() &&
+        typeof auditResult?.recommendedChapter === "string" &&
+        validChapterNames.has(auditResult.recommendedChapter.trim())
+      ) {
+        updateReportData.suggestedAnswer = auditResult.recommendedChapter.trim();
+      }
+
       // Update report with AI audit findings
       await prisma.questionReport.update({
         where: { id: report.id },
-        data: {
-          aiVerdict,
-          aiReasoning
-        }
+        data: updateReportData
       });
     } catch (auditErr: any) {
       console.warn("AI Consistency check encountered an error, falling back to manual review:", auditErr?.message);
@@ -286,9 +357,47 @@ export async function getQuestionReportsAction(params?: {
       })
     ]);
 
+    const phaseIds = Array.from(
+      new Set(reports.map(r => r.question?.examPhaseId).filter((id): id is string => Boolean(id)))
+    );
+    const chaptersByPhase: Record<
+      string,
+      Array<{ id: string; name: string; subjectId: string; subjectName: string }>
+    > = {};
+
+    if (phaseIds.length > 0) {
+      const phasesWithSyllabus = await prisma.examPhase.findMany({
+        where: { id: { in: phaseIds } },
+        select: {
+          id: true,
+          subjects: {
+            select: {
+              id: true,
+              name: true,
+              chapters: {
+                select: { id: true, name: true },
+                orderBy: { name: "asc" }
+              }
+            }
+          }
+        }
+      });
+      for (const ph of phasesWithSyllabus) {
+        chaptersByPhase[ph.id] = ph.subjects.flatMap(sub =>
+          sub.chapters.map(ch => ({
+            id: ch.id,
+            name: ch.name,
+            subjectId: sub.id,
+            subjectName: sub.name
+          }))
+        );
+      }
+    }
+
     return {
       success: true,
       data: reports,
+      chaptersByPhase,
       pagination: {
         page,
         limit,
@@ -309,7 +418,7 @@ export async function getQuestionReportsAction(params?: {
 }
 
 /**
- * 3. ADMIN ACTION: Resolve or Reject a Report with 1-click answer key hotfix and coin award
+ * 3. ADMIN ACTION: Resolve or Reject a Report with 1-click answer key or chapter hotfix and coin award
  */
 export async function resolveQuestionReportAction(input: ResolveReportInput) {
   try {
@@ -318,12 +427,16 @@ export async function resolveQuestionReportAction(input: ResolveReportInput) {
       return { success: false, error: adminCheck.error || "Admin access required" };
     }
 
-    const { reportId, decision, updatedCorrectAnswer, adminNotes } = input;
+    const { reportId, decision, updatedCorrectAnswer, updatedChapterId, adminNotes } = input;
 
     const report = await prisma.questionReport.findUnique({
       where: { id: reportId },
       include: {
-        question: true,
+        question: {
+          include: {
+            chapter: { select: { name: true } }
+          }
+        },
         user: true
       }
     });
@@ -333,18 +446,63 @@ export async function resolveQuestionReportAction(input: ResolveReportInput) {
     }
 
     if (decision === "RESOLVE_AND_REWARD") {
-      const newAnswerKey = updatedCorrectAnswer?.trim() || report.suggestedAnswer?.trim();
+      let resolutionSummary = "";
 
-      // If an updated answer key was supplied, apply hotfix to Question
-      if (newAnswerKey && newAnswerKey !== report.question.correctAnswer) {
+      if (report.issueType === "WRONG_CHAPTER" || updatedChapterId) {
+        let targetChapter = updatedChapterId
+          ? await prisma.chapter.findUnique({
+              where: { id: updatedChapterId },
+              include: { subject: { select: { id: true, name: true, examPhaseId: true } } }
+            })
+          : null;
+
+        if (!targetChapter && report.suggestedAnswer) {
+          targetChapter = await prisma.chapter.findFirst({
+            where: {
+              name: { equals: report.suggestedAnswer.trim(), mode: "insensitive" },
+              subject: { examPhaseId: report.question.examPhaseId }
+            },
+            include: { subject: { select: { id: true, name: true, examPhaseId: true } } }
+          });
+        }
+
+        if (!targetChapter) {
+          return {
+            success: false,
+            error: "Could not resolve target chapter ID. Please choose the exact destination chapter."
+          };
+        }
+
+        if (targetChapter.subject.examPhaseId !== report.question.examPhaseId) {
+          return {
+            success: false,
+            error: "Selected chapter belongs to a different ExamPhase."
+          };
+        }
+
         await prisma.question.update({
           where: { id: report.questionId },
           data: {
-            correctAnswer: newAnswerKey,
-            // Invalidate cached AI explanation so new explanation reflects the verified correct answer
-            aiExplanation: Prisma.DbNull
+            subjectId: targetChapter.subjectId,
+            chapterId: targetChapter.id
           }
         });
+        resolutionSummary = `Chapter moved to "${targetChapter.subject.name} -> ${targetChapter.name}"`;
+      } else {
+        const newAnswerKey = updatedCorrectAnswer?.trim() || report.suggestedAnswer?.trim();
+
+        // If an updated answer key was supplied, apply hotfix to Question
+        if (newAnswerKey && newAnswerKey !== report.question.correctAnswer) {
+          await prisma.question.update({
+            where: { id: report.questionId },
+            data: {
+              correctAnswer: newAnswerKey,
+              // Invalidate cached AI explanation so new explanation reflects the verified correct answer
+              aiExplanation: Prisma.DbNull
+            }
+          });
+        }
+        resolutionSummary = `Stored answer key set to "${newAnswerKey || report.question.correctAnswer}"`;
       }
 
       // Award +50 coins to reporting student (if student exists)
@@ -369,12 +527,12 @@ export async function resolveQuestionReportAction(input: ResolveReportInput) {
         }
       });
 
-      safeRevalidate(["/admin/reports", "/admin/questions", "/exam", "/results"]);
+      safeRevalidate(["/admin/reports", "/admin/questions", "/exam", "/results", "/library", "/analytics"]);
 
       return {
         success: true,
         data: updatedReport,
-        message: `Hotfix applied! Stored answer key set to "${newAnswerKey || report.question.correctAnswer}". ${
+        message: `Hotfix applied! ${resolutionSummary}. ${
           report.userId ? `+${rewardCoins} coins rewarded to student.` : ""
         }`
       };

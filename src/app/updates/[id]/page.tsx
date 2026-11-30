@@ -402,7 +402,7 @@ export default async function NoticeDetailPage({ params }: PageProps) {
                 Preparing for {matchingSeoPage.shortTitle} 2026?
               </h3>
               <p className="text-xs text-zinc-400">
-                Access chapter-wise verified PYQs, mock tests with AI telemetry, and official syllabus breakdown.
+                Access chapter-wise verified PYQs, mock tests with detailed speed analytics, and official syllabus breakdown.
               </p>
             </div>
 

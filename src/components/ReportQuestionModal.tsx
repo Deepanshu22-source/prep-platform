@@ -32,6 +32,12 @@ const ISSUE_OPTIONS: { id: IssueType; label: string; desc: string; icon: string 
     icon: "🎯"
   },
   {
+    id: "WRONG_CHAPTER",
+    label: "Wrong Chapter / Topic",
+    desc: "Question belongs to a different chapter or subject",
+    icon: "🏷️"
+  },
+  {
     id: "TYPO_FORMATTING",
     label: "Typo / LaTeX Error",
     desc: "Grammar, mathematical formula or symbol is distorted",
@@ -97,7 +103,10 @@ export default function ReportQuestionModal({
         questionId,
         issueType,
         description,
-        suggestedAnswer: issueType === "WRONG_ANSWER_KEY" ? suggestedAnswer : undefined,
+        suggestedAnswer:
+          issueType === "WRONG_ANSWER_KEY" || issueType === "WRONG_CHAPTER"
+            ? suggestedAnswer
+            : undefined,
         userId: user?.id
       });
 
@@ -238,8 +247,8 @@ export default function ReportQuestionModal({
                     <Sparkles className="w-4 h-4 text-purple-400 flex-shrink-0" />
                     <span>
                       {result.aiVerdict === "CONFIRMED_ERROR"
-                        ? "Gemini Academic Audit flagged this report with High Priority for live hotfix."
-                        : "Gemini Consistency Audit has logged this for verification."}
+                        ? "Academic Audit flagged this report with High Priority for live hotfix."
+                        : "Academic Consistency Audit has logged this for verification."}
                     </span>
                   </div>
                 )}
@@ -273,7 +282,10 @@ export default function ReportQuestionModal({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setIssueType(opt.id)}
+                          onClick={() => {
+                            setIssueType(opt.id);
+                            setSuggestedAnswer("");
+                          }}
                           className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
                             isSelected
                               ? "bg-rose-500/15 border-rose-500/40 text-white shadow-sm"
@@ -323,6 +335,22 @@ export default function ReportQuestionModal({
                   </div>
                 )}
 
+                {/* Suggested Chapter Input (for Wrong Chapter) */}
+                {issueType === "WRONG_CHAPTER" && (
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                      Which chapter should this question belong to? (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Simplification, Mensuration, Trigonometry, Profit and Loss..."
+                      value={suggestedAnswer}
+                      onChange={(e) => setSuggestedAnswer(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white/[0.04] border border-white/10 rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/50"
+                    />
+                  </div>
+                )}
+
                 {/* Description Textarea */}
                 <div>
                   <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
@@ -330,8 +358,8 @@ export default function ReportQuestionModal({
                   </label>
                   <textarea
                     rows={3}
-                    required={issueType !== "WRONG_ANSWER_KEY"}
-                    placeholder="Describe why this question or answer key is wrong (e.g. formula derivation, calculation error, or standard textbook citation)..."
+                    required={issueType !== "WRONG_ANSWER_KEY" && issueType !== "WRONG_CHAPTER"}
+                    placeholder="Describe why this question or chapter placement is wrong (e.g. formula derivation, actual topic tested, or textbook reference)..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-white/[0.04] border border-white/10 rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500/50 transition-colors resize-none"

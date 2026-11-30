@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { assertAdminSession } from "@/utils/auth";
 import { revalidatePath } from "next/cache";
 import { StagedShiftStatus, StagedQuestionStatus, QuestionType, Difficulty } from "@prisma/client";
+import { resolveBatchToCanonicalPhaseTaxonomy } from "@/lib/ingestion/adminTaxonomyNormalizer";
 
 export interface StagedShiftSummary {
   id: string;
@@ -250,46 +251,72 @@ export async function publishStagedShiftAction(shiftId: string) {
 
     let publishedCount = 0;
 
-    // 2. Publish questions sequentially or in transaction to maintain taxonomy integrity
-    for (const q of shift.questions) {
-      // Find or create Subject
-      const subjectName = q.subject?.trim() || "General";
-      let subject = await prisma.subject.findFirst({
-        where: { examPhaseId: examPhase.id, name: subjectName },
-      });
-      if (!subject) {
-        subject = await prisma.subject.create({
-          data: { name: subjectName, examPhaseId: examPhase.id },
-        });
-      }
+    // 2. Canonical Taxonomy Resolution + Question Publish
+    const resolvedTax = await resolveBatchToCanonicalPhaseTaxonomy(
+      prisma,
+      examPhase.id,
+      shift.questions.map((q) => ({
+        subject: q.subject?.trim() || "General",
+        section: q.section?.trim() || "Section A",
+        chapter: q.chapter?.trim() || "General Practice",
+        text: q.text,
+        passage: q.passage,
+        optA: q.optA,
+        optB: q.optB,
+        optC: q.optC,
+        optD: q.optD,
+      })),
+      { verifyAll: true }
+    );
 
-      // Find or create Section
-      const sectionName = q.section?.trim() || "Section A";
-      let section = await prisma.section.findFirst({
-        where: { subjectId: subject.id, name: sectionName },
-      });
-      if (!section) {
-        section = await prisma.section.create({
-          data: { name: sectionName, subjectId: subject.id },
-        });
-      }
+    for (let qIdx = 0; qIdx < shift.questions.length; qIdx++) {
+      const q = shift.questions[qIdx];
+      const tax = resolvedTax[qIdx];
+      let targetSubjectId = tax?.subjectId || "";
+      let targetSectionId = tax?.sectionId || null;
+      let targetChapterId = tax?.chapterId || "";
 
-      // Find or create Chapter
-      const chapterName = q.chapter?.trim() || "General Practice";
-      let chapter = await prisma.chapter.findFirst({
-        where: {
-          subjectId: subject.id,
-          name: chapterName,
-        },
-      });
-      if (!chapter) {
-        chapter = await prisma.chapter.create({
-          data: {
-            name: chapterName,
+      if (!targetSubjectId || !targetChapterId) {
+        const subjectName = q.subject?.trim() || "General";
+        let subject = await prisma.subject.findFirst({
+          where: { examPhaseId: examPhase.id, name: subjectName },
+        });
+        if (!subject) {
+          subject = await prisma.subject.create({
+            data: { name: subjectName, examPhaseId: examPhase.id },
+          });
+        }
+
+        const sectionName = q.section?.trim() || "Section A";
+        let section = await prisma.section.findFirst({
+          where: { subjectId: subject.id, name: sectionName },
+        });
+        if (!section) {
+          section = await prisma.section.create({
+            data: { name: sectionName, subjectId: subject.id },
+          });
+        }
+
+        const chapterName = q.chapter?.trim() || "General Practice";
+        let chapter = await prisma.chapter.findFirst({
+          where: {
             subjectId: subject.id,
-            sectionId: section.id,
+            name: chapterName,
           },
         });
+        if (!chapter) {
+          chapter = await prisma.chapter.create({
+            data: {
+              name: chapterName,
+              subjectId: subject.id,
+              sectionId: section.id,
+            },
+          });
+        }
+
+        targetSubjectId = subject.id;
+        targetSectionId = section.id;
+        targetChapterId = chapter.id;
       }
 
       // Resolve final answer
@@ -325,9 +352,9 @@ export async function publishStagedShiftAction(shiftId: string) {
           year: shift.year,
           shift: shift.shiftName,
           examPhaseId: examPhase.id,
-          subjectId: subject.id,
-          sectionId: section.id,
-          chapterId: chapter.id,
+          subjectId: targetSubjectId,
+          sectionId: targetSectionId,
+          chapterId: targetChapterId,
         },
       });
 

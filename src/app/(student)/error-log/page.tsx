@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useUser } from "@/context/UserContext";
 import { getErrorLog } from "@/actions/errorLog";
 import MathText from "@/components/MathText";
+import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
+import { parseExplanation } from "@/lib/hintEngine";
 import {
   AppleCard,
   AppleButton,
@@ -71,20 +73,60 @@ export default function ErrorLogPage() {
     setChapterSearch("");
   }, [targetExam]);
 
-  // Load errors for the active exam
+  // Load errors for the active exam (with 0ms localStorage Stale-While-Revalidate cache)
   useEffect(() => {
+    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    const cacheKey = `prepplatform_errlog_v1_${targetExam || "default"}`;
+    let hydrated = false;
+
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.data)) {
+            setErrors(parsed.data);
+            if (parsed.examSubjects) setExamSubjects(parsed.examSubjects);
+            if (parsed.resolvedExamName) setResolvedExam(parsed.resolvedExamName);
+            setLoading(false);
+            hydrated = true;
+          }
+        }
+      } catch {}
+    }
+
+    let isCancelled = false;
     async function loadErrors() {
-      const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
-      setLoading(true);
-      const res = await getErrorLog(activeUserId, targetExam);
-      if (res.success && res.data) {
-        setErrors(res.data);
-        if (res.examSubjects) setExamSubjects(res.examSubjects);
-        if (res.resolvedExamName) setResolvedExam(res.resolvedExamName);
+      if (!hydrated) setLoading(true);
+      try {
+        const res = await getErrorLog(activeUserId, targetExam);
+        if (!isCancelled && res.success && res.data) {
+          setErrors(res.data);
+          if (res.examSubjects) setExamSubjects(res.examSubjects);
+          if (res.resolvedExamName) setResolvedExam(res.resolvedExamName);
+          if (typeof window !== "undefined") {
+            try {
+              localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                  data: res.data,
+                  examSubjects: res.examSubjects,
+                  resolvedExamName: res.resolvedExamName,
+                })
+              );
+            } catch {}
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch error log:", err);
+      } finally {
+        if (!isCancelled) setLoading(false);
       }
-      setLoading(false);
     }
     loadErrors();
+    return () => {
+      isCancelled = true;
+    };
   }, [user?.id, targetExam]);
 
   const handleExplain = async (telemetry: any) => {
@@ -225,20 +267,30 @@ export default function ErrorLogPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center pt-24 space-y-3">
-        <div className="w-6 h-6 border-2 border-zinc-300 dark:border-white/20 border-t-zinc-900 dark:border-t-white rounded-full animate-spin"></div>
-        <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest">
-          Loading {targetExam} error log...
-        </p>
+      <div className="min-h-screen max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-6 space-y-4 animate-pulse">
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-7 w-40 rounded-lg bg-black/[0.07] dark:bg-white/[0.08]" />
+          <div className="h-9 w-28 rounded-xl bg-black/[0.06] dark:bg-white/[0.07]" />
+        </div>
+        <div className="flex gap-2 overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-8 w-24 rounded-full bg-black/[0.06] dark:bg-white/[0.06] shrink-0" />
+          ))}
+        </div>
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-36 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/70 dark:border-white/[0.06]" />
+          ))}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen pb-32 max-w-7xl mx-auto px-4 sm:px-6 pt-6 font-sans">
+    <div className="min-h-screen pb-24 lg:pb-32 max-w-7xl mx-auto px-3 sm:px-6 pt-3 lg:pt-6 font-sans">
       
       {/* ── 1. CLEAN TOP HEADER ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-5 border-b border-zinc-200/70 dark:border-white/[0.06]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 lg:mb-8 pb-4 lg:pb-5 border-b border-zinc-200/70 dark:border-white/[0.06]">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
@@ -338,10 +390,96 @@ export default function ErrorLogPage() {
         </AppleCard>
       ) : (
         /* ── 3. MASTER-DETAIL TWO-COLUMN LAYOUT ────────────────────────── */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <>
+          {/* Mobile Horizontal Subject & Chapter Filter Strips (< lg) */}
+          <div className="lg:hidden space-y-2 mb-4 ui-chrome">
+            <div className="-mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              <button
+                type="button"
+                onClick={() => handleSelectSubject("All")}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                  activeSubject === "All"
+                    ? "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent shadow-xs"
+                    : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                }`}
+              >
+                All ({errors.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSubject("Bookmarked")}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                  activeSubject === "Bookmarked"
+                    ? "bg-amber-500 text-black border-transparent font-bold shadow-xs"
+                    : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                }`}
+              >
+                Saved ({errors.filter((e) => e.isMarkedReview).length})
+              </button>
+              {subjects.map((subj) => {
+                const count = errors.filter(
+                  (e) =>
+                    (e.question.chapter?.subject?.name ||
+                      e.question.subject?.name ||
+                      "Mixed") === subj
+                ).length;
+                if (count === 0) return null;
+                const isSelected = activeSubject === subj;
+                return (
+                  <button
+                    key={`mob-err-subj-${subj}`}
+                    type="button"
+                    onClick={() => handleSelectSubject(subj)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                      isSelected
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent shadow-xs"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    {subj} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {chaptersWithMistakes.length > 0 && (
+              <div className="-mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveChapter("All")}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                    activeChapter === "All"
+                      ? "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30 font-bold"
+                      : "bg-zinc-100 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-transparent"
+                  }`}
+                >
+                  All Chapters
+                </button>
+                {chaptersWithMistakes.map((ch) => {
+                  const isSelected = activeChapter === ch.name;
+                  return (
+                    <button
+                      key={`mob-err-ch-${ch.name}`}
+                      type="button"
+                      onClick={() => setActiveChapter(isSelected ? "All" : ch.name)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30 font-bold"
+                          : "bg-zinc-100 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-transparent"
+                      }`}
+                    >
+                      {ch.name} ({ch.count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
-          {/* ── LEFT COLUMN: FOCUSED SIDEBAR (Desktop) ─────────────────── */}
-          <aside className="lg:col-span-4 xl:col-span-3 space-y-4 lg:sticky lg:top-6">
+            {/* ── LEFT COLUMN: FOCUSED SIDEBAR (Desktop lg+ Only) ─────────── */}
+            <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 space-y-4 lg:sticky lg:top-6">
             
             {/* Subject Selector Card */}
             <AppleCard padding="sm" className="space-y-1">
@@ -649,71 +787,17 @@ export default function ErrorLogPage() {
                             />
                           </div>
 
-                          {/* Gemini AI Diagnostics */}
-                          {!isExplained ? (
-                            <AppleButton
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleExplain(log)}
-                              disabled={isCurrentlyExplaining}
-                              icon={<Sparkles className="w-3.5 h-3.5 text-emerald-500" />}
-                            >
-                              <span>
-                                {isCurrentlyExplaining
-                                  ? "Analyzing..."
-                                  : "Explain with Gemini AI"}
-                              </span>
-                            </AppleButton>
-                          ) : (
-                            <div className="space-y-2.5 pt-1">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
-                                <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-                                <span>AI Diagnostic Breakdown</span>
-                              </div>
-
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                <div className="bg-zinc-100/50 dark:bg-white/[0.02] border border-zinc-200/60 dark:border-white/[0.06] p-3 rounded-xl">
-                                  <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-1 font-semibold">
-                                    Core Concept
-                                  </p>
-                                  <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                                    {explanations[q.id].concept}
-                                  </p>
-                                </div>
-                                <div className="bg-zinc-100/50 dark:bg-white/[0.02] border border-zinc-200/60 dark:border-white/[0.06] p-3 rounded-xl">
-                                  <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-1 font-semibold">
-                                    Key Formula
-                                  </p>
-                                  <MathText
-                                    content={explanations[q.id].formula}
-                                    className="text-xs text-zinc-800 dark:text-zinc-200 font-mono"
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="bg-zinc-100/50 dark:bg-white/[0.02] border border-zinc-200/60 dark:border-white/[0.06] p-3 rounded-xl">
-                                <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-1 font-semibold">
-                                  Step-by-Step Derivation
-                                </p>
-                                <MathText
-                                  content={explanations[q.id].stepByStep}
-                                  className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed"
-                                />
-                              </div>
-
-                              {explanations[q.id].examTrick && (
-                                <div className="bg-amber-500/5 border border-amber-500/20 p-3 rounded-xl">
-                                  <p className="text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1 font-bold">
-                                    Speed Shortcut
-                                  </p>
-                                  <MathText
-                                    content={explanations[q.id].examTrick}
-                                    className="text-xs text-zinc-800 dark:text-zinc-200"
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          {/* Solution & AI Diagnostics */}
+                          <div className="pt-2">
+                            <UnifiedSolutionView
+                              explanation={explanations[q.id] || parseExplanation(q.aiExplanation) || (q.solutionHtml ? { solutionHtml: q.solutionHtml } : q.solution ? { text: q.solution } : null)}
+                              officialKey={{ label: q.correctAnswer }}
+                              isCorrect={false}
+                              isHealing={isCurrentlyExplaining}
+                              onRegenerate={() => handleExplain(log)}
+                              showQuestionStatus={false}
+                            />
+                          </div>
                         </div>
                       )}
                     </AppleCard>
@@ -724,6 +808,7 @@ export default function ErrorLogPage() {
           </main>
 
         </div>
+        </>
       )}
     </div>
   );

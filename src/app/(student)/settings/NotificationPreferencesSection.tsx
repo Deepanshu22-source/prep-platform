@@ -13,8 +13,9 @@ import {
   KeyRound,
   FileText,
   AlertCircle,
-  Plus,
-  Radio
+  Radio,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import {
@@ -55,6 +56,18 @@ export default function NotificationPreferencesSection() {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Collapsible disclosure for granular topics
+  const [showTopics, setShowTopics] = useState(false);
+
+  // Active topics count
+  const activeTopicsCount = [
+    notifyResults,
+    notifyAdmitCards,
+    notifyExamDates,
+    notifyAnswerKeys,
+    notifySyllabusChanges
+  ].filter(Boolean).length;
+
   // Central save helper for auto-persistence
   const persistPreferences = useCallback((overrides: {
     targetExams?: string[];
@@ -91,7 +104,7 @@ export default function NotificationPreferencesSection() {
           setTargetExam(examsToSave[0]);
         }
         setSavedSuccess(true);
-        setTimeout(() => setSavedSuccess(false), 2500);
+        setTimeout(() => setSavedSuccess(false), 2000);
       } else {
         setErrorMessage(res.error || "Failed to save alert preferences.");
       }
@@ -224,20 +237,26 @@ export default function NotificationPreferencesSection() {
   );
 
   return (
-    <div className="space-y-2">
-      {/* Group Header with subtle live status */}
+    <div className="space-y-4">
+      {/* Group Header with Status Indicator */}
       <div className="flex items-center justify-between px-1">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono flex items-center gap-1.5">
-          <Bell className="w-3.5 h-3.5 text-zinc-400" />
-          <span>Exam Alerts & Circulars</span>
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono flex items-center gap-1.5">
+            <Bell className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Real-time Exam Circulars</span>
+          </h3>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Instant admit card, answer key, and exam date notices.
+          </p>
         </div>
+
         {isPending ? (
           <span className="text-[10px] text-zinc-400 flex items-center gap-1 font-mono">
             <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
             Saving...
           </span>
         ) : savedSuccess ? (
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-mono font-semibold">
+          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-mono font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
             <Check className="w-3 h-3 text-emerald-500" />
             Saved
           </span>
@@ -245,193 +264,205 @@ export default function NotificationPreferencesSection() {
       </div>
 
       {errorMessage && (
-        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
+        <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
-        
-        {/* ── 1. TARGET EXAM GOALS ─────────────────────────────────────── */}
-        <div className="p-3.5 sm:p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-zinc-900 dark:text-white">
-              Targeted Exam Subscriptions
-            </label>
-            <span className="text-[10px] font-mono bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 px-2 py-0.5 rounded-full font-medium">
-              {targetExams.length} Active
-            </span>
-          </div>
-
-          {/* Active Chips */}
-          <div className="flex flex-wrap gap-1.5">
-            {targetExams.map((exam) => (
-              <span
-                key={exam}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs font-medium text-zinc-900 dark:text-white"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>{exam}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveExam(exam)}
-                  className="text-zinc-400 hover:text-rose-500 ml-0.5 p-0.5 cursor-pointer rounded transition-colors"
-                  title="Remove exam"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-
-          {/* Add Exam Selector */}
-          <div className="relative">
-            <select
-              className="w-full bg-zinc-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-xs text-zinc-700 dark:text-zinc-300 py-2 px-3 focus:outline-none cursor-pointer appearance-none"
-              onChange={(e) => {
-                if (e.target.value) {
-                  handleAddExam(e.target.value);
-                  e.target.value = "";
-                }
-              }}
-              defaultValue=""
-            >
-              <option value="" disabled className="bg-white text-zinc-900 dark:bg-[#0c0d14] dark:text-white">
-                + Add another exam to monitor...
-              </option>
-              {allAvailableExams
-                .filter((item) => !targetExams.includes(item.exam))
-                .map((item) => (
-                  <option key={item.exam} value={item.exam} className="bg-white text-zinc-900 dark:bg-[#0c0d14] dark:text-white">
-                    {item.exam} ({item.category})
-                  </option>
-                ))}
-            </select>
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400 text-xs">
-              ▾
-            </div>
-          </div>
+      {/* ── 1. TARGETED EXAMS INSET CARD ────────────────────────────────── */}
+      <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-semibold text-zinc-900 dark:text-white">
+            Monitored Exam Circulars
+          </label>
+          <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
+            {targetExams.length} Active
+          </span>
         </div>
 
-        {/* ── 2. DELIVERY CHANNELS (APPLE INSET LIST) ───────────────────── */}
-        <div className="divide-y divide-black/[0.04] dark:divide-white/[0.04]">
-          {/* Exam Pulse In-App Feed */}
-          <div className="flex items-center justify-between px-4 py-3 gap-3">
+        {/* Active Chips */}
+        <div className="flex flex-wrap gap-1.5">
+          {targetExams.map((exam) => (
+            <span
+              key={exam}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-xs font-medium text-zinc-900 dark:text-white"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span>{exam}</span>
+              <button
+                type="button"
+                onClick={() => handleRemoveExam(exam)}
+                className="text-zinc-400 hover:text-rose-500 ml-0.5 p-0.5 cursor-pointer rounded transition-colors"
+                title="Remove exam"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+
+        {/* Add Exam Selector */}
+        <div className="relative">
+          <select
+            className="w-full bg-zinc-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-xs text-zinc-700 dark:text-zinc-300 py-2.5 px-3 focus:outline-none cursor-pointer appearance-none hover:border-black/20 dark:hover:border-white/20 transition-colors"
+            onChange={(e) => {
+              if (e.target.value) {
+                handleAddExam(e.target.value);
+                e.target.value = "";
+              }
+            }}
+            defaultValue=""
+          >
+            <option value="" disabled className="bg-white text-zinc-900 dark:bg-[#0c0d14] dark:text-white">
+              + Add another exam to monitor...
+            </option>
+            {allAvailableExams
+              .filter((item) => !targetExams.includes(item.exam))
+              .map((item) => (
+                <option key={item.exam} value={item.exam} className="bg-white text-zinc-900 dark:bg-[#0c0d14] dark:text-white">
+                  {item.exam} ({item.category})
+                </option>
+              ))}
+          </select>
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400 text-xs">
+            ▾
+          </div>
+        </div>
+      </div>
+
+      {/* ── 2. DELIVERY CHANNELS INSET GROUP ────────────────────────────── */}
+      <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
+        {/* Exam Pulse In-App Feed */}
+        <div className="flex items-center justify-between px-4 py-3.5 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Radio className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Exam Pulse Feed</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Official verified circulars on your dashboard</div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !inAppEnabled;
+              setInAppEnabled(next);
+              persistPreferences({ inAppEnabled: next });
+            }}
+            className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+              inAppEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
+            }`}
+          >
+            <span
+              className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform block absolute top-0.5 ${
+                inAppEnabled ? "right-0.5" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Mobile Push */}
+        <div className="flex items-center justify-between px-4 py-3.5 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Mobile Push Alerts</div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                {pushPermission === "granted" ? "Active on device" : "Instant notification when circular drops"}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleTogglePush(!pushEnabled)}
+            className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+              pushEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
+            }`}
+          >
+            <span
+              className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform block absolute top-0.5 ${
+                pushEnabled ? "right-0.5" : "left-0.5"
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Email Alerts */}
+        <div className="px-4 py-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Radio className="w-3.5 h-3.5" />
+              <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Mail className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Exam Pulse Feed</div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Official circulars on dashboard</div>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Email Dispatch</div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Admit cards & results PDF dispatch</div>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => {
-                const next = !inAppEnabled;
-                setInAppEnabled(next);
-                persistPreferences({ inAppEnabled: next });
+                const next = !emailEnabled;
+                setEmailEnabled(next);
+                persistPreferences({ emailEnabled: next });
               }}
-              className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                inAppEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
+              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                emailEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
               }`}
             >
               <span
                 className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform block absolute top-0.5 ${
-                  inAppEnabled ? "right-0.5" : "left-0.5"
+                  emailEnabled ? "right-0.5" : "left-0.5"
                 }`}
               />
             </button>
           </div>
 
-          {/* Mobile Push */}
-          <div className="flex items-center justify-between px-4 py-3 gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                <Smartphone className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Mobile Push Alerts</div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  {pushPermission === "granted" ? "Active on device" : "Lockscreen circulars"}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleTogglePush(!pushEnabled)}
-              className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                pushEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
-              }`}
-            >
-              <span
-                className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform block absolute top-0.5 ${
-                  pushEnabled ? "right-0.5" : "left-0.5"
-                }`}
+          {emailEnabled && (
+            <div className="pt-1">
+              <input
+                type="email"
+                value={emailAddress}
+                onChange={(e) => setEmailAddress(e.target.value)}
+                onBlur={() => persistPreferences({ emailAddress })}
+                placeholder="Enter alert email address"
+                className="w-full bg-zinc-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl text-xs text-zinc-900 dark:text-zinc-100 py-2.5 px-3 focus:outline-none"
               />
-            </button>
-          </div>
-
-          {/* Email Alerts */}
-          <div className="px-4 py-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <Mail className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">Email Dispatch</div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">Direct admit card & results dispatch</div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !emailEnabled;
-                  setEmailEnabled(next);
-                  persistPreferences({ emailEnabled: next });
-                }}
-                className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                  emailEnabled ? "bg-emerald-500" : "bg-zinc-200 dark:bg-zinc-700"
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform block absolute top-0.5 ${
-                    emailEnabled ? "right-0.5" : "left-0.5"
-                  }`}
-                />
-              </button>
             </div>
-
-            {emailEnabled && (
-              <div className="pt-1">
-                <input
-                  type="email"
-                  value={emailAddress}
-                  onChange={(e) => {
-                    setEmailAddress(e.target.value);
-                  }}
-                  onBlur={() => persistPreferences({ emailAddress })}
-                  placeholder="Enter alert email address"
-                  className="w-full bg-zinc-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl text-xs text-zinc-900 dark:text-zinc-100 py-2 px-3 focus:outline-none"
-                />
-              </div>
-            )}
-          </div>
+          )}
         </div>
+      </div>
 
-        {/* ── 3. ALERT CATEGORIES (CLEAN COMPACT INSET ROWS) ─────────────── */}
-        <div className="p-3.5 sm:p-4 space-y-2">
-          <label className="text-xs font-semibold text-zinc-900 dark:text-white block">
-            Subscribed Alert Topics
-          </label>
+      {/* ── 3. COLLAPSIBLE TOPICS DISCLOSURE ─────────────────────────────── */}
+      <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowTopics(!showTopics)}
+          className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Alert Topics & Categories
+            </span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
+              {activeTopicsCount}/5 Active
+            </span>
+          </div>
+          <div className="flex items-center gap-1 text-xs text-zinc-400 font-medium">
+            <span>{showTopics ? "Hide" : "Customize"}</span>
+            {showTopics ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
 
-          <div className="space-y-1.5 pt-0.5">
+        {showTopics && (
+          <div className="border-t border-black/[0.04] dark:border-white/[0.04] divide-y divide-black/[0.03] dark:divide-white/[0.03] px-2 py-1">
             {/* Results */}
             <div 
               onClick={() => {
@@ -439,10 +470,10 @@ export default function NotificationPreferencesSection() {
                 setNotifyResults(next);
                 persistPreferences({ notifyResults: next });
               }}
-              className="flex items-center justify-between p-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between p-2.5 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Award className="w-4 h-4 text-emerald-500" />
+                <Award className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span className="text-xs text-zinc-800 dark:text-zinc-200 font-medium">Exam Results & Merit Lists</span>
               </div>
               <input
@@ -460,10 +491,10 @@ export default function NotificationPreferencesSection() {
                 setNotifyAdmitCards(next);
                 persistPreferences({ notifyAdmitCards: next });
               }}
-              className="flex items-center justify-between p-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between p-2.5 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Ticket className="w-4 h-4 text-amber-500" />
+                <Ticket className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="text-xs text-zinc-800 dark:text-zinc-200 font-medium">Admit Cards & City Intimation</span>
               </div>
               <input
@@ -481,10 +512,10 @@ export default function NotificationPreferencesSection() {
                 setNotifyExamDates(next);
                 persistPreferences({ notifyExamDates: next });
               }}
-              className="flex items-center justify-between p-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between p-2.5 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Calendar className="w-4 h-4 text-sky-500" />
+                <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
                 <span className="text-xs text-zinc-800 dark:text-zinc-200 font-medium">Exam Dates & Shift Timelines</span>
               </div>
               <input
@@ -502,10 +533,10 @@ export default function NotificationPreferencesSection() {
                 setNotifyAnswerKeys(next);
                 persistPreferences({ notifyAnswerKeys: next });
               }}
-              className="flex items-center justify-between p-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between p-2.5 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <KeyRound className="w-4 h-4 text-purple-500" />
+                <KeyRound className="w-4 h-4 text-purple-500 shrink-0" />
                 <span className="text-xs text-zinc-800 dark:text-zinc-200 font-medium">Official Answer Keys & Objections</span>
               </div>
               <input
@@ -523,10 +554,10 @@ export default function NotificationPreferencesSection() {
                 setNotifySyllabusChanges(next);
                 persistPreferences({ notifySyllabusChanges: next });
               }}
-              className="flex items-center justify-between p-2 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              className="flex items-center justify-between p-2.5 rounded-xl hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <FileText className="w-4 h-4 text-rose-500" />
+                <FileText className="w-4 h-4 text-rose-500 shrink-0" />
                 <span className="text-xs text-zinc-800 dark:text-zinc-200 font-medium">Syllabus Rationalization & Corrigendums</span>
               </div>
               <input
@@ -537,8 +568,7 @@ export default function NotificationPreferencesSection() {
               />
             </div>
           </div>
-        </div>
-
+        )}
       </div>
     </div>
   );

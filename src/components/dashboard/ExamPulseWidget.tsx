@@ -1,17 +1,19 @@
 "use client";
 
 import React, { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   Radio,
   ExternalLink,
-  CheckCircle2,
-  RefreshCw,
+  ChevronDown,
+  ChevronUp,
   FileText,
   Calendar,
-  AlertCircle,
-  ChevronRight,
+  Sparkles,
+  ArrowRight,
+  ShieldCheck,
 } from "lucide-react";
-import { AppleCard, AppleBadge } from "@/components/ui";
+import { AppleBadge } from "@/components/ui";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 
 interface ExamUpdateItem {
@@ -31,9 +33,9 @@ interface ExamUpdateItem {
 interface ExamPulseWidgetProps {
   targetExam?: string;
   className?: string;
+  defaultExpanded?: boolean;
 }
 
-// Map update types to AppleBadge variants and readable labels
 function getUpdateTypeBadge(type: string): {
   label: string;
   variant: "rose" | "amber" | "sky" | "purple" | "emerald" | "neutral";
@@ -72,14 +74,18 @@ function formatDate(dateValue: Date | string | null | undefined): string {
   return date.toLocaleDateString("en-IN", {
     month: "short",
     day: "numeric",
-    year: "numeric",
   });
 }
 
-export default function ExamPulseWidget({ targetExam, className = "" }: ExamPulseWidgetProps) {
+export default function ExamPulseWidget({
+  targetExam,
+  className = "",
+  defaultExpanded = false,
+}: ExamPulseWidgetProps) {
   const [updates, setUpdates] = useState<ExamUpdateItem[]>([]);
   const [streamLabel, setStreamLabel] = useState<string>("Target Exam");
   const [loading, setLoading] = useState<boolean>(true);
+  const [isExpanded, setIsExpanded] = useState<boolean>(defaultExpanded);
   const [isPending, startTransition] = useTransition();
 
   const fetchUpdates = (exam?: string) => {
@@ -106,158 +112,177 @@ export default function ExamPulseWidget({ targetExam, className = "" }: ExamPuls
     fetchUpdates(targetExam);
   }, [targetExam]);
 
-  return (
-    <AppleCard
-      variant="default"
-      padding="none"
-      className={`overflow-hidden border border-zinc-200/90 dark:border-white/[0.08] shadow-[0_2px_8px_rgba(0,0,0,0.03)] dark:shadow-none ${className}`}
-    >
-      {/* ── HEADER ── */}
-      <div className="p-5 sm:p-6 pb-4 border-b border-zinc-100 dark:border-white/[0.06] bg-zinc-50/60 dark:bg-white/[0.01]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Radio className="w-4 h-4 animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                  Exam Pulse
-                </h3>
-                <AppleBadge variant="emerald" size="sm" dot>
-                  {streamLabel}
-                </AppleBadge>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Official notices verified & filtered exclusively for your target stream
-              </p>
-            </div>
-          </div>
+  // Loading state skeleton (compact bar)
+  if (loading) {
+    return (
+      <div className={`p-3 rounded-2xl bg-zinc-50/80 dark:bg-white/[0.02] border border-zinc-200/70 dark:border-white/[0.06] flex items-center justify-between gap-3 animate-pulse ${className}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-white/20" />
+          <div className="w-24 h-4 bg-zinc-200 dark:bg-white/10 rounded-md" />
+          <div className="w-48 h-3.5 bg-zinc-200 dark:bg-white/10 rounded hidden sm:block" />
+        </div>
+        <div className="w-16 h-6 bg-zinc-200 dark:bg-white/10 rounded-lg shrink-0" />
+      </div>
+    );
+  }
 
-          {/* Sync indicator + Refresh button */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.05] text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-              </span>
-              <span>Live Synced</span>
-            </span>
-            <button
-              onClick={() => fetchUpdates(targetExam)}
-              disabled={loading || isPending}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50 cursor-pointer"
-              title="Refresh Exam Pulse"
-              aria-label="Refresh updates"
+  // Zero updates state (calm, reassuring status)
+  if (updates.length === 0) {
+    return (
+      <div className={`px-4 py-2.5 rounded-2xl bg-zinc-50/80 dark:bg-white/[0.02] border border-zinc-200/70 dark:border-white/[0.05] flex items-center justify-between gap-3 text-xs font-sans ${className}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="relative flex h-2 w-2 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+          </span>
+          <span className="text-zinc-600 dark:text-zinc-400 truncate">
+            <strong className="text-zinc-900 dark:text-zinc-200 font-semibold">{streamLabel} Pulse:</strong> All quiet on official portals. Zero urgent notices in last 48h.
+          </span>
+        </div>
+        <Link
+          href={`/updates?category=${encodeURIComponent(streamLabel)}`}
+          className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors shrink-0 flex items-center gap-1 cursor-pointer"
+        >
+          <span>All Bulletins</span>
+          <ArrowRight className="w-3 h-3" />
+        </Link>
+      </div>
+    );
+  }
+
+  const primaryNotice = updates[0];
+  const primaryBadge = getUpdateTypeBadge(primaryNotice.updateType);
+  const isUrgent =
+    primaryNotice.updateType === "ADMIT_CARD" ||
+    primaryNotice.updateType === "EXAM_DATE" ||
+    primaryNotice.updateType === "RESULT";
+
+  return (
+    <div
+      className={`rounded-2xl transition-all duration-200 overflow-hidden font-sans border shadow-xs ${
+        isUrgent
+          ? "bg-amber-500/[0.04] dark:bg-amber-500/[0.06] border-amber-500/25 dark:border-amber-500/30"
+          : "bg-white dark:bg-[#12131A] border-zinc-200/80 dark:border-white/[0.07]"
+      } ${className}`}
+    >
+      {/* ── 1. COMPACT HERO BAR (Always Visible) ── */}
+      <div className="p-3 sm:p-3.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+        {/* Left: Stream Indicator & Headline */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span
+              className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                isUrgent ? "bg-amber-400" : "bg-emerald-400"
+              }`}
+            />
+            <span
+              className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                isUrgent ? "bg-amber-500" : "bg-emerald-500"
+              }`}
+            />
+          </span>
+
+          <AppleBadge variant={primaryBadge.variant} size="sm">
+            {primaryBadge.label}
+          </AppleBadge>
+
+          <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+            {primaryNotice.title}
+          </span>
+
+          <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 shrink-0 hidden md:inline">
+            • {formatDate(primaryNotice.publishedAt || primaryNotice.detectedAt)}
+          </span>
+        </div>
+
+        {/* Right: Quick Actions */}
+        <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+          {primaryNotice.officialUrl && (
+            <a
+              href={primaryNotice.officialUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${loading || isPending ? "animate-spin" : ""}`}
-              />
+              <FileText className="w-3 h-3 text-zinc-500" />
+              <span>Official PDF</span>
+              <ExternalLink className="w-2.5 h-2.5 opacity-60" />
+            </a>
+          )}
+
+          {updates.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white bg-transparent hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              <span>{isExpanded ? "Hide" : `${updates.length} Notices`}</span>
+              {isExpanded ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
             </button>
-          </div>
+          )}
+
+          <Link
+            href={`/updates?category=${encodeURIComponent(streamLabel)}`}
+            className="text-xs font-semibold text-emerald-600 hover:text-emerald-500 dark:text-emerald-400 px-2 py-1 transition-colors flex items-center gap-1"
+            title={`View full ${streamLabel} timeline`}
+          >
+            <span className="hidden xs:inline">Feed</span>
+            <ArrowRight className="w-3 h-3" />
+          </Link>
         </div>
       </div>
 
-      {/* ── BODY: LIST OR EMPTY STATE ── */}
-      <div className="p-4 sm:p-5">
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="p-3.5 rounded-xl border border-zinc-100 dark:border-white/[0.04] bg-zinc-50/50 dark:bg-white/[0.02] animate-pulse space-y-2"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="w-16 h-4 bg-zinc-200 dark:bg-white/[0.08] rounded-full" />
-                  <div className="w-20 h-3 bg-zinc-200 dark:bg-white/[0.06] rounded" />
-                </div>
-                <div className="w-3/4 h-4 bg-zinc-200 dark:bg-white/[0.08] rounded" />
-              </div>
-            ))}
+      {/* ── 2. EXPANDED ACCORDION: Additional Goal Notices ── */}
+      {isExpanded && updates.length > 1 && (
+        <div className="px-3.5 pb-3.5 pt-1 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 pb-1">
+            <span>Official Circulars for {streamLabel}</span>
+            <span>Anti-Spam Verified ✓</span>
           </div>
-        ) : updates.length === 0 ? (
-          /* Zero-Spam Clean State */
-          <div className="py-8 px-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-3">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-1">
-              All quiet on official portals
-            </h4>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-              No new circulars or urgent admit cards issued for{" "}
-              <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                {streamLabel}
-              </span>{" "}
-              in the last 48 hours. Sentinel actively monitors official portals every 15 minutes.
-            </p>
-          </div>
-        ) : (
-          /* List of Updates */
-          <div className="space-y-2.5">
-            {updates.map((item) => {
+
+          <div className="space-y-2">
+            {updates.slice(1).map((item) => {
               const badge = getUpdateTypeBadge(item.updateType);
               return (
                 <div
                   key={item.id}
-                  className="group relative p-3.5 sm:p-4 rounded-xl border border-zinc-200/70 dark:border-white/[0.06] bg-white dark:bg-[#151620] hover:border-zinc-300 dark:hover:border-white/15 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.04] dark:border-white/[0.04] flex items-center justify-between gap-3 hover:border-black/[0.08] dark:hover:border-white/10 transition-colors"
                 >
-                  <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <div className="space-y-0.5 flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <AppleBadge variant={badge.variant} size="sm">
                         {badge.label}
                       </AppleBadge>
-                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500 font-mono flex items-center gap-1">
-                        <Calendar className="w-3 h-3" />
+                      <span className="text-[10px] font-mono text-zinc-400">
                         {formatDate(item.publishedAt || item.detectedAt)}
                       </span>
-                      {item.sourcePortal && (
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate max-w-[150px]">
-                          via {item.sourcePortal}
-                        </span>
-                      )}
                     </div>
-
-                    <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors line-clamp-2 leading-snug">
+                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
                       {item.title}
-                    </h4>
-
-                    {item.summaryEn && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1">
-                        {item.summaryEn}
-                      </p>
-                    )}
+                    </p>
                   </div>
 
-                  {/* Direct Link to Official Document */}
                   {item.officialUrl && (
                     <a
                       href={item.officialUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-xs font-medium text-zinc-700 dark:text-zinc-200 shrink-0 transition-colors cursor-pointer self-start sm:self-center"
+                      className="px-2 py-1 rounded-md text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 shrink-0 transition-colors inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-                      <span>Official PDF</span>
-                      <ExternalLink className="w-3 h-3 text-zinc-400" />
+                      <span>PDF</span>
+                      <ExternalLink className="w-2.5 h-2.5 opacity-60" />
                     </a>
                   )}
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
-
-      {/* ── FOOTER HINT ── */}
-      <div className="px-5 py-3 border-t border-zinc-100 dark:border-white/[0.04] bg-zinc-50/40 dark:bg-white/[0.01] flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-        <span>
-          Showing filtered bulletins for: <span className="font-semibold text-zinc-700 dark:text-zinc-300">{streamLabel}</span>
-        </span>
-        <span className="hidden sm:inline text-zinc-400 dark:text-zinc-500 font-mono">
-          Anti-Spam Verified ✓
-        </span>
-      </div>
-    </AppleCard>
+        </div>
+      )}
+    </div>
   );
 }

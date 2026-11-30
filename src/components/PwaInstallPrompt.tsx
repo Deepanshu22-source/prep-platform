@@ -113,7 +113,7 @@ export default function PwaInstallPrompt() {
   }
 
   return (
-    <div className="fixed bottom-20 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="bg-zinc-950/95 dark:bg-[#12131A]/95 backdrop-blur-xl border border-zinc-800 dark:border-white/10 p-4 rounded-2xl shadow-2xl flex flex-col gap-3">
         
         <div className="flex items-center justify-between gap-3">

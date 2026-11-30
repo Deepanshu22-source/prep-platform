@@ -3,7 +3,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/context/UserContext";
-import { getLibraryData } from "@/actions/library";
+import { getLibraryData, getUserChapterProgressAction } from "@/actions/library";
 import { isBoardExam } from "@/lib/boardExam";
 import { hasClassLevelCurriculum } from "@/lib/ncertTaxonomy";
 import { 
@@ -36,6 +36,7 @@ import DownloadPaperModal from "@/components/exam/DownloadPaperModal";
 import ChapterSprintModal from "@/components/exam/ChapterSprintModal";
 import ChapterQuestionsView from "@/components/exam/ChapterQuestionsView";
 import { EXAM_CATEGORIES } from "@/components/SearchableDropdown";
+import { triggerHaptic } from "@/lib/haptics";
 
 function getPhaseSiblings(currentExam: string) {
   if (!currentExam) return [];
@@ -162,21 +163,64 @@ const clientTaxonomyCache = new Map<string, any>();
 
 export default function LibraryPage() {
   const router = useRouter();
-  const { targetExam, setTargetExam } = useUser();
+  const { user, targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
   const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
   const [selectedYearFilter, setSelectedYearFilter] = useState<number | "ALL">("ALL");
   const [selectedFullSubjectFilter, setSelectedFullSubjectFilter] = useState<string | "ALL">("ALL");
   
-  const [dbChapters, setDbChapters] = useState<any[]>([]);
-  const [examMeta, setExamMeta] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [dbChapters, setDbChapters] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlExam = urlParams.get("exam");
+        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
+        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed?.chapters?.length > 0) return parsed.chapters;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [examMeta, setExamMeta] = useState<any>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlExam = urlParams.get("exam");
+        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
+        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed?.examMeta) return parsed.examMeta;
+        }
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlExam = urlParams.get("exam");
+        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
+        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed?.chapters?.length > 0) return false;
+        }
+      } catch {}
+    }
+    return true;
+  });
   const [expandedSubject, setExpandedSubject] = useState<string | null>(null);
 
   // High-Yield MARKS Filters
   const [classFilter, setClassFilter] = useState<"ALL" | 11 | 12>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS" | "REDUCED" | "REMOVED">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchExpanded, setSearchExpanded] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<"DEFAULT" | "WEIGHTAGE" | "ALPHA">("DEFAULT");
   const [showWeightage, setShowWeightage] = useState<boolean>(true);
 
@@ -186,6 +230,7 @@ export default function LibraryPage() {
   // Reset search and filters when switching mode
   useEffect(() => {
     setSearchQuery("");
+    setSearchExpanded(false);
   }, [activeMode]);
 
   // Saved chapter progress loaded from localStorage
@@ -206,6 +251,21 @@ export default function LibraryPage() {
     questionCount: number;
   } | null>(null);
 
+  // Progressive Chrome Collapse (Depth 3): collapse left rail on desktop & reclaim mobile header
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("prep:chapter-depth", {
+        detail: { active: Boolean(selectedChapterView) },
+      })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("prep:chapter-depth", { detail: { active: false } })
+      );
+    };
+  }, [selectedChapterView]);
+
   // Sync targetExam from URL query parameter
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -220,24 +280,73 @@ export default function LibraryPage() {
     }
   }, [targetExam, setTargetExam]);
 
-  // Load progress for chapters from localStorage
+  // Support direct chapter deep linking via ?chapterId= or ?chapter=
+  useEffect(() => {
+    if (typeof window === "undefined" || dbChapters.length === 0 || selectedChapterView) return;
+    const params = new URLSearchParams(window.location.search);
+    const chParam = params.get("chapterId") || params.get("chapter");
+    if (chParam) {
+      const cleanParam = decodeURIComponent(chParam).toLowerCase().trim();
+      const match = dbChapters.find(
+        (c) => c.id === chParam || c.name.toLowerCase().trim() === cleanParam
+      );
+      if (match) {
+        setSelectedChapterView({
+          id: match.id,
+          name: match.name,
+          subject: match.subject || "General",
+          questionCount: match.questionCount || 0,
+        });
+      }
+    }
+  }, [dbChapters, selectedChapterView]);
+
+  // Load progress for chapters from localStorage + sync cross-device Postgres Telemetry
   useEffect(() => {
     if (typeof window === "undefined" || dbChapters.length === 0) return;
+
+    const mergedMap: Record<string, { solved: number; total?: number; correct?: number; incorrect?: number; lastOffset?: number; lastQuestionIndex?: number }> = {};
     try {
-      const map: Record<string, { solved: number; total?: number }> = {};
       for (const item of dbChapters) {
         if (!item.id || item.id === "full-exam" || item.id.startsWith("section-")) continue;
         const raw = localStorage.getItem(`pp_ch_progress_${item.id}`);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed.solved === "number") {
-            map[item.id] = parsed;
+            mergedMap[item.id] = parsed;
           }
         }
       }
-      setSavedProgressMap(map);
+      setSavedProgressMap(mergedMap);
     } catch {}
-  }, [dbChapters]);
+
+    let isCancelled = false;
+    const activeUserId = user?.id || "f6c6049b-547c-4726-a892-701bb022baf2";
+    getUserChapterProgressAction(activeUserId, targetExam)
+      .then((res) => {
+        if (isCancelled || !res?.success || !res.progressMap) return;
+        setSavedProgressMap((prev) => {
+          const next = { ...prev };
+          Object.entries(res.progressMap).forEach(([chId, dbProg]) => {
+            const local = next[chId];
+            if (!local || dbProg.solved > (local.solved || 0)) {
+              next[chId] = {
+                ...local,
+                solved: dbProg.solved,
+                correct: dbProg.correct,
+                incorrect: dbProg.incorrect,
+              };
+            }
+          });
+          return next;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [dbChapters, user?.id, targetExam]);
 
   // State for paper download modal
   const [downloadModalData, setDownloadModalData] = useState<{
@@ -264,7 +373,7 @@ export default function LibraryPage() {
   useEffect(() => {
     if (!targetExam) return;
 
-    // 1. Instant 0ms RAM / Session Cache Lookup
+    // 1. Instant 0ms RAM / LocalStorage Cache Lookup
     const ram = clientTaxonomyCache.get(targetExam);
     if (ram && ram.chapters && ram.chapters.length > 0) {
       setDbChapters(ram.chapters);
@@ -272,7 +381,7 @@ export default function LibraryPage() {
       setLoading(false);
     } else if (typeof window !== "undefined") {
       try {
-        const raw = sessionStorage.getItem(`prepplatform_lib_v5_${targetExam}`);
+        const raw = localStorage.getItem(`prepplatform_lib_v10_${targetExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${targetExam}`);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && parsed.chapters && parsed.chapters.length > 0) {
@@ -285,7 +394,7 @@ export default function LibraryPage() {
       } catch {}
     }
 
-    // 2. Fresh background fetch to keep data live
+    // 2. Fresh background fetch (SWR) to keep data live without blocking UI
     let isCancelled = false;
     async function fetchData() {
       try {
@@ -298,7 +407,8 @@ export default function LibraryPage() {
           setLoading(false);
           if (typeof window !== "undefined") {
             try {
-              sessionStorage.setItem(`prepplatform_lib_v5_${targetExam}`, JSON.stringify(payload));
+              localStorage.setItem(`prepplatform_lib_v10_${targetExam}`, JSON.stringify(payload));
+              sessionStorage.setItem(`prepplatform_lib_v10_${targetExam}`, JSON.stringify(payload));
             } catch {}
           }
         }
@@ -315,11 +425,39 @@ export default function LibraryPage() {
     };
   }, [targetExam]);
 
-  // Handle phase switch
+  // Handle phase switch with instant cache lookup
   function handlePhaseSwitch(p: { name: string; label: string; active: boolean }) {
     if (p.active) return;
     setTargetExam(p.name);
-    setLoading(true);
+    
+    // Check if new phase has cache in RAM or localStorage
+    const ram = clientTaxonomyCache.get(p.name);
+    if (ram?.chapters?.length > 0) {
+      setDbChapters(ram.chapters);
+      setExamMeta(ram.examMeta);
+      setLoading(false);
+    } else if (typeof window !== "undefined") {
+      try {
+        const local = localStorage.getItem(`prepplatform_lib_v10_${p.name}`);
+        if (local) {
+          const parsed = JSON.parse(local);
+          if (parsed?.chapters?.length > 0) {
+            setDbChapters(parsed.chapters);
+            setExamMeta(parsed.examMeta);
+            setLoading(false);
+          } else {
+            setLoading(true);
+          }
+        } else {
+          setLoading(true);
+        }
+      } catch {
+        setLoading(true);
+      }
+    } else {
+      setLoading(true);
+    }
+
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("exam", p.name);
@@ -468,6 +606,26 @@ export default function LibraryPage() {
     return subjectNames[0] || null;
   }, [expandedSubject, subjectNames]);
 
+  // Clean short subject name for MARKS-style action pills (e.g. "Phy", "Chem", "Math", "Quant")
+  const shortSubjectName = useMemo(() => {
+    if (!effectiveSubject) return "Subject";
+    const map: Record<string, string> = {
+      "Physics": "Phy",
+      "Chemistry": "Chem",
+      "Mathematics": "Math",
+      "Maths": "Math",
+      "Biology": "Bio",
+      "Quantitative Aptitude": "Quant",
+      "General Intelligence & Reasoning": "Reasoning",
+      "Reasoning": "Reasoning",
+      "English Language": "English",
+      "English": "English",
+      "General Awareness": "GA",
+      "General Knowledge": "GK",
+    };
+    return map[effectiveSubject] || effectiveSubject;
+  }, [effectiveSubject]);
+
   // Automatically sync state when subject list initializes
   useEffect(() => {
     if (subjectNames.length > 0 && (!expandedSubject || !subjectNames.includes(expandedSubject))) {
@@ -592,7 +750,7 @@ export default function LibraryPage() {
   }
 
   return (
-    <div className="min-h-screen pb-32 px-4 sm:px-6 pt-5 max-w-7xl mx-auto font-sans antialiased">
+    <div className="min-h-screen pb-20 sm:pb-28 px-3.5 sm:px-6 pt-3 sm:pt-5 max-w-7xl mx-auto font-sans antialiased">
       
       {/* ── 1. TOP HEADER & INSTANT PHASE SWITCHER (CLEAN & UNCLUTTERED) ── */}
       <div className="mb-4 sm:mb-6 flex items-center justify-between gap-2 sm:gap-3 pb-3 sm:pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
@@ -1036,7 +1194,7 @@ export default function LibraryPage() {
         {/* ================================================================ */}
         {/* RIGHT COLUMN: FULL PAPERS WORKSTATION OR CHAPTER WORKSTATION      */}
         {/* ================================================================ */}
-        <main className="space-y-4 min-w-0">
+        <main className="space-y-4 min-w-0 pb-24 sm:pb-20">
           
           {activeMode === "FULL" ? (
             /* ───────────────────────────────────────────────────────────── */
@@ -1044,43 +1202,65 @@ export default function LibraryPage() {
             /* ───────────────────────────────────────────────────────────── */
             <>
               {/* Full Papers Workstation Header & Search/Sort */}
-              <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-2.5">
-                {/* Desktop: Title & Search in one row; Mobile: Search is top row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <h2 className="hidden sm:flex text-sm sm:text-base font-bold text-zinc-900 dark:text-white items-center gap-2 truncate">
+              <div className="-mx-3.5 sm:mx-0 p-3 sm:p-4 bg-white dark:bg-[#060813] sm:dark:bg-[#0c0d14] border-y sm:border border-zinc-200/80 dark:border-white/[0.08] sm:rounded-2xl shadow-xs space-y-2.5">
+                {/* Collapsible Search Header Row (Matching MARKS Chapter Header) */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white flex items-center gap-2 truncate">
                     <span>
                       {selectedYearFilter !== "ALL"
                         ? `${selectedYearFilter} Official Shifts`
                         : selectedFullSubjectFilter !== "ALL"
                         ? `${selectedFullSubjectFilter} Official Papers`
-                        : "Official Full Papers & Shifts"}
+                        : "Official Full Papers"}
                     </span>
                     <span className="text-xs font-mono font-normal text-zinc-400 dark:text-zinc-500">
-                      ({filteredFullPapers.length} Papers)
+                      ({filteredFullPapers.length})
                     </span>
                   </h2>
 
-                  {/* Search Bar (Full width on mobile, sleek on desktop) */}
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={`Search shifts (e.g. 19 Sept, Shift 2)...`}
-                      className="w-full pl-8 pr-8 py-2 sm:py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
-                    />
-                    {searchQuery && (
+                  {searchExpanded || searchQuery ? (
+                    <div className="relative w-44 sm:w-64 animate-in fade-in duration-150">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search shifts (e.g. Shift 2)..."
+                        className="w-full pl-8 pr-8 py-1.5 text-xs rounded-full bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/80 dark:border-white/[0.1] text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-all"
+                      />
                       <button
                         type="button"
-                        onClick={() => setSearchQuery("")}
+                        onClick={() => {
+                          setSearchQuery("");
+                          setSearchExpanded(false);
+                        }}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                        title="Clear search"
+                        title="Close search"
                       >
                         <X className="w-3 h-3" />
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        href="/vault"
+                        onClick={() => triggerHaptic("light")}
+                        className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                        title="Saved Bookmarks Vault"
+                      >
+                        <Bookmark className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setSearchExpanded(true)}
+                        aria-label="Search shift papers"
+                        className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Filter Controls Row: Clean Year Dropdown + Board Subject Dropdown + Sort */}
@@ -1209,7 +1389,7 @@ export default function LibraryPage() {
                   </button>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
+                <div className="-mx-3.5 sm:mx-0 border-y sm:border border-zinc-200/80 dark:border-white/[0.08] sm:rounded-2xl bg-white dark:bg-[#060813] sm:dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
                   {filteredFullPapers.map((paper, idx) => {
                     const qCount = paper.questionCount || 100;
                     const durationText = getExamDuration(targetExam || "", qCount);
@@ -1314,9 +1494,10 @@ export default function LibraryPage() {
             /* ───────────────────────────────────────────────────────────── */
             <>
               {/* Workstation Header & Search (Sleek Apple Unified Toolbar) */}
-              <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <h2 className="hidden sm:flex text-sm sm:text-base font-bold text-zinc-900 dark:text-white items-center gap-1.5 truncate">
+              <div className="-mx-3.5 sm:mx-0 p-3 sm:p-4 bg-white dark:bg-[#060813] sm:dark:bg-[#0c0d14] border-y sm:border border-zinc-200/80 dark:border-white/[0.08] sm:rounded-2xl shadow-xs space-y-2.5">
+                {/* Collapsible MARKS Search Bar Header Row */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
                     <span>
                       {loading && dbChapters.length === 0
                         ? "Loading Chapters..."
@@ -1328,32 +1509,54 @@ export default function LibraryPage() {
                       {loading && dbChapters.length === 0 ? (
                         <span className="inline-block w-8 h-3.5 bg-zinc-200 dark:bg-white/[0.08] rounded animate-pulse align-middle" />
                       ) : (
-                        `(${activeSubjectChapters.length} ${activeMode === "SECTIONAL" ? "Tests" : "Chapters"})`
+                        `(${activeSubjectChapters.length})`
                       )}
                     </span>
                   </h2>
 
-                  {/* Instant Search Bar (Full width on mobile, sleek on desktop) */}
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={`Search ${effectiveSubject ? effectiveSubject + ' ' : ''}chapters...`}
-                      className="w-full pl-8 pr-8 py-2 sm:py-1.5 text-xs rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-transparent focus:border-zinc-300 dark:focus:border-white/20 text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none transition-all"
-                    />
-                    {searchQuery && (
+                  {searchExpanded || searchQuery ? (
+                    <div className="relative w-44 sm:w-64 animate-in fade-in duration-150">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={`Search ${effectiveSubject ? effectiveSubject + " " : ""}chapters...`}
+                        className="w-full pl-8 pr-8 py-1.5 text-xs rounded-full bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/80 dark:border-white/[0.1] text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-all"
+                      />
                       <button
                         type="button"
-                        onClick={() => setSearchQuery("")}
+                        onClick={() => {
+                          setSearchQuery("");
+                          setSearchExpanded(false);
+                        }}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                        title="Clear search"
+                        title="Close search"
                       >
                         <X className="w-3 h-3" />
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        href="/vault"
+                        onClick={() => triggerHaptic("light")}
+                        className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                        title="Saved Bookmarks Vault"
+                      >
+                        <Bookmark className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setSearchExpanded(true)}
+                        aria-label="Search chapters"
+                        className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Filter Strip */}
@@ -1480,7 +1683,7 @@ export default function LibraryPage() {
                       questionCount: resumeChapter.questionCount || 50,
                     });
                   }}
-                  className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
+                  className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer flex items-center justify-between gap-3 group shadow-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold group-hover:scale-105 transition-transform">
@@ -1527,7 +1730,7 @@ export default function LibraryPage() {
                   </p>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
+                <div className="-mx-3.5 sm:mx-0 border-y sm:border border-zinc-200/80 dark:border-white/[0.08] sm:rounded-2xl bg-white dark:bg-[#060813] sm:dark:bg-[#0c0d14] divide-y divide-zinc-100 dark:divide-white/[0.04] overflow-hidden shadow-xs">
                   {activeSubjectChapters.map((chap, idx) => {
                     const solvedCount = savedProgressMap[chap.id]?.solved || 0;
                     const totalQ = chap.questionCount || 50;
@@ -1587,6 +1790,19 @@ export default function LibraryPage() {
                                 </span>
                               )}
                             </div>
+
+                            {showWeightage && (w.y2026 > 0 || w.y2025 > 0) && (
+                              <div className="flex md:hidden items-center gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
+                                {w.y2026 > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-600 dark:text-zinc-300">
+                                    <span>2026: {w.y2026} Qs</span>
+                                    {w.trend === "UP" && <TrendingUp className="w-2.5 h-2.5 text-emerald-500" />}
+                                    {w.trend === "DOWN" && <TrendingDown className="w-2.5 h-2.5 text-rose-500" />}
+                                  </span>
+                                )}
+                                {w.y2025 > 0 && <span>2025: {w.y2025} Qs</span>}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -1677,23 +1893,6 @@ export default function LibraryPage() {
             </>
           )}
 
-          {/* Floating Action Bar (MARKS style bottom pills) */}
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Link
-              href={`/bookmarks?subject=${encodeURIComponent(effectiveSubject || "")}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 shadow-xs transition-colors"
-            >
-              <Bookmark className="w-3.5 h-3.5 text-blue-500" />
-              <span>{activeMode === "FULL" ? "Full Mock Bookmarks" : `${effectiveSubject || "Subject"} Bookmarks`}</span>
-            </Link>
-            <Link
-              href={`/results?subject=${encodeURIComponent(effectiveSubject || "")}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 shadow-xs transition-colors"
-            >
-              <BarChart2 className="w-3.5 h-3.5 text-teal-500" />
-              <span>{activeMode === "FULL" ? "Test Series Analysis" : `${effectiveSubject || "Subject"} Analysis`}</span>
-            </Link>
-          </div>
         </main>
       </div>
 

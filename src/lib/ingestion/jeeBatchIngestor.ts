@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { prisma } from "../prisma";
 import { QuestionType, Difficulty } from "@prisma/client";
+import { resolveBatchToCanonicalPhaseTaxonomy } from "./adminTaxonomyNormalizer";
 
 const DOWNLOADS_DIR = "/Users/deepanshugupta/Downloads";
 
@@ -140,32 +141,51 @@ export async function ingestSingleJeeShift(
       };
     }
 
-    // 4. Prepare questions for insertion
+    // 4. Prepare & canonicalize questions against existing JEE syllabus before insertion
+    const resolvedTax = await resolveBatchToCanonicalPhaseTaxonomy(
+      prisma,
+      examPhase.id,
+      raw.map((q: any) => ({
+        subject: q.subject || "General",
+        section: null,
+        chapter: q.chapter || "General Practice",
+        text: q.question || "",
+        optA: Array.isArray(q.options) ? q.options[0]?.text || null : null,
+        optB: Array.isArray(q.options) ? q.options[1]?.text || null : null,
+        optC: Array.isArray(q.options) ? q.options[2]?.text || null : null,
+        optD: Array.isArray(q.options) ? q.options[3]?.text || null : null,
+      }))
+    );
+
     const questionsToInsert: any[] = [];
 
-    for (const q of raw) {
-      // Determine Subject
-      const rawSub = (q.subject || "General").trim();
-      let subject = subjectMap.get(rawSub.toLowerCase());
-      if (!subject) {
-        subject = await prisma.subject.create({
-          data: { name: rawSub, examPhaseId: examPhase.id },
-        });
-        subjectMap.set(rawSub.toLowerCase(), subject);
-      }
+    for (let qi = 0; qi < raw.length; qi++) {
+      const q = raw[qi];
+      const tax = resolvedTax[qi];
+      let targetSubjectId = tax?.subjectId || "";
+      let targetChapterId = tax?.chapterId || "";
 
-      // Determine Chapter
-      const rawChap = (q.chapter || "General Practice").trim();
-      const chapKey = `${rawSub.toLowerCase()}::${rawChap.toLowerCase()}`;
-      let chapter = chapterMap.get(chapKey);
-      if (!chapter) {
-        chapter = await prisma.chapter.create({
-          data: {
-            name: rawChap,
-            subjectId: subject.id,
-          },
-        });
-        chapterMap.set(chapKey, chapter);
+      if (!targetSubjectId || !targetChapterId) {
+        const rawSub = (q.subject || "General").trim();
+        let subject = subjectMap.get(rawSub.toLowerCase());
+        if (!subject) {
+          subject = await prisma.subject.create({
+            data: { name: rawSub, examPhaseId: examPhase.id },
+          });
+          subjectMap.set(rawSub.toLowerCase(), subject);
+        }
+
+        const rawChap = (q.chapter || "General Practice").trim();
+        const chapKey = `${rawSub.toLowerCase()}::${rawChap.toLowerCase()}`;
+        let chapter = chapterMap.get(chapKey);
+        if (!chapter) {
+          chapter = await prisma.chapter.create({
+            data: { name: rawChap, subjectId: subject.id },
+          });
+          chapterMap.set(chapKey, chapter);
+        }
+        targetSubjectId = subject.id;
+        targetChapterId = chapter.id;
       }
 
       // Determine Question Type
@@ -216,8 +236,8 @@ export async function ingestSingleJeeShift(
         year: fileInfo.year,
         shift: fileInfo.shiftName,
         examPhaseId: examPhase.id,
-        subjectId: subject.id,
-        chapterId: chapter.id,
+        subjectId: targetSubjectId,
+        chapterId: targetChapterId,
       });
     }
 

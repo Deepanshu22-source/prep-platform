@@ -35,7 +35,7 @@ export interface GeminiVisionExtractionOptions {
   jobId: string;
   category?: string;
   examName?: string;
-  syllabusTree?: Array<{ subject: string; sections: string[] }>;
+  syllabusTree?: Array<{ subject: string; sections: string[]; chapters?: string[] }>;
   onProgress?: (message: string, progressPercent: number) => Promise<void>;
 }
 
@@ -66,9 +66,9 @@ export async function extractWithGeminiVision(
   if (syllabusTree.length > 0) {
     syllabusInstruction = `
 CRITICAL INSTRUCTION FOR CATEGORIZATION:
-You MUST map every question to exactly one Subject and Section from the following official syllabus tree:
+You MUST map every question to one exact Subject and Section (and exact Chapter from 'chapters' when present) from the following official syllabus tree:
 ${JSON.stringify(syllabusTree, null, 2)}
-Do NOT invent or hallucinate new Subjects or Sections. Only use the ones provided. You may dynamically generate the 'chapter' name.
+Do NOT invent or paraphrase Subject, Section, or provided Chapter names. Only assign dynamic chapter names if a Subject has no 'chapters' listed.
 `;
   }
 

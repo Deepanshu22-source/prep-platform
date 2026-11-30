@@ -13,6 +13,87 @@ export interface QuestionGradingData {
   optE_hi?: string | null;
 }
 
+export interface NormalizedKeyResult {
+  label: string;
+  letter: "A" | "B" | "C" | "D" | "E" | null;
+  index: number | null;
+  detail: string | null;
+}
+
+/**
+ * Universal official key normalizer.
+ * Properly maps letter keys ("A", "Option A", "(A)"), numeric keys ("1", "Option 1", "(1)"),
+ * and raw option texts into canonical { label: "Option A", letter: "A", index: 0, detail: ... }.
+ */
+export function normalizeOfficialKey(
+  rawAnswer: string | null | undefined,
+  options: (string | null | undefined)[] = []
+): NormalizedKeyResult {
+  if (!rawAnswer || String(rawAnswer).trim() === "") {
+    return { label: "", letter: null, index: null, detail: null };
+  }
+
+  const raw = String(rawAnswer).trim();
+
+  // 1. Tagged or isolated letter/number (e.g. "A", "Option A", "(A)", "1", "Option 1", "(1)", "1.")
+  const tagMatch = raw.match(/^(?:option|choice)?\s*[\(\[]?([A-E1-5])[\)\]\.]?$/i);
+  if (tagMatch) {
+    const char = tagMatch[1].toUpperCase();
+    let idx = -1;
+    let letter: "A" | "B" | "C" | "D" | "E" | null = null;
+    if (["1", "2", "3", "4", "5"].includes(char)) {
+      idx = parseInt(char, 10) - 1;
+      letter = (["A", "B", "C", "D", "E"][idx] as any) || null;
+    } else if (["A", "B", "C", "D", "E"].includes(char)) {
+      letter = char as any;
+      idx = ["A", "B", "C", "D", "E"].indexOf(char);
+    }
+
+    if (letter && idx >= 0) {
+      const detail = options[idx] ? String(options[idx]).trim() : null;
+      return {
+        label: `Option ${letter}`,
+        letter,
+        index: idx,
+        detail
+      };
+    }
+  }
+
+  // 2. Direct match against options array
+  const strip = (s: string) =>
+    s
+      .replace(/<[^>]*>/g, "")
+      .replace(/[\$\\ ]/g, "")
+      .trim()
+      .toLowerCase();
+
+  const cleanRaw = strip(raw);
+  for (let i = 0; i < options.length; i++) {
+    const opt = options[i];
+    if (!opt) continue;
+    const cleanOpt = strip(opt);
+    if (opt.trim() === raw || (cleanOpt && cleanOpt === cleanRaw)) {
+      const letter = (["A", "B", "C", "D", "E"][i] as any) || null;
+      return {
+        label: letter ? `Option ${letter}` : `Option ${i + 1}`,
+        letter,
+        index: i,
+        detail: opt
+      };
+    }
+  }
+
+  // 3. Clean fallback for numerical or other raw answers
+  const cleanFallback = raw.replace(/<[^>]*>/g, "").replace(/[\$]/g, "").trim();
+  return {
+    label: cleanFallback || raw,
+    letter: null,
+    index: null,
+    detail: null
+  };
+}
+
 /**
  * Robust Answer Correctness Evaluator
  * Supports:
@@ -42,12 +123,19 @@ export function evaluateAnswerCorrectness(
     return !isNaN(nSel) && !isNaN(nAns) && Math.abs(nSel - nAns) < 0.0001;
   }
 
+  // Normalize potential prefixes (e.g. "Option A" -> "A", "Option 1" -> "A")
+  const normAns = normalizeOfficialKey(ans);
+  const normSel = normalizeOfficialKey(sel);
+  if (normAns.letter && normSel.letter && normAns.letter === normSel.letter) {
+    return true;
+  }
+
   // 2. Direct exact or case-insensitive match
   if (sel === ans) return true;
   if (sel.toLowerCase() === ans.toLowerCase()) return true;
 
   // 3. Option text match against official letter key (A/B/C/D/E)
-  const ansUpper = ans.toUpperCase();
+  const ansUpper = normAns.letter || ans.toUpperCase();
   const optA = (question.optA || "").trim();
   const optB = (question.optB || "").trim();
   const optC = (question.optC || "").trim();
@@ -149,6 +237,11 @@ export function cleanShiftLabel(rawShift?: string | null, year?: number | string
     .replace(/\s*\([0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\s*-\s*[0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\)/gi, "")
     .replace(/\s*\([0-9]{1,2}(?::[0-9]{2})?\s*(?:to|-)\s*[0-9]{1,2}(?::[0-9]{2})?\s*(?:AM|PM|am|pm)\)/gi, "")
     .trim();
+
+  // For CBSE / Board paper codes like "65-1-1 (Set 1, Subset 1)" or "65/1/1"
+  if (/^\d{2}[-/]/.test(s) || /\bSet\s*\d+\b/i.test(s)) {
+    return s.replace(/(\d{2})-(\d+)-(\d+)/g, "$1/$2/$3");
+  }
 
   // 2. Split bullet separated parts
   const parts = s.split(/•|·|-/).map((p) => p.trim()).filter(Boolean);

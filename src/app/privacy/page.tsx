@@ -76,7 +76,7 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-1 text-zinc-600 dark:text-zinc-400">
               <li>Computing your Predictive Selection Probability and Behavioral Time Buckets (Overtime, Wasted, Blind Guess).</li>
               <li>Generating your personal Mistake Error Log so you can re-attempt weak concepts.</li>
-              <li>Powering Gemini AI diagnostic derivations for questions you request explanations for.</li>
+              <li>Powering Tutor AI diagnostic derivations for questions you request explanations for.</li>
               <li>Maintaining national leaderboard rankings and daily streak gamification.</li>
             </ul>
           </section>

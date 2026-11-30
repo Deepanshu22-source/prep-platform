@@ -10,7 +10,18 @@ export interface QuestionHint {
   content: string;
   concept?: string;
   strategy?: string;
+  formula?: string;
+  clues?: string[];
+  trap?: string;
   icon: string;
+}
+
+export interface StructuredHintBlocks {
+  title: string;
+  icon: string;
+  formula?: string;
+  clues: string[];
+  trap?: string;
 }
 
 export function parseExplanation(raw: any) {
@@ -28,6 +39,330 @@ export function parseExplanation(raw: any) {
     return { text: raw };
   }
   return null;
+}
+
+export function isPlaceholderExplanation(parsed: any): boolean {
+  if (!parsed) return true;
+  const str = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+  return (
+    /The official verified answer according to/i.test(str) ||
+    /Calibrated specifically against official/i.test(str) ||
+    /Check official answer key/i.test(str) ||
+    /Official Verified Answer/i.test(str) ||
+    /official.*answer key/i.test(str) ||
+    /verified answer key/i.test(str) ||
+    /Core theoretical foundation/i.test(str) ||
+    /Standard governing principles/i.test(str) ||
+    /Direct option elimination: substitute known/i.test(str) ||
+    /Identify the known quantities and apply/i.test(str) ||
+    /Apply standard formulas of this chapter/i.test(str) ||
+    Boolean(parsed.concept && /Core theoretical foundation/i.test(String(parsed.concept))) ||
+    Boolean(parsed.formula && /Standard governing principles/i.test(String(parsed.formula))) ||
+    Boolean(parsed.examTrick && /Direct option elimination: substitute/i.test(String(parsed.examTrick))) ||
+    Boolean(parsed.examTrick && /To balance the sum, the remaining\s*$/i.test(String(parsed.examTrick))) ||
+    Boolean(parsed.text && parsed.text.length < 80 && /Option [A-E] is correct/i.test(parsed.text)) ||
+    Boolean(parsed.text && !parsed.stepByStep && !parsed.solutionHtml && !parsed.examTrick && /official.*answer/i.test(parsed.text))
+  );
+}
+
+export function isPlaceholderHint(hint: any): boolean {
+  if (!hint) return true;
+  const content = typeof hint === "string" ? hint : String(hint.content || hint.concept || "");
+  const title = typeof hint === "object" ? String(hint.title || "") : "";
+  const full = `${title} ${content}`.trim();
+
+  if (!content || content.length < 15) return true;
+
+  // Canned generic textbook titles
+  if (/Standard governing principles of/i.test(full)) return true;
+  if (/Core theoretical foundation/i.test(full)) return true;
+  if (/Governing Law for/i.test(full)) return true;
+  if (/Approach Guide/i.test(full)) return true;
+  if (/Biological Key/i.test(full)) return true;
+  if (/Official verified answer according to/i.test(full)) return true;
+  if (/Check official answer key/i.test(full)) return true;
+  if (/Option [A-E] is correct/i.test(full)) return true;
+  if (/Identify the known quantities and apply/i.test(full)) return true;
+  if (/Apply standard formulas of this chapter/i.test(full)) return true;
+  if (/Direct option elimination: substitute known/i.test(full)) return true;
+  if (/substitute known boundary values to solve in < 20 seconds/i.test(full)) return true;
+
+  // Unformatted / run-together plain text formula strings
+  if (/Gain Gain %|CP\s*=\s*SP\s*[-−]\s*Gain\s*Gain/i.test(full)) return true;
+  if (/Gain\s*=\s*SP\s*[-−]\s*CP\s*Gain\s*%/i.test(full)) return true;
+  if (/D\s*1\s*\)\s*\/\s*100\s*×\s*\(\s*100\s*[-−]\s*D\s*2/i.test(full)) return true;
+  if (/\b(?:MP|SP|CP)\s*×\s*\(100\s*[-−]\s*D/i.test(full)) return true;
+
+  // Reject legacy un-structured formula scraps without LaTeX equations ($ or $$)
+  if (typeof hint === "object" && !hint.strategy && !hint.concept && !content.includes("$")) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Strips duplicate emoji headers & repeated category prefixes from AI-generated
+ * explanation sections (e.g. "⚡ 30-Second Topper Speed Hack:" inside examTrick)
+ * so the UI header and content don't stutter with duplicate titles.
+ */
+export function cleanSectionPrefix(
+  text: any,
+  type: "trick" | "step" | "concept" | "formula" | "trap"
+): string {
+  if (!text || typeof text !== "string") return "";
+  let s = text.trim();
+
+  // 1. Strip leading emoji and title prefixes
+  if (type === "trick") {
+    s = s.replace(
+      /^(?:⚡\s*)?(?:\*{1,3})?(?:30-Second\s+|30s\s+)?(?:Topper(?:'s)?\s*)?(?:Speed\s+Hack|Exam\s+Shortcut|Speed\s+Method|Shortcut|Trick)(?:\*{1,3})?:?\s*/i,
+      ""
+    );
+  } else if (type === "step") {
+    s = s.replace(
+      /^(?:✍️\s*)?(?:\*{1,3})?(?:Step-by-Step\s+Derivation|Detailed\s+Solution|Full\s+Derivation|Mathematical\s+Derivation|Step-by-Step\s+Solution|Derivation)(?:\*{1,3})?:?\s*/i,
+      ""
+    );
+  } else if (type === "concept") {
+    s = s.replace(
+      /^(?:💡\s*)?(?:\*{1,3})?(?:Core\s+Principle|Core\s+Concept|Key\s+Concept|Principle|Underlying\s+Concept)(?:\*{1,3})?:?\s*/i,
+      ""
+    );
+  } else if (type === "formula") {
+    s = s.replace(
+      /^(?:📐\s*)?(?:\*{1,3})?(?:Governing\s+Formula(?:\s*\/\s*Rule)?|Governing\s+Rule|Formula|Key\s+Formula)(?:\*{1,3})?:?\s*/i,
+      ""
+    );
+  } else if (type === "trap") {
+    s = s.replace(
+      /^(?:⚠️\s*)?(?:\*{1,3})?(?:Negative\s+Mark\s+Trap|Common\s+Trap|Common\s+Pitfall|Exam\s+Trap|Pitfall|Watch\s+Out)(?:\*{1,3})?:?\s*/i,
+      ""
+    );
+  }
+
+  // 2. Strip redundant markdown heading lines at start (e.g. "### ⚡ 30-Second Speed Hack\n")
+  s = s.replace(/^#{1,4}\s*(?:⚡|✍️|💡|📐|⚠️)?\s*.*?\n+/i, "");
+
+  // 3. Normalize excessive vertical spacing (max 2 consecutive newlines)
+  s = s.replace(/\n{3,}/g, "\n\n");
+
+  return s.trim();
+}
+
+export interface FormattedStep {
+  id: number;
+  label?: string;
+  content: string;
+}
+
+/**
+ * Intelligent Step Parser (Testbook / MARKS App Standard)
+ * Converts raw math solution text (whether numbered 1., arrow-separated ⇒,
+ * bulleted, or multi-sentence paragraphs) into structured, scannable step cards.
+ * Ensures students NEVER face a dense wall of paragraph prose.
+ */
+export function parseDerivationSteps(text: string): FormattedStep[] {
+  if (!text || typeof text !== "string") return [];
+  const cleanDangling = (s: string) =>
+    s
+      .replace(/\s+(?:To balance the sum, the remaining|to balance the sum|the remaining|to balance|and hence the remaining|hence the remaining|the required)\s*$/i, "")
+      .replace(/[,\s\:\;]+$/, "")
+      .trim();
+
+  const trimmed = text.trim();
+
+  const sanitizeList = (items: { id: number; label?: string; content: string }[]): FormattedStep[] => {
+    return items
+      .map((item, idx) => ({
+        id: idx + 1,
+        ...(item.label ? { label: cleanDangling(item.label) } : {}),
+        content: cleanDangling(item.content),
+      }))
+      .filter((item) => item.content.length > 2);
+  };
+
+  // 1. Explicit Numbered steps (e.g. "1. Find total...\n2. Calculate top 5...")
+  const numbered = trimmed.split(/(?:^|\n+)\s*(\d+)[\.\)]\s+/);
+  if (numbered.length > 2) {
+    const list: { id: number; label?: string; content: string }[] = [];
+    for (let i = 1; i < numbered.length; i += 2) {
+      const stepNum = parseInt(numbered[i], 10);
+      const raw = (numbered[i + 1] || "").trim();
+      if (!raw) continue;
+
+      const titleMatch = raw.match(/^\*\*([^*]+)\*\*[:\s]*([\s\S]*)$/);
+      if (titleMatch) {
+        list.push({
+          id: stepNum,
+          label: titleMatch[1].trim(),
+          content: titleMatch[2].trim() || titleMatch[1].trim(),
+        });
+      } else {
+        list.push({
+          id: stepNum,
+          content: raw,
+        });
+      }
+    }
+    const sanitized = sanitizeList(list);
+    if (sanitized.length >= 2) return sanitized;
+  }
+
+  // 2. Arrow notation delimiter "⇒" or "➔" or "->" (legacy NTA / Testbook scrape)
+  if (trimmed.includes("⇒") || trimmed.includes("➔")) {
+    const arrowParts = trimmed.split(/\s*(?:⇒|➔)\s*/).filter((p) => p.trim().length > 3);
+    if (arrowParts.length >= 2) {
+      return sanitizeList(
+        arrowParts.map((part, idx) => ({
+          id: idx + 1,
+          content: part.trim(),
+        }))
+      );
+    }
+  }
+
+  // 3. Bullet points "- ", "* ", "• "
+  if (trimmed.includes("\n- ") || trimmed.includes("\n* ") || trimmed.includes("\n• ")) {
+    const bullets = trimmed.split(/(?:^|\n+)\s*[-*•]\s+/).filter((b) => b.trim().length > 3);
+    if (bullets.length >= 2) {
+      return sanitizeList(
+        bullets.map((part, idx) => ({
+          id: idx + 1,
+          content: part.trim(),
+        }))
+      );
+    }
+  }
+
+  // 4. Line breaks (if 2+ distinct non-empty lines exist)
+  const lines = trimmed.split(/\n+/).map((l) => l.trim()).filter((l) => l.length > 3);
+  if (lines.length >= 2) {
+    const list: { id: number; label?: string; content: string }[] = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      const stepPrefix = line.match(/^(?:Step\s*(\d+)[:\.]?|\b([A-Z][a-zA-Z\s]+):)\s*(.*)$/i);
+      if (stepPrefix) {
+        list.push({
+          id: idx + 1,
+          label: stepPrefix[1] ? `Step ${stepPrefix[1]}` : stepPrefix[2],
+          content: stepPrefix[3] || line,
+        });
+      } else {
+        list.push({
+          id: idx + 1,
+          content: line,
+        });
+      }
+    }
+    const sanitized = sanitizeList(list);
+    if (sanitized.length >= 2) return sanitized;
+  }
+
+  // 5. Sentence boundary splitter: converts dense prose into bite-sized thought units
+  const sentences = trimmed
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9\$\+\-])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 8 && !/(?:the remaining|to balance the sum|to balance|the required)$/i.test(s));
+  if (sentences.length >= 2) {
+    return sanitizeList(
+      sentences.map((sentence, idx) => ({
+        id: idx + 1,
+        content: sentence.trim(),
+      }))
+    );
+  }
+
+  // 6. Arithmetic & Keyword Boundary Splitter: splits run-together calculations without periods
+  // e.g. "= +60 Net deviation of lowest ... = -90 Total deviation ..."
+  const arithmeticParts = trimmed
+    .split(/(?<=[0-9\+\-\)]\s*)\s+(?=(?:Net|Total|Bottom|Top|Remaining|Average|Then|Hence|Therefore|Since|Let|To|Notice|Thus|Step)\b)/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 8 && !/(?:the remaining|to balance the sum|to balance|the required)$/i.test(s));
+  if (arithmeticParts.length >= 2) {
+    return sanitizeList(
+      arithmeticParts.map((part, idx) => ({
+        id: idx + 1,
+        content: part,
+      }))
+    );
+  }
+
+  return [{ id: 1, content: cleanDangling(trimmed) }];
+}
+
+/**
+ * Parses any pedagogical hint into structured, bite-sized blocks
+ * (Testbook / MARKS App pedagogical standard).
+ * Separates formulas, bulleted action clues, and exam traps
+ * so students NEVER have to read an unbroken paragraph of prose.
+ */
+export function parseHintBlocks(hint: QuestionHint | any): StructuredHintBlocks {
+  if (!hint) {
+    return { title: "Pedagogical Nudge", icon: "💡", clues: [] };
+  }
+
+  const title = hint.title || "Pedagogical Nudge";
+  const icon = hint.icon || "💡";
+  let formula = hint.formula || "";
+  let trap = hint.trap || "";
+  let clues: string[] = Array.isArray(hint.clues) ? [...hint.clues] : [];
+
+  let text = [hint.concept, hint.content].filter(Boolean).join("\n\n");
+
+  // 1. Extract display LaTeX formula $$...$$
+  const displayMathMatch = text.match(/\$\$([\s\S]*?)\$\$/);
+  if (displayMathMatch && !formula) {
+    formula = "$$" + displayMathMatch[1].trim() + "$$";
+    text = text.replace(displayMathMatch[0], "").trim();
+  }
+
+  // 2. Extract explicit trap/warning sentence
+  const trapRegex = /(?:^|\n|\b)\s*(?:⚠️\s*)?(?:Watch out|Beware|Caution|Common mistake|Common pitfall|Note that|Do not|Don\x27t|Never|Remember that)\b[^.!?\n]*[.!?]?/i;
+  const trapMatch = text.match(trapRegex);
+  if (trapMatch && !trap) {
+    trap = trapMatch[0].trim().replace(/^[-•*]\s*/, "");
+    text = text.replace(trapMatch[0], "").trim();
+  }
+
+  // 3. If clues array wasn't already populated, extract from text
+  if (clues.length === 0) {
+    // Check if text has bullet points or numbered lists
+    if (text.includes("\n- ") || text.includes("\n* ") || text.includes("\n• ") || /(?:^|\n)\d+\.\s+/.test(text)) {
+      const parts = text.split(/(?:^|\n+)(?:\d+\.\s+|[-*•]\s+)/).map(s => s.trim()).filter(s => s.length > 5);
+      clues = parts;
+    } else {
+      // Split remaining text into sentences / clauses / calculation steps
+      const rawParts = text
+        .split(/(?:\n+|(?<=[.!?])\s+(?=[A-Z0-9\$\+\-])|(?<=[0-9\+\-\)]\s*)\s+(?=(?:Net|Total|Bottom|Top|Remaining|Average|Then|Hence|Therefore|Since|Let|To|Notice|Thus|Step)\b))/i)
+        .map(s => s.trim().replace(/^[-•*]\s*/, ""))
+        .filter(s => s.length > 5);
+
+      rawParts.forEach(p => {
+        // If it looks like an equation e.g. "Gain % = (Gain / CP) * 100", and no formula yet
+        if (!formula && /^[A-Za-z\s\\%()]+\s*=\s*[^=]+$/.test(p) && p.length < 90) {
+          formula = p.replace(/\.$/, "").trim();
+        } else {
+          clues.push(p);
+        }
+      });
+    }
+  }
+
+  // 4. If strategy exists, add as additional clue
+  if (hint.strategy && !clues.includes(hint.strategy.trim())) {
+    clues.push(hint.strategy.trim().replace(/^[-•*]\s*/, ""));
+  }
+
+  // Filter out any empty clues or repetitive formula lines
+  clues = clues.filter(c => c && c.length > 5 && c !== formula);
+
+  // If no clues remain, fall back to clean text
+  if (clues.length === 0 && text) {
+    clues = [text];
+  }
+
+  return { title, icon, formula: formula || undefined, clues, trap: trap || undefined };
 }
 
 /**
@@ -129,14 +464,19 @@ export function getQuestionHint(activeQuestion: any): QuestionHint | null {
     rawHtml = String(rawHtml).replace(/<meta[^>]*>/gi, "").trim();
   }
 
-  // 1. Structured fields if explicitly provided by AI Deep Dive
-  if (parsed?.formula && !leaksAnswer(parsed.formula)) {
+  // 1. If high-quality cached hint object is present
+  if (parsed?.hint && !isPlaceholderHint(parsed.hint) && !leaksAnswer(parsed.hint.content || parsed.hint.concept || "")) {
+    return parsed.hint;
+  }
+
+  // 2. Structured fields if explicitly provided by AI Deep Dive (must not be a placeholder)
+  if (parsed?.formula && !isPlaceholderHint(parsed.formula) && !leaksAnswer(parsed.formula)) {
     return { title: "Governing Formula", content: parsed.formula, icon: "📐" };
   }
-  if (parsed?.concept && !leaksAnswer(parsed.concept)) {
+  if (parsed?.concept && !isPlaceholderHint(parsed.concept) && !leaksAnswer(parsed.concept)) {
     return { title: "Core Concept", content: parsed.concept, icon: "💡" };
   }
-  if (parsed?.examTrick && !leaksAnswer(parsed.examTrick)) {
+  if (parsed?.examTrick && !isPlaceholderHint(parsed.examTrick) && !leaksAnswer(parsed.examTrick)) {
     return { title: "Solving Strategy", content: parsed.examTrick, icon: "⚡" };
   }
 

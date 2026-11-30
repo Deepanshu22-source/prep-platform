@@ -67,7 +67,58 @@ export default function LiveUpdatesClient({
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All Categories");
   const [selectedType, setSelectedType] = useState("ALL");
+  const [userGoalName, setUserGoalName] = useState<string | null>(null);
   const [hindiToggledMap, setHindiToggledMap] = useState<Record<string, boolean>>({});
+
+  // Detect active goal or category from URL or localStorage to provide goal-scoped feed
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const catParam = params.get("category");
+      if (catParam) {
+        const decoded = decodeURIComponent(catParam);
+        const matched = CATEGORIES.find(
+          (c) =>
+            c.toLowerCase() === decoded.toLowerCase() ||
+            decoded.toLowerCase().includes(c.toLowerCase()) ||
+            c.toLowerCase().includes(decoded.toLowerCase())
+        );
+        if (matched) {
+          setSelectedCategory(matched);
+          return;
+        }
+      }
+
+      // Check user's saved goal from localStorage
+      const savedGoal = localStorage.getItem("targetExam");
+      if (savedGoal) {
+        const raw = savedGoal.toLowerCase();
+        let matchedCategory = "";
+        if (raw.includes("ssc") || raw.includes("cgl") || raw.includes("chsl") || raw.includes("mts") || raw.includes("gd")) {
+          matchedCategory = "Staff Selection Commission (SSC)";
+        } else if (raw.includes("rrb") || raw.includes("railway") || raw.includes("ntpc") || raw.includes("alp") || raw.includes("group d")) {
+          matchedCategory = "Railways (RRB)";
+        } else if (raw.includes("neet") || raw.includes("medical")) {
+          matchedCategory = "Medical Entrance";
+        } else if (raw.includes("jee") || raw.includes("engineering") || raw.includes("bitsat")) {
+          matchedCategory = "Engineering Entrance";
+        } else if (raw.includes("bank") || raw.includes("ibps") || raw.includes("sbi")) {
+          matchedCategory = "Banking & Insurance";
+        } else if (raw.includes("cbse") || raw.includes("board") || raw.includes("10th") || raw.includes("12th")) {
+          matchedCategory = "School Boards";
+        } else if (raw.includes("nda") || raw.includes("cds") || raw.includes("defence")) {
+          matchedCategory = "Defence Exams";
+        } else if (raw.includes("upsc") || raw.includes("civil")) {
+          matchedCategory = "Civil Services (UPSC & State)";
+        }
+
+        if (matchedCategory) {
+          setSelectedCategory(matchedCategory);
+          setUserGoalName(savedGoal);
+        }
+      }
+    }
+  }, []);
 
   // Subscribe to real-time exam announcements over WebSockets
   useEffect(() => {
@@ -322,6 +373,25 @@ export default function LiveUpdatesClient({
             </button>
           ))}
         </div>
+
+        {/* Goal Indicator Pill if pre-filtered */}
+        {userGoalName && selectedCategory !== "All Categories" && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
+            <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="truncate">
+                Pre-filtered for your target goal: <strong className="font-semibold">{userGoalName}</strong> ({selectedCategory})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("All Categories")}
+              className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+            >
+              Show All Exams
+            </button>
+          </div>
+        )}
 
       </div>
 

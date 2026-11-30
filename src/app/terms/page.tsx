@@ -82,7 +82,7 @@ export default function TermsPage() {
               3. Subscriptions & Payment Terms
             </h2>
             <p>
-              Access to full-length simulated mock tests, advanced behavioral time-bucketing, and Gemini AI derivations may require a paid Pro Pass (Monthly or Annual).
+              Access to full-length simulated mock tests, advanced behavioral time-bucketing, and Tutor AI derivations may require a paid Pro Pass (Monthly or Annual).
             </p>
             <ul className="list-disc pl-5 space-y-1 text-zinc-600 dark:text-zinc-400">
               <li>All payments are securely billed in Indian Rupees (INR) through RBI-licensed payment aggregators (e.g., Razorpay / UPI).</li>

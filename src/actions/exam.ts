@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { isBoardExam } from "@/lib/boardExam";
-import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord, cleanBarcodeNoise, cleanTrailingPaperCodes } from "@/lib/questionSanitizer";
+import { invalidateUserAnalyticsCache } from "@/actions/analytics";
 
 const ALIAS_MAP: Record<string, string> = {
   "SBI Clerk": "SBI Clerk (Prelims)",
@@ -35,6 +36,16 @@ const ALIAS_MAP: Record<string, string> = {
   "CBSE Class 12 Science": "CBSE Class 12th Board (Science)",
   "CBSE Class 12th Board Science": "CBSE Class 12th Board (Science)",
   "CBSE 12th Science": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Biology": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Biology": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Chemistry": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Chemistry": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Physics": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Physics": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Mathematics": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Mathematics": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12 Maths": "CBSE Class 12th Board (Science)",
+  "CBSE Class 12th Maths": "CBSE Class 12th Board (Science)",
   "CBSE Class 12 Commerce": "CBSE Class 12th Board (Commerce)",
   "CBSE Class 12th Board Commerce": "CBSE Class 12th Board (Commerce)",
   "CBSE 12th Commerce": "CBSE Class 12th Board (Commerce)",
@@ -81,7 +92,7 @@ async function fetchQuestionsFromDB(
   const rawExam = targetExam || "";
   const normalizedTarget = decodeURIComponent(rawExam).replace(/_/g, " ").trim();
   const searchTarget = ALIAS_MAP[normalizedTarget] || ALIAS_MAP[rawExam] || normalizedTarget;
-  const phase = await prisma.examPhase.findFirst({
+  let phase = await prisma.examPhase.findFirst({
     where: { 
       OR: [
         { name: searchTarget },
@@ -94,6 +105,25 @@ async function fetchQuestionsFromDB(
     },
     include: { subjects: { include: { chapters: true } } }
   });
+
+  // Fallback: If phase not matched by name, but chapterId or subjectId is provided, resolve from chapter or subject!
+  if (!phase && chapterId) {
+    const ch = await prisma.chapter.findUnique({
+      where: { id: chapterId },
+      include: { subject: { include: { examPhase: { include: { subjects: { include: { chapters: true } } } } } } }
+    });
+    if (ch?.subject?.examPhase) {
+      phase = ch.subject.examPhase;
+    }
+  } else if (!phase && subjectId) {
+    const sub = await prisma.subject.findUnique({
+      where: { id: subjectId },
+      include: { examPhase: { include: { subjects: { include: { chapters: true } } } } }
+    });
+    if (sub?.examPhase) {
+      phase = sub.examPhase;
+    }
+  }
 
   if (!phase || phase.subjects.length === 0) {
     return null;
@@ -131,6 +161,20 @@ async function fetchQuestionsFromDB(
     });
     if (ch?.subject?.examPhaseId) {
       whereClause.examPhaseId = ch.subject.examPhaseId;
+    }
+  } else if (type === "chapter" && !chapterId && !resolvedSubjectId && !year && (!shift || shift === "null" || shift === "undefined")) {
+    // Prevent unbounded full-exam queries when visiting /exam without chapterId
+    const fallbackQ = await prisma.question.findFirst({
+      where: {
+        examPhaseId: phase.id,
+        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        chapter: { is: { name: { not: "Archived Marking Guidelines" } } },
+      },
+      orderBy: [{ year: "desc" }, { id: "asc" }],
+      select: { chapterId: true },
+    });
+    if (fallbackQ?.chapterId) {
+      whereClause.chapterId = fallbackQ.chapterId;
     }
   }
   if (resolvedSubjectId) {
@@ -189,17 +233,34 @@ async function fetchQuestionsFromDB(
   // When count === "all", do NOT skip in DB so all questions are loaded for seamless navigation
   const skipCount = count === "all" ? 0 : (offset && offset > 0 ? offset : 0);
 
+  const isChapterOrSubject = type === "chapter" || type === "subject";
+  const fetchLimit = isChapterOrSubject && takeCount ? Math.min(takeCount * 2, totalCount || takeCount * 2) : takeCount;
+
   const questions = await prisma.question.findMany({
     where: whereClause,
-    take: takeCount,
+    take: fetchLimit,
     skip: skipCount,
+    orderBy: isChapterOrSubject
+      ? [
+          { year: "desc" },
+          { id: "asc" }
+        ]
+      : undefined,
     include: {
       chapter: {
         include: {
-          subject: true,
+          subject: {
+            include: {
+              examPhase: true,
+            },
+          },
         },
       },
-      subject: true,
+      subject: {
+        include: {
+          examPhase: true,
+        },
+      },
       section: true,
     },
   });
@@ -207,27 +268,42 @@ async function fetchQuestionsFromDB(
   // 1. Filter out pseudo questions and cover page remnants
   const validQuestions = questions.filter(rawQ => !isPseudoQuestion(rawQ.text));
 
-  // 2. Sort questions in authentic exam sequence
+  // 2. Sort questions in authentic exam sequence:
+  // For chapter & subject archives: strictly sort by Year Descending (2026, 2025, 2024...)
+  // Within the same year (or full exam mocks): sort by question number ascending (Q1, Q2, Q3...)
   const sorted = validQuestions.sort((a, b) => {
+    if (isChapterOrSubject) {
+      const yearA = a.year ?? 0;
+      const yearB = b.year ?? 0;
+      if (yearA !== yearB) return yearB - yearA; // 2026 -> 2025 -> 2024 ...
+    }
+
     const qNumA = (a.aiExplanation as any)?.qNum ?? (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
     const qNumB = (b.aiExplanation as any)?.qNum ?? (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
     if (qNumA !== qNumB) return qNumA - qNumB;
     return a.id.localeCompare(b.id);
   });
 
-  // 3. For Chapter and Subject practice archives, deduplicate identical questions across paper sets
+  // 3. For Chapter and Subject practice archives:
+  // If filter === "unique" (explicitly requested by PDF or toggle), deduplicate identical questions across paper sets.
+  // Otherwise (default for website practice and full archives), keep ALL questions across all sets!
   let deduplicated = sorted;
-  if (type === "chapter" || type === "subject") {
+  if (isChapterOrSubject && filter === "unique") {
     const seen = new Set<string>();
     const uniqueList: typeof sorted = [];
     for (const q of sorted) {
-      const normKey = q.text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 150);
-      if (!seen.has(normKey)) {
+      const sanitized = sanitizeQuestionRecord(q);
+      const firstBranch = (sanitized.text || "").split(/(?:^|\n)\s*(?:\*\*OR\*\*|\bOR\b)\s*(?:\n|$)/)[0] || sanitized.text || "";
+      const normKey = `${sanitized.year ?? ""}_${firstBranch.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)}`;
+      if (normKey && !seen.has(normKey)) {
         seen.add(normKey);
         uniqueList.push(q);
       }
     }
-    deduplicated = uniqueList;
+    // If a specific takeCount was requested, slice to that exact count after deduplication
+    deduplicated = takeCount ? uniqueList.slice(0, takeCount) : uniqueList;
+  } else if (takeCount) {
+    deduplicated = sorted.slice(0, takeCount);
   }
 
   const mapped = deduplicated.map((rawQ, idx) => {
@@ -248,7 +324,11 @@ async function fetchQuestionsFromDB(
     };
   });
 
-  return { questions: mapped, totalCount: totalCount || mapped.length };
+  return { 
+    questions: mapped, 
+    totalCount: (isChapterOrSubject && filter === "unique") ? mapped.length : (totalCount || mapped.length),
+    rawTotalCount: totalCount || mapped.length
+  };
 }
 
 // Wrap in unstable_cache for production Next.js runtime scaling
@@ -279,7 +359,7 @@ export async function getExamQuestions(
       return { questions: [], totalCount: 0 };
     }
 
-    return { questions: res.questions, totalCount: res.totalCount };
+    return { questions: res.questions, totalCount: res.totalCount, rawTotalCount: res.rawTotalCount };
 
   } catch (error) {
     console.error("Exam Fetch Error:", error);
@@ -384,6 +464,8 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
         }
       }
     });
+
+    invalidateUserAnalyticsCache(userId).catch(() => {});
     
     return { success: true, attemptId: attempt.id };
   } catch (error) {

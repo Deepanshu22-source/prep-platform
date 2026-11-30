@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
+import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
@@ -17,6 +18,34 @@ interface MathTextProps {
   imageUrls?: string[];
 }
 
+function convertMarkdownTablesToHtml(text: string): string {
+  if (!text || !text.includes("|")) return text;
+  const tableRegex = /(?:^[ \t]*\|.+\|[ \t]*(?:\r?\n|$)){2,}/gm;
+  return text.replace(tableRegex, (match) => {
+    const lines = match.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) return match;
+    const parseRow = (line: string) => line.replace(/^[ \t]*\|/, "").replace(/\|[ \t]*$/, "").split("|").map(c => c.trim().replace(/\*\*(.*?)\*\*/g, '<b>$1</b>'));
+    const headerCells = parseRow(lines[0]);
+    const isSep = /^\|?\s*:?-+:?\s*\|\s*:?-+:?\s*\|?/.test(lines[1]);
+    const bodyStartIndex = isSep ? 2 : 1;
+    let html = `\n\n<table class="my-4 border-collapse border border-zinc-300 dark:border-zinc-700 text-left text-sm print:text-[13px] w-full max-w-xl">\n<thead><tr class="bg-zinc-100 dark:bg-zinc-800 print:bg-zinc-100">`;
+    for (const cell of headerCells) {
+      html += `<th class="border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold print:border-zinc-400">${cell}</th>`;
+    }
+    html += `</tr></thead>\n<tbody>`;
+    for (let r = bodyStartIndex; r < lines.length; r++) {
+      const rowCells = parseRow(lines[r]);
+      html += `<tr class="border-b border-zinc-200 dark:border-zinc-800 print:border-zinc-300">`;
+      for (const cell of rowCells) {
+        html += `<td class="border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 print:border-zinc-400">${cell}</td>`;
+      }
+      html += `</tr>`;
+    }
+    html += `</tbody></table>\n\n`;
+    return html;
+  });
+}
+
 function formatQuestionTypography(content: string): string {
   if (!content) return "";
 
@@ -26,61 +55,125 @@ function formatQuestionTypography(content: string): string {
   text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
 
-  // 2. Separate block math and inline math so LaTeX environments are strictly preserved
-  const parts = text.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
+  // 2. Clean trailing fill-in-the-blank dashes or dots (e.g. "is -----------" or "equal to ________")
+  text = text.replace(/\s*[-_]{3,}\s*(?=\n|$)/g, " ______.");
+  text = text.replace(/\s*[-_]{3,}\s*$/g, " ______.");
 
-  return parts.map((part, index) => {
-    // If it is a math block (odd index), leave untouched
-    if (index % 2 === 1) return part;
+  // 3. Protect block math ($$...$$) from line normalization
+  const mathBlocks: string[] = [];
+  text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
+    const trimmed = inner.trim();
+    // Demote raw isolated simple scalar terms ($$20%$$, $$x$$) to inline math
+    if (
+      !trimmed.includes("\\begin{") &&
+      !trimmed.includes("\\\\") &&
+      !trimmed.includes("=") &&
+      !trimmed.includes("\\frac") &&
+      !trimmed.includes("\\dfrac") &&
+      !trimmed.includes("\\sqrt") &&
+      !trimmed.includes("\\sum") &&
+      !trimmed.includes("\\int") &&
+      trimmed.length <= 30
+    ) {
+      return `$${trimmed}$`;
+    }
+    mathBlocks.push(trimmed);
+    return `\n\n__MATH_BLOCK_${mathBlocks.length - 1}__\n\n`;
+  });
 
-    let res = part;
+  // 4. Line-by-line normalization: join soft OCR sentence breaks with space, while strictly preserving
+  // intentional paragraph breaks before subparts ((a), (b), (i), (ii)), list numbers, and OR dividers
+  const rawLines = text.replace(/\r\n/g, "\n").split("\n");
+  const normalizedLines: string[] = [];
 
-    // A. Format statement items: (i), (ii), (iii), (iv), (v), (vi), (vii), (viii), (ix), (x)
-    // When following punctuation or colons or line starts:
-    res = res.replace(/(:\s*)(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, ":\n\n$2 ");
-    res = res.replace(/([.!?])\s*(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, "$1\n\n$2 ");
-    res = res.replace(/([.:;?])\s+(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, "$1\n\n$2 ");
-    res = res.replace(/(?<!\n)\n\s*(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s*/gi, "\n\n$1 ");
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i].trim();
+    if (!line) {
+      if (normalizedLines.length > 0 && normalizedLines[normalizedLines.length - 1] !== "") {
+        normalizedLines.push("");
+      }
+      continue;
+    }
 
-    // Handle statement end followed immediately by next statement:
-    // e.g. "in mature insulin. (ii) The insulin..." -> "in mature insulin.\n\n(ii) The insulin..."
-    res = res.replace(/([.!?\w])\s*(\((?:[ivxlcdm]+)\))\s+/gi, "$1\n\n$2 ");
+    const isBlockStart =
+      /^(?:\([a-z\divx]+\)|\d+[\.\)]|\*?\*?(?:Assertion|Reason|Statement|OR|\*\*OR\*\*|Note|Options|Case|Part)\b)/i.test(line) ||
+      /^—\s*OR\s*—/i.test(line) ||
+      line.startsWith("__MATH_BLOCK_") ||
+      line.startsWith("\\begin") ||
+      line.startsWith("|") ||
+      line.startsWith("- ") ||
+      line.startsWith("* ") ||
+      line.startsWith("[IMAGE_");
 
-    // B. Format Assertion / Reason / Statement labels
-    res = res.replace(/([.:;?])\s+(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "$1\n\n$2");
-    res = res.replace(/(?<!\n)\n\s*(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "\n\n$1");
+    if (normalizedLines.length === 0) {
+      normalizedLines.push(line);
+    } else {
+      const prevLine = normalizedLines[normalizedLines.length - 1];
+      if (prevLine === "" || prevLine.startsWith("__MATH_BLOCK_") || isBlockStart) {
+        normalizedLines.push("");
+        normalizedLines.push(line);
+      } else if (line.startsWith("|") && prevLine.startsWith("|")) {
+        // Consecutive table rows stay tightly joined without blank lines
+        normalizedLines.push(line);
+      } else if (prevLine.startsWith("|") && !line.startsWith("|")) {
+        // Line following a table should start as a new block
+        normalizedLines.push("");
+        normalizedLines.push(line);
+      } else {
+        if (prevLine.endsWith("-") && !prevLine.endsWith(" -")) {
+          normalizedLines[normalizedLines.length - 1] = prevLine.slice(0, -1) + line;
+        } else {
+          normalizedLines[normalizedLines.length - 1] = prevLine + " " + line;
+        }
+      }
+    }
+  }
+  text = normalizedLines.join("\n");
 
-    // C. Format Option lead-ins (e.g. "Options:", "Choose the correct option:")
-    res = res.replace(/([.!?\w])\s*(Options:|Choose the correct (?:option|match|statement):?|Select the correct (?:option|statement|answer):?)/gi, "$1\n\n$2");
+  // Restore protected math blocks as proper display blocks
+  text = text.replace(/__MATH_BLOCK_(\d+)__/g, (_, idx) => {
+    return `$$\n${mathBlocks[Number(idx)]}\n$$`;
+  });
 
-    // D. Break lines before Match Column labels (e.g., P. Oxytocin, Q. Relaxin)
-    res = res.replace(/([a-z0-9])\s+([P-S]\.\s+[A-Z])/g, "$1\n\n$2");
+  // 5. Structure explicit statement items: (i), (ii), Assertion, Reason
+  text = text.replace(/(:\s*)(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, ":\n\n$2 ");
+  text = text.replace(/([.!?])\s*(\((?:[ivxlcdm]+|[a-e]|\d+)\))\s+/gi, "$1\n\n$2 ");
+  text = text.replace(/([.:;?])\s+(\*?\*?(?:Assertion|Reason|Statement\s+[I|V|X|\d]+)\*?\*?:?)/gi, "$1\n\n$2");
+  text = text.replace(/([.!?\w])\s*(Options:|Choose the correct (?:option|match|statement):?|Select the correct (?:option|statement|answer):?)/gi, "$1\n\n$2");
 
-    // E. Preserve existing single newlines in markdown by appending double spaces ("  \n")
-    // so Markdown does not collapse intentional line breaks into spaces!
-    res = res.replace(/([^\n])\n([^\n])/g, "$1  \n$2");
+  // Clean redundant spaces
+  text = text.replace(/ +/g, " ").trim();
 
-    return res;
-  }).join("");
+  return text;
 }
 
 export default function MathText({ content, className = "", imageUrls = [] }: MathTextProps) {
   // Pre-process content:
-  // 1. Unescape dollar signs that the LLM might have escaped (e.g. \$ -> $)
-  // 2. Ensure multi-line environments (\begin{aligned}, etc.) are always block math ($$)
+  // 1. Format question typography, preserving math blocks
+  // 2. Automatically upgrade \frac to \dfrac to ensure proper vertical clearance
   // 3. Convert LaTeX bracket blocks \[ \] and \( \) to \n$$\n and $
-  // 4. Ensure $$ math blocks always have surrounding newlines so remark-math does not treat \begin as meta parameter
-  // NOTE: Use replacer functions () => "..." to prevent JS from treating "$$" as an escape for single "$"
+  // 4. Ensure $$ math blocks always have surrounding newlines so remark-math renders display block
   let sanitizedContent = formatQuestionTypography(content || "")
-    .replace(/\\\$/g, '$')
-    .replace(/(\$|\\\()\\begin\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}/gi, (_, __, env) => `\n$$\n\\begin{${env}}`)
-    .replace(/\\end\{(aligned|array|matrix|cases|pmatrix|bmatrix)\}(\$|\\\))/gi, (_, env) => `\\end{${env}}\n$$\n`)
+    .replace(/\\frac(?=\{)/g, "\\dfrac")
+    .replace(/\\dfrac\{([A-Za-z]+)(\d+)?\}\{([A-Za-z]+)(\d+)?\}/g, (match, numWord, numDigit, denWord, denDigit) => {
+      if (numWord.startsWith("text") || denWord.startsWith("text")) return match;
+      const numPart = `\\text{${numWord}}${numDigit ? `_${numDigit}` : ''}`;
+      const denPart = `\\text{${denWord}}${denDigit ? `_${denDigit}` : ''}`;
+      return `\\dfrac{${numPart}}{${denPart}}`;
+    })
+    .replace(/\\dfrac\{([A-Za-z]+(?:\s+[A-Za-z]+)+)\}\{([A-Za-z]+(?:\s+[A-Za-z]+)+)\}/g, (match, num, den) => {
+      if (num.startsWith("\\text") || den.startsWith("\\text")) return match;
+      return `\\dfrac{\\text{${num}}}{\\text{${den}}}`;
+    })
     .replace(/\\\(/g, '$')
     .replace(/\\\)/g, '$')
     .replace(/\\\[/g, () => '\n$$\n')
     .replace(/\\\]/g, () => '\n$$\n')
     .replace(/\$\$(?!\n)/g, () => '$$\n')
     .replace(/(?<!\n)\$\$/g, () => '\n$$');
+
+  // Fix fused LaTeX macros where a letter immediately touches a command (e.g. \pix -> \pi x, \muF -> \mu F, \omegat -> \omega t)
+  sanitizedContent = sanitizedContent.replace(/\\(pi|mu|omega|theta|alpha|beta|gamma|delta|epsilon|lambda|rho|sigma|tau|phi|psi|Delta|Phi|Omega|sin|cos|tan|cot|sec|csc|log|ln|lim)(?=[a-zA-Z])/g, (_, m) => `\\${m} `);
 
   // 3. Process [IMAGE_1], [IMAGE_2] placeholders
   if (imageUrls && imageUrls.length > 0) {
@@ -93,15 +186,26 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
   // Strip any unmapped or orphaned [IMAGE_X] placeholders so raw tags are never shown to the user
   sanitizedContent = sanitizedContent.replace(/\[IMAGE_\d+\]/g, '');
 
+  // Convert markdown tables to clean HTML tables supported by rehypeRaw
+  sanitizedContent = convertMarkdownTablesToHtml(sanitizedContent);
+
   const hasTextColor = /\btext-(zinc|gray|slate|neutral|white|black|emerald|amber|rose|blue|indigo)-\d+\b/.test(className) || className.includes('text-black') || className.includes('text-white');
   const baseTextColor = hasTextColor ? "" : "text-zinc-900 dark:text-zinc-100";
 
   return (
     <div className={`math-content font-sans text-[1.05rem] leading-relaxed break-words [overflow-wrap:anywhere] ${baseTextColor} ${className}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkMath]}
+        remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: false, throwOnError: false }]]}
         components={{
+          table: ({node, ...props}) => (
+            <div className="my-4 overflow-x-auto">
+              <table className="border-collapse border border-zinc-300 dark:border-zinc-700 w-full max-w-xl text-sm print:text-[13px] text-left" {...props} />
+            </div>
+          ),
+          thead: ({node, ...props}) => <thead className="bg-zinc-100 dark:bg-zinc-800 print:bg-zinc-100" {...props} />,
+          th: ({node, ...props}) => <th className="border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold print:border-zinc-400" {...props} />,
+          td: ({node, ...props}) => <td className="border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 print:border-zinc-400" {...props} />,
           img: ({node, ...props}) => (
             <span className="block my-5 text-center">
               <img 
@@ -113,9 +217,19 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
               />
             </span>
           ),
-          p: ({node, ...props}) => (
-            <p {...props} className="mb-3 leading-relaxed" />
-          )
+          p: ({node, children, ...props}) => {
+            const raw = React.Children.toArray(children).map(c => typeof c === 'string' ? c : (c as any)?.props?.children || '').join('').trim();
+            if (/^(?:\*\*OR\*\*|OR|—\s*OR\s*—)$/i.test(raw)) {
+              return (
+                <div className="my-5 py-2 text-center border-y border-dashed border-zinc-300 dark:border-zinc-700 print:border-zinc-400">
+                  <span className="font-sans font-bold uppercase tracking-widest text-xs px-3 py-1 bg-zinc-100 dark:bg-zinc-800 print:bg-zinc-100 text-zinc-800 dark:text-zinc-200 print:text-black rounded border border-zinc-300 dark:border-zinc-700 print:border-zinc-400">
+                    — OR —
+                  </span>
+                </div>
+              );
+            }
+            return <p {...props} className="mb-3 leading-relaxed">{children}</p>;
+          }
         }}
       >
         {sanitizedContent}

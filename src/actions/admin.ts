@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { assertAdminSession, verifyAdminSession } from "@/utils/auth";
+import { resolveBatchToCanonicalPhaseTaxonomy } from "@/lib/ingestion/adminTaxonomyNormalizer";
 
 export interface ExecutiveOverviewData {
   totalQuestions: number;
@@ -322,46 +323,64 @@ export async function publishQuestionsToDb(questions: any[], targetExam: string 
       });
     }
 
-    // 2. Prepare the questions for insertion
-    for (const q of questions) {
-      
+    // 2. Canonical Taxonomy Resolution + Question Insertion
+    const resolvedTax = await resolveBatchToCanonicalPhaseTaxonomy(
+      prisma,
+      examPhase.id,
+      questions.map((q) => ({
+        subject: q.subject || "Mixed Subjects",
+        section: q.section || "General",
+        chapter: q.chapter || "Mixed Questions",
+        text: q.text,
+        passage: q.passage,
+        optA: q.optA,
+        optB: q.optB,
+        optC: q.optC,
+        optD: q.optD,
+      })),
+      { verifyAll: true }
+    );
 
-      // Determine the subject dynamically based on the AI's tag
-      const subjectName = q.subject || "Mixed Subjects";
-      let subject = await prisma.subject.findFirst({
-        where: { examPhaseId: examPhase.id, name: subjectName }
-      });
+    for (let qIdx = 0; qIdx < questions.length; qIdx++) {
+      const q = questions[qIdx];
+      const tax = resolvedTax[qIdx];
+      let targetSubjectId = tax?.subjectId || "";
+      let targetChapterId = tax?.chapterId || "";
 
-      if (!subject) {
-        subject = await prisma.subject.create({
-          data: { name: subjectName, examPhaseId: examPhase.id }
+      if (!targetSubjectId || !targetChapterId) {
+        const subjectName = q.subject || "Mixed Subjects";
+        let subject = await prisma.subject.findFirst({
+          where: { examPhaseId: examPhase.id, name: subjectName }
         });
-      }
+        if (!subject) {
+          subject = await prisma.subject.create({
+            data: { name: subjectName, examPhaseId: examPhase.id }
+          });
+        }
 
-      // Determine the section dynamically based on the AI's tag
-      const sectionName = q.section || "General";
-      let section = await prisma.section.findFirst({
-        where: { subjectId: subject.id, name: sectionName }
-      });
-
-      if (!section) {
-        section = await prisma.section.create({
-          data: { name: sectionName, subjectId: subject.id }
+        const sectionName = q.section || "General";
+        let section = await prisma.section.findFirst({
+          where: { subjectId: subject.id, name: sectionName }
         });
-      }
+        if (!section) {
+          section = await prisma.section.create({
+            data: { name: sectionName, subjectId: subject.id }
+          });
+        }
 
-      // Create or find the chapter dynamically based on the AI's tag
-      const chapterName = q.chapter || "Mixed Questions";
-      let chapter = await prisma.chapter.findFirst({
-        where: { subjectId: subject.id, sectionId: section.id, name: chapterName }
-      });
-
-      if (!chapter) {
-        chapter = await prisma.chapter.create({
-          data: { name: chapterName, subjectId: subject.id, sectionId: section.id }
+        const chapterName = q.chapter || "Mixed Questions";
+        let chapter = await prisma.chapter.findFirst({
+          where: { subjectId: subject.id, sectionId: section.id, name: chapterName }
         });
-      }
+        if (!chapter) {
+          chapter = await prisma.chapter.create({
+            data: { name: chapterName, subjectId: subject.id, sectionId: section.id }
+          });
+        }
 
+        targetSubjectId = subject.id;
+        targetChapterId = chapter.id;
+      }
 
       // Map "A", "B", "C", "D" answers to the actual option text if the AI returned a letter (for MCQs)
       let finalCorrectAnswer = q.correctAnswer;
@@ -399,8 +418,8 @@ export async function publishQuestionsToDb(questions: any[], targetExam: string 
           year: year || new Date().getFullYear(),
           shift: shift || null,
           examPhaseId: examPhase.id,
-          subjectId: subject.id,
-          chapterId: chapter.id,
+          subjectId: targetSubjectId,
+          chapterId: targetChapterId,
         }
       });
     }

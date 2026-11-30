@@ -12,6 +12,7 @@ import {
   updateLiveQuestionAction,
   deleteQuestionAction,
   createNewQuestionAction,
+  detectQuestionTaxonomyAction,
   AdminQuestionItem,
   AdminQuestionFilterParams
 } from "@/actions/adminQuestions";
@@ -124,6 +125,7 @@ export default function AdminLiveQuestionsPortal() {
     imageUrls: []
   });
   const [isCreating, setIsCreating] = useState<boolean>(false);
+  const [isDetectingTaxonomy, setIsDetectingTaxonomy] = useState<boolean>(false);
 
   // Image upload in modal
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
@@ -1803,7 +1805,39 @@ export default function AdminLiveQuestionsPortal() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-mono uppercase text-zinc-400 mb-1">Chapter *</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-mono uppercase text-zinc-400">Chapter *</label>
+                    <button
+                      type="button"
+                      disabled={isDetectingTaxonomy || !createDraft.examPhaseId || !createDraft.text?.trim()}
+                      onClick={async () => {
+                        setIsDetectingTaxonomy(true);
+                        const res = await detectQuestionTaxonomyAction({
+                          examPhaseId: createDraft.examPhaseId,
+                          text: createDraft.text,
+                          passage: createDraft.passage,
+                          optA: createDraft.optA,
+                          optB: createDraft.optB,
+                          optC: createDraft.optC,
+                          optD: createDraft.optD,
+                        });
+                        setIsDetectingTaxonomy(false);
+                        if (res.success && res.subjectId && res.chapterId) {
+                          setCreateDraft((prev: any) => ({
+                            ...prev,
+                            subjectId: res.subjectId,
+                            chapterId: res.chapterId,
+                          }));
+                          showToast("success", `Auto-detected: ${res.subjectName} → ${res.chapterName}`);
+                        } else {
+                          showToast("error", res.error || "Could not auto-detect chapter");
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 disabled:opacity-40 transition-opacity"
+                    >
+                      {isDetectingTaxonomy ? "Detecting..." : "✨ Auto-Detect (AI)"}
+                    </button>
+                  </div>
                   <select
                     value={createDraft.chapterId}
                     onChange={(e) => setCreateDraft({ ...createDraft, chapterId: e.target.value })}

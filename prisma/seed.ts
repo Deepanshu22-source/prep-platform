@@ -57,13 +57,31 @@ async function main() {
   });
   console.log("Created Phase:", upscPhase.name);
 
-  await prisma.subject.createMany({
+  const upscGs = await prisma.subject.create({
+    data: { name: "General Studies (GS)", examPhaseId: upscPhase.id },
+  });
+  const upscCsat = await prisma.subject.create({
+    data: { name: "CSAT (Aptitude)", examPhaseId: upscPhase.id },
+  });
+  await prisma.chapter.createMany({
     data: [
-      { name: "General Studies (GS)", examPhaseId: upscPhase.id },
-      { name: "CSAT (Aptitude)", examPhaseId: upscPhase.id },
+      { name: "History of India (Ancient & Medieval)", subjectId: upscGs.id },
+      { name: "Modern Indian History & National Movement", subjectId: upscGs.id },
+      { name: "Indian Art, Culture & Heritage", subjectId: upscGs.id },
+      { name: "Indian & World Geography", subjectId: upscGs.id },
+      { name: "Indian Polity & Governance", subjectId: upscGs.id },
+      { name: "Economic & Social Development", subjectId: upscGs.id },
+      { name: "Environment, Ecology & Biodiversity", subjectId: upscGs.id },
+      { name: "General Science & Technology", subjectId: upscGs.id },
+      { name: "Current Events of National & International Importance", subjectId: upscGs.id },
+      { name: "Reading Comprehension", subjectId: upscCsat.id },
+      { name: "Logical Reasoning & Analytical Ability", subjectId: upscCsat.id },
+      { name: "General Mental Ability & Data Interpretation", subjectId: upscCsat.id },
+      { name: "Basic Numeracy & Number System", subjectId: upscCsat.id },
+      { name: "Decision-Making & Problem Solving", subjectId: upscCsat.id },
     ],
   });
-  console.log(" Created Subjects for UPSC");
+  console.log(" Created Subjects & Chapters for UPSC");
 
   console.log("Database seeded successfully! 🌱");
 }

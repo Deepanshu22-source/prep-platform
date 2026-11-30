@@ -1,5 +1,7 @@
 "use server";
 
+import fs from "fs";
+import path from "path";
 import { prisma } from "@/lib/prisma";
 
 export interface SubjectMasteryStat {
@@ -408,69 +410,97 @@ interface PhaseBankCache {
   distinctShifts: any[];
 }
 const phaseBankCache = new Map<string, PhaseBankCache>();
-const PHASE_CACHE_TTL_MS = 1000 * 60 * 60; // 1 hour memory cache for static exam phase metadata
+const PHASE_CACHE_TTL_MS = 1000 * 60 * 60 * 24; // 24-hour cache for static exam phase metadata
+
+function getPhaseDiskCachePath(normalizedTarget: string): string {
+  const safe = normalizedTarget.toLowerCase().replace(/[^a-z0-9]/g, "_");
+  return path.join("/tmp", `prep_phase_meta_${safe}.json`);
+}
 
 async function loadCachedPhaseMetadata(rawTarget: string) {
   const safeRaw = rawTarget || "SSC CGL (Tier 1)";
   const normalizedTarget = decodeURIComponent(safeRaw).replace(/_/g, " ").trim();
 
+  // 1. In-memory check
   let phaseData = phaseBankCache.get(normalizedTarget);
-  if (!phaseData || Date.now() - phaseData.timestamp >= PHASE_CACHE_TTL_MS) {
-    const phase = await prisma.examPhase.findFirst({
-      where: {
-        OR: [
-          { name: { equals: normalizedTarget, mode: "insensitive" } },
-          { name: { contains: normalizedTarget, mode: "insensitive" } },
-          { name: { contains: safeRaw, mode: "insensitive" } }
-        ]
-      },
-      include: {
-        subjects: {
-          include: {
-            _count: { select: { questions: true, chapters: true } }
-          }
+  if (phaseData && Date.now() - phaseData.timestamp < PHASE_CACHE_TTL_MS) {
+    return { normalizedTarget, ...phaseData };
+  }
+
+  // 2. Persistent disk check
+  const cachePath = getPhaseDiskCachePath(normalizedTarget);
+  try {
+    if (fs.existsSync(cachePath)) {
+      const raw = fs.readFileSync(cachePath, "utf-8");
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.phase && Date.now() - (parsed.timestamp || 0) < PHASE_CACHE_TTL_MS) {
+        phaseBankCache.set(normalizedTarget, parsed);
+        return { normalizedTarget, ...parsed };
+      }
+    }
+  } catch (err) {
+    console.warn("Analytics phase disk cache read warning:", err);
+  }
+
+  // 3. Database fetch (sequential to protect PgBouncer connection pool)
+  const phase = await prisma.examPhase.findFirst({
+    where: {
+      OR: [
+        { name: { equals: normalizedTarget, mode: "insensitive" } },
+        { name: { contains: normalizedTarget, mode: "insensitive" } },
+        { name: { contains: safeRaw, mode: "insensitive" } }
+      ]
+    },
+    include: {
+      subjects: {
+        include: {
+          _count: { select: { questions: true, chapters: true } }
         }
       }
-    });
-
-    let questionYearCounts: any[] = [];
-    let distinctShifts: any[] = [];
-    let chapters: any[] = [];
-
-    if (phase) {
-      const subjectIds = phase.subjects.map((s: any) => s.id);
-      [questionYearCounts, distinctShifts, chapters] = await Promise.all([
-        prisma.question.groupBy({
-          by: ["year", "subjectId"],
-          where: { examPhaseId: phase.id },
-          _count: { id: true }
-        }),
-        prisma.question.groupBy({
-          by: ["year", "shift"],
-          where: { examPhaseId: phase.id }
-        }),
-        subjectIds.length > 0
-          ? prisma.chapter.findMany({
-              where: { subjectId: { in: subjectIds } },
-              select: {
-                id: true,
-                name: true,
-                subjectId: true,
-                _count: { select: { questions: true } }
-              }
-            })
-          : Promise.resolve([])
-      ]);
     }
+  });
 
-    phaseData = {
-      timestamp: Date.now(),
-      phase,
-      chapters,
-      questionYearCounts,
-      distinctShifts
-    };
-    phaseBankCache.set(normalizedTarget, phaseData);
+  let questionYearCounts: any[] = [];
+  let distinctShifts: any[] = [];
+  let chapters: any[] = [];
+
+  if (phase) {
+    const subjectIds = phase.subjects.map((s: any) => s.id);
+    questionYearCounts = await (prisma.question as any).groupBy({
+      by: ["year", "subjectId"],
+      where: { examPhaseId: phase.id },
+      _count: { id: true }
+    });
+    distinctShifts = await (prisma.question as any).groupBy({
+      by: ["year", "shift"],
+      where: { examPhaseId: phase.id }
+    });
+    if (subjectIds.length > 0) {
+      chapters = await prisma.chapter.findMany({
+        where: { subjectId: { in: subjectIds } },
+        select: {
+          id: true,
+          name: true,
+          subjectId: true,
+          _count: { select: { questions: true } }
+        }
+      });
+    }
+  }
+
+  phaseData = {
+    timestamp: Date.now(),
+    phase,
+    chapters,
+    questionYearCounts,
+    distinctShifts
+  };
+
+  phaseBankCache.set(normalizedTarget, phaseData);
+  try {
+    fs.writeFileSync(cachePath, JSON.stringify(phaseData));
+  } catch (err) {
+    console.warn("Analytics phase disk cache write warning:", err);
   }
 
   return { normalizedTarget, ...phaseData };
@@ -495,9 +525,9 @@ export async function getMarksComparativeAnalytics(
       new Set(
         questionYearCounts
           .map((q: any) => q.year)
-          .filter((y): y is number => typeof y === "number" && !isNaN(y) && y > 1990)
+          .filter((y: any): y is number => typeof y === "number" && !isNaN(y) && y > 1990)
       )
-    ).sort((a, b) => b - a);
+    ).sort((a: any, b: any) => Number(b) - Number(a));
 
     const availableYears = ["All Years", ...distinctYears.map(String)];
 
@@ -778,6 +808,22 @@ export async function getMarksComparativeAnalytics(
   }
 }
 
+// In-memory cache for computed deep analytics (TTL: 45s) for instant tab switching
+const USER_ANALYTICS_CACHE = new Map<string, { timestamp: number; data: any }>();
+const CACHE_TTL_MS = 45 * 1000;
+
+export async function invalidateUserAnalyticsCache(userId?: string) {
+  if (!userId) {
+    USER_ANALYTICS_CACHE.clear();
+    return;
+  }
+  for (const key of USER_ANALYTICS_CACHE.keys()) {
+    if (key.startsWith(`${userId}:`)) {
+      USER_ANALYTICS_CACHE.delete(key);
+    }
+  }
+}
+
 /**
  * Unified single-round-trip Deep Diagnostics Action for /analytics.
  * Computes ALL, MOCK, and DRILL scope bundles in memory using cached exam taxonomy.
@@ -786,6 +832,12 @@ export async function getDeepAnalyticsAction(
   userId: string,
   targetExam: string = "SSC CGL (Tier 1)"
 ): Promise<import("@/lib/analytics/deepAnalyticsEngine").DeepAnalyticsResponse> {
+  const cacheKey = `${userId}:${targetExam}`;
+  const cached = USER_ANALYTICS_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return cached.data;
+  }
+
   const {
     computeDeepAnalyticsBundles,
   } = await import("@/lib/analytics/deepAnalyticsEngine");
@@ -834,7 +886,7 @@ export async function getDeepAnalyticsAction(
       take: 60,
     });
 
-    return computeDeepAnalyticsBundles(
+    const result = computeDeepAnalyticsBundles(
       {
         phaseName: phase?.name || normalizedTarget,
         subjects: phase?.subjects || [],
@@ -845,6 +897,9 @@ export async function getDeepAnalyticsAction(
       attempts as any,
       phase?.name || normalizedTarget
     );
+
+    USER_ANALYTICS_CACHE.set(cacheKey, { timestamp: Date.now(), data: result });
+    return result;
   } catch (error) {
     console.error("getDeepAnalyticsAction Error:", error);
     return computeDeepAnalyticsBundles(

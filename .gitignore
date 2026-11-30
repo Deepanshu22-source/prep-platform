@@ -50,3 +50,5 @@ raw_data/
 data/
 public/diagrams/
 scripts/
+prisma/dev.db
+public/downloads/

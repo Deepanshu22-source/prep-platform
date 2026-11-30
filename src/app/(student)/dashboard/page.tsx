@@ -9,11 +9,10 @@ import {
   Flame,
   Calendar,
   ArrowRight,
-  Brain,
   TrendingUp,
-  Radio,
   Compass,
   ChevronRight,
+  Radio,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
@@ -32,9 +31,8 @@ import {
 import DailyGoalRing from "@/components/DailyGoalRing";
 import ActivityHeatmap from "@/components/ActivityHeatmap";
 import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
-import SubjectMasteryGrid from "@/components/dashboard/SubjectMasteryGrid";
-import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
+import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
@@ -252,9 +250,8 @@ export default function DashboardPage() {
 
   const dashboardTabs: SegmentOption[] = useMemo(() => [
     { id: "practice", label: "Practice Hub", shortLabel: "Practice", icon: <Compass className="w-3.5 h-3.5" /> },
-    { id: "mastery", label: "Subject Mastery", shortLabel: "Mastery", icon: <Brain className="w-3.5 h-3.5" /> },
-    { id: "habits", label: "Habits & Heatmap", shortLabel: "Habits", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-    { id: "pulse", label: "Exam Pulse", shortLabel: "Pulse", icon: <Radio className="w-3.5 h-3.5" />, hasDot: hasUnreadPulse },
+    { id: "habits", label: "Consistency & Heatmap", shortLabel: "Heatmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
+    { id: "pulse", label: "Exam Pulse", shortLabel: "Exam Pulse", icon: <Radio className="w-3.5 h-3.5" />, hasDot: hasUnreadPulse },
   ], [hasUnreadPulse]);
 
   const showSkeleton = statsLoading && !hasCachedData;
@@ -279,7 +276,9 @@ export default function DashboardPage() {
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
             Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span>
-            <span className="hidden sm:inline"> • 202 Official Shifts</span>
+            {marksData?.overall?.totalShifts ? (
+              <span className="hidden sm:inline"> • {marksData.overall.totalShifts} Official Shifts</span>
+            ) : null}
           </p>
         </div>
 
@@ -309,12 +308,19 @@ export default function DashboardPage() {
           activeId={activeTab}
           onChange={handleTabChange}
           size="md"
-          className="w-full sm:w-auto"
+          className="w-full sm:w-auto min-w-0 flex-1 sm:flex-initial"
         />
 
-        <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>
+        <div className="hidden sm:flex items-center gap-3 text-xs font-mono shrink-0">
+          <Link
+            href="/analytics"
+            className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white font-sans font-semibold transition-colors"
+          >
+            <span>Full Analytics Hub</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+          <span className="text-zinc-300 dark:text-zinc-700">•</span>
+          <span className="text-zinc-500 dark:text-zinc-400">
             {activityStats.totalQuestionsYear > 0
               ? `${activityStats.totalQuestionsYear.toLocaleString()} Qs Practiced`
               : "Calibrated to TCS iON Shifts"}
@@ -335,29 +341,6 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
-            {/* Urgent Bulletin Notice Banner if breaking event detected */}
-            {urgentNotice && hasUnreadPulse && (
-              <button
-                type="button"
-                onClick={() => handleTabChange("pulse")}
-                className="w-full p-2.5 sm:p-3 rounded-2xl bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 text-left flex items-center justify-between gap-3 group transition-all hover:border-amber-500/40 cursor-pointer shadow-xs"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
-                    {urgentNotice.updateType.replace("_", " ")}
-                  </span>
-                  <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
-                    {urgentNotice.title}
-                  </span>
-                </div>
-                <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform shrink-0 flex items-center gap-1">
-                  <span>View in Pulse</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-            )}
-
             {/* 1-Click Resume Practice Hero */}
             <ResumePracticeCard
               targetExam={targetExam}
@@ -430,7 +413,11 @@ export default function DashboardPage() {
                   <span>{targetExam}</span>
                 </div>
                 <div className="flex items-center gap-1 font-mono">
-                  <span>202 Official Shifts</span>
+                  <span>
+                    {marksData?.overall?.totalShifts
+                      ? `${marksData.overall.totalShifts} Official Shifts`
+                      : "Official Shift Bank"}
+                  </span>
                 </div>
               </div>
             </div>
@@ -508,26 +495,7 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* TAB 2: SUBJECT MASTERY & WEAK-ZONE RADAR */}
-        {activeTab === "mastery" && (
-          <motion.div
-            key="tab-mastery"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.16 }}
-            className="space-y-6"
-          >
-            <SubjectMasteryGrid
-              targetExam={targetExam}
-              subjectStats={analytics?.stats?.subjectStats}
-              subjectsData={marksData?.subjects}
-              isLoading={statsLoading}
-            />
-          </motion.div>
-        )}
-
-        {/* TAB 3: HABITS, CONSISTENCY & 365-DAY HEATMAP */}
+        {/* TAB 2: HABITS, CONSISTENCY & 365-DAY HEATMAP */}
         {activeTab === "habits" && (
           <motion.div
             key="tab-habits"
@@ -601,7 +569,7 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* TAB 4: EXAM PULSE (LIVE OFFICIAL BULLETINS) */}
+        {/* TAB 3: EXAM PULSE (OFFICIAL NOTIFICATIONS & NOTICES) */}
         {activeTab === "pulse" && (
           <motion.div
             key="tab-pulse"
@@ -611,7 +579,24 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
-            <ExamPulseWidget targetExam={targetExam} />
+            {/* Header info strip */}
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div className="flex items-center gap-2">
+                <Radio className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-white tracking-tight">
+                  Official {targetExam} Pulse & Live Circulars
+                </h2>
+              </div>
+              <Link
+                href={`/updates?category=${encodeURIComponent(targetExam)}`}
+                className="text-xs font-semibold text-emerald-600 hover:text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1 transition-colors"
+              >
+                <span>All Updates</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <ExamPulseWidget targetExam={targetExam} defaultExpanded={true} />
           </motion.div>
         )}
 

@@ -1,5 +1,5 @@
-// PrepPlatform PWA Service Worker (v3.0 Mobile-Optimized)
-const CACHE_NAME = 'prepplatform-v3.0-mobile';
+// PrepPlatform PWA Service Worker (v3.1 Native-Speed App Shell)
+const CACHE_NAME = 'prepplatform-v3.1-app-shell';
 
 // Static Shell & Navigation Assets for Instant Launch and Offline Resilience
 const PRECACHE_ASSETS = [
@@ -8,6 +8,7 @@ const PRECACHE_ASSETS = [
   '/library',
   '/error-log',
   '/analytics',
+  '/vault',
   '/manifest.json',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png',
@@ -67,18 +68,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. Next.js chunks & scripts: ALWAYS Network-first so code updates take effect instantly
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.endsWith('.js')) {
+  // 1. Hashed Next.js immutable static chunks: Cache-first (content-hashed per build) for 0ms PWA startup
+  if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
-      fetch(event.request)
-        .then((networkResponse) => {
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) return cachedResponse;
+        return fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const clone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return networkResponse;
-        })
-        .catch(() => caches.match(event.request))
+        });
+      })
     );
     return;
   }

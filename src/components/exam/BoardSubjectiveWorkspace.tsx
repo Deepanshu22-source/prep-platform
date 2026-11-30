@@ -20,6 +20,7 @@ import {
   X
 } from "lucide-react";
 import { BoardValuePointsData, parseBoardRubric } from "@/lib/boardExam";
+import MathText from "@/components/MathText";
 
 interface BoardSubjectiveWorkspaceProps {
   questionId: string;
@@ -52,6 +53,10 @@ export default function BoardSubjectiveWorkspace({
   const [syncStatus, setSyncStatus] = useState<"WAITING" | "SYNCED">("WAITING");
 
   const rubric: BoardValuePointsData = parseBoardRubric(correctAnswerText, marks);
+  // Feature flag: set to true to display official step-marking rubric cards on screen (saved for future release)
+  const SHOW_BOARD_MARKING_SCHEME_RUBRIC = false;
+  // Feature flag: set to true to display pen-and-paper scanning and upload workspace (saved for future release)
+  const SHOW_PEN_PAPER_SCAN_WORKSPACE = false;
 
   // Parse existing savedAnswer if previously uploaded
   useEffect(() => {
@@ -75,7 +80,7 @@ export default function BoardSubjectiveWorkspace({
 
   // Generate QR Code URL for phone bridging
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!SHOW_PEN_PAPER_SCAN_WORKSPACE || typeof window === "undefined") return;
     const origin = window.location.origin;
     const uploadUrl = `${origin}/exam/board-upload?session=${sessionToken}&qId=${questionId}&qNum=${encodeURIComponent(
       `Q${questionNumber}`
@@ -95,7 +100,7 @@ export default function BoardSubjectiveWorkspace({
 
   // Poll for phone upload sync every 2.5 seconds
   useEffect(() => {
-    if (uploadedImage) return; // Already uploaded
+    if (!SHOW_PEN_PAPER_SCAN_WORKSPACE || uploadedImage) return; // Already uploaded or disabled
 
     const pollInterval = setInterval(async () => {
       try {
@@ -184,38 +189,45 @@ export default function BoardSubjectiveWorkspace({
     onAnswerChange(payload);
   };
 
+  // When pen-and-paper scanning is disabled, keep workspace distraction-free (saved for future release)
+  if (!SHOW_PEN_PAPER_SCAN_WORKSPACE) {
+    return null;
+  }
+
   return (
     <div className="space-y-5 font-sans animate-in fade-in duration-300">
       
-      {/* ── 1. BOARD VALUE POINTS RUBRIC BANNER ─────────────────────────────────── */}
-      <div className="p-4 rounded-2xl glass-panel border border-amber-500/30 bg-amber-500/[0.04] space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Award className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-            <span className="text-xs font-bold text-zinc-900 dark:text-white">
-              Official CBSE Marking Scheme ({marks} Marks)
+      {/* ── 1. BOARD VALUE POINTS RUBRIC BANNER (SAVED FOR FUTURE RELEASE) ─────────── */}
+      {SHOW_BOARD_MARKING_SCHEME_RUBRIC && rubric.valuePoints.length > 0 && (
+        <div className="p-4 rounded-2xl glass-panel border border-amber-500/30 bg-amber-500/[0.04] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Award className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                Official CBSE Marking Scheme ({marks} Marks)
+              </span>
+            </div>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-bold">
+              Step-Marking Valuation
             </span>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-bold">
-            Step-Marking Valuation
-          </span>
-        </div>
 
-        {/* Value Points Breakdown */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-amber-500/20 text-xs">
-          {rubric.valuePoints.map((pt, idx) => (
-            <div key={idx} className="bg-white/60 dark:bg-black/30 p-2.5 rounded-xl border border-amber-500/20">
-              <div className="flex items-center justify-between text-[11px] font-bold text-amber-800 dark:text-amber-300 mb-1">
-                <span>Step {pt.stepNumber}</span>
-                <span className="font-mono">+{pt.marks}M</span>
+          {/* Value Points Breakdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-amber-500/20 text-xs">
+            {rubric.valuePoints.map((pt, idx) => (
+              <div key={idx} className="bg-white/60 dark:bg-black/30 p-2.5 rounded-xl border border-amber-500/20">
+                <div className="flex items-center justify-between text-[11px] font-bold text-amber-800 dark:text-amber-300 mb-1">
+                  <span>Step {pt.stepNumber}</span>
+                  <span className="font-mono">+{pt.marks}M</span>
+                </div>
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
+                  <MathText content={pt.description} />
+                </div>
               </div>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
-                {pt.description}
-              </p>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── 2. WORKSPACE CONTAINER (3 SUBMISSION MODES) ─────────────────────────── */}
       <div className="glass-panel p-5 sm:p-6 rounded-3xl border border-black/[0.08] dark:border-white/[0.08] shadow-xl space-y-5">
@@ -230,7 +242,7 @@ export default function BoardSubjectiveWorkspace({
               </span>
             </h3>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Solve in your physical exam notebook. Attach your copy for step-by-step Gemini valuation.
+              Solve in your physical exam notebook. Attach your copy for step-by-step Board valuation.
             </p>
           </div>
 
@@ -402,7 +414,7 @@ export default function BoardSubjectiveWorkspace({
                   <span>Notebook Page Captured</span>
                 </span>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Ready for Gemini Semantic Step-Marking evaluation
+                  Ready for Step-by-Step Board Valuation
                 </p>
               </div>
             </div>

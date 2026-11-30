@@ -15,10 +15,20 @@ import {
   Maximize2, 
   Minimize2,
   BookOpen,
-  Award
+  Award,
+  Download
 } from "lucide-react";
 import QRCode from "qrcode";
 import { isBoardExam, parseBoardRubric } from "@/lib/boardExam";
+
+function formatSubjectiveAnswer(ans: string = ""): string {
+  if (!ans) return "Official Model Answer on file.";
+  return ans
+    .replace(/\[Part 1 Answer\]/gi, "**Part 1 Solution:**\n")
+    .replace(/\[Part 2 Answer\]/gi, "\n\n**OR (Alternative Option Solution):**\n")
+    .replace(/^Ans\.?\s*/i, "")
+    .trim();
+}
 
 function PrintPaperContent() {
   const searchParams = useSearchParams();
@@ -36,6 +46,37 @@ function PrintPaperContent() {
   const shift = searchParams.get("shift") || undefined;
   const solutionsParam = searchParams.get("solutions");
   const initialCountParam = searchParams.get("count");
+  const scopeParam = searchParams.get("scope") || "all";
+  const [selectedScope, setSelectedScope] = useState<string>(scopeParam);
+
+  const cleanChapterName = (title || exam || "CBSE Examination")
+    .replace(/\s+Practice$/i, "")
+    .replace(/^CBSE\s+Class\s+12\s+Biology\s*[-–:]\s*/i, "")
+    .replace(/\s*\(\d{4}[-–]\d{4}\)$/i, "")
+    .trim();
+
+  const safeFilePrefix = cleanChapterName
+    .replace(/[^a-zA-Z0-9\s\-_]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
+
+  const scopeLabel = selectedScope === "unique" ? "Unique_Questions" : "All_Questions";
+  const pdfDownloadName = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs.pdf`;
+
+  // Dynamically set document.title so browser's native Print / Save as PDF suggests the exact chapter name
+  useEffect(() => {
+    const docTitle = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs`;
+    document.title = docTitle;
+    return () => {
+      document.title = "PrepPlatform — Exam Prep & Mock Tests";
+    };
+  }, [safeFilePrefix, scopeLabel]);
+
+  const handlePrint = () => {
+    const docTitle = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs`;
+    document.title = docTitle;
+    window.print();
+  };
 
   // In print view: if not explicitly specified, default to "all" for chapters/sections/subjects so the full bank prints!
   const defaultCount = (type === "chapter" || chapterId || type === "section" || type === "subject") ? "all" : (initialCountParam || "all");
@@ -72,6 +113,7 @@ function PrintPaperContent() {
       setLoading(true);
       try {
         const countArg = selectedCount === "all" ? "all" : (parseInt(selectedCount, 10) || "all");
+        const filterArg = selectedScope === "unique" ? "unique" : undefined;
         const res = await getExamQuestions(
           exam, 
           type, 
@@ -80,7 +122,9 @@ function PrintPaperContent() {
           sectionId, 
           year, 
           shift && shift !== "null" ? shift : undefined,
-          countArg
+          countArg,
+          undefined,
+          filterArg
         );
         if (res.questions) {
           setQuestions(res.questions);
@@ -93,7 +137,7 @@ function PrintPaperContent() {
       }
     }
     fetchPaper();
-  }, [exam, type, chapterId, subjectId, sectionId, year, shift, selectedCount]);
+  }, [exam, type, chapterId, subjectId, sectionId, year, shift, selectedCount, selectedScope]);
 
   const isBoard = isBoardExam(exam);
   const totalMarks = questions.reduce((acc, q, idx) => {
@@ -105,7 +149,7 @@ function PrintPaperContent() {
   }, 0);
 
   return (
-    <div className="min-h-screen bg-[#070913] text-zinc-900 font-sans print:bg-white print:text-black">
+    <div className="min-h-screen print:min-h-0 print:h-auto print:overflow-visible bg-[#070913] text-zinc-900 font-sans print:bg-white print:text-black">
       
       {/* ============================================================== */}
       {/* FLOATING ACTION BAR (HIDDEN IN PRINT)                          */}
@@ -130,6 +174,32 @@ function PrintPaperContent() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {/* Scope Switcher: All Questions vs Unique Questions */}
+            {(type === "chapter" || type === "subject") && (
+              <div className="flex items-center gap-1 bg-white/[0.06] p-1 rounded-xl border border-white/[0.08]">
+                <button
+                  onClick={() => setSelectedScope("all")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold font-mono transition-all cursor-pointer ${
+                    selectedScope === "all"
+                      ? "bg-blue-600 text-white font-bold shadow-sm"
+                      : "text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+                  }`}
+                >
+                  All Questions
+                </button>
+                <button
+                  onClick={() => setSelectedScope("unique")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold font-mono transition-all cursor-pointer ${
+                    selectedScope === "unique"
+                      ? "bg-emerald-500 text-black font-bold shadow-sm"
+                      : "text-zinc-300 hover:text-white hover:bg-white/[0.08]"
+                  }`}
+                >
+                  Unique Questions
+                </button>
+              </div>
+            )}
+
             {/* Quick Question Count Switcher (For large sets like chapters) */}
             {totalAvailable > 25 && (
               <div className="flex items-center gap-1 bg-white/[0.06] p-1 rounded-xl border border-white/[0.08]">
@@ -184,9 +254,35 @@ function PrintPaperContent() {
               <span>{isCompact ? "Compact (Eco)" : "Standard"}</span>
             </button>
 
+            {/* Direct High-Res PDF Download with Graceful Fallback */}
+            <button
+              onClick={async () => {
+                try {
+                  const check = await fetch(`/downloads/${pdfDownloadName}`, { method: "HEAD" });
+                  if (check.ok) {
+                    const link = document.createElement("a");
+                    link.href = `/downloads/${pdfDownloadName}`;
+                    link.download = pdfDownloadName;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                  } else {
+                    handlePrint();
+                  }
+                } catch {
+                  handlePrint();
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs tracking-wide flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[0_0_20px_rgba(16,185,129,0.3)]"
+              title={`Download ${cleanChapterName} (${selectedScope === "unique" ? "Unique Questions" : "All Questions"}) PDF directly`}
+            >
+              <Download className="w-4 h-4" />
+              <span>Download {selectedScope === "unique" ? "Unique Qs" : "All Qs"} (.PDF)</span>
+            </button>
+
             {/* Print Trigger */}
             <button
-              onClick={() => window.print()}
+              onClick={handlePrint}
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black text-xs font-black tracking-wide flex items-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all cursor-pointer active:scale-95"
             >
               <Printer className="w-4 h-4" />
@@ -200,7 +296,7 @@ function PrintPaperContent() {
       {/* ============================================================== */}
       {/* PRINTABLE PAPER BODY (A4 OPTIMIZED)                           */}
       {/* ============================================================== */}
-      <main className="max-w-[210mm] mx-auto p-4 sm:p-8 print:p-0 bg-white shadow-2xl print:shadow-none min-h-[297mm]">
+      <main className="max-w-[210mm] print:max-w-none print:w-full mx-auto p-4 sm:p-8 print:p-0 bg-white shadow-2xl print:shadow-none min-h-[297mm] print:min-h-0 print:h-auto print:overflow-visible">
         
         {loading ? (
           <div className="text-center py-32 space-y-3">
@@ -219,17 +315,17 @@ function PrintPaperContent() {
           <div className={`space-y-6 ${isCompact ? "text-xs" : "text-sm"} text-zinc-900`}>
             
             {/* OFFICIAL EXAMINATION HEADER */}
-            <div className="border-b-2 border-black pb-4 text-center space-y-1.5">
+            <div className="border-b-2 border-black pb-4 text-center space-y-1.5 font-sans">
               <div className="flex items-center justify-between text-[11px] font-mono text-zinc-600 uppercase tracking-widest border-b border-zinc-300 pb-1.5">
                 <span>Roll No: _________________________</span>
                 <span>Code No: {shift ? shift.replace(/[^0-9/]/g, "") || "57/1/1" : "57/1/1"}</span>
                 <span>Series: {isBoard ? "CBSE/2026/SEC" : "NTA/CBT"}</span>
               </div>
 
-              <h1 className="text-lg sm:text-xl font-serif font-black tracking-wider uppercase pt-2">
+              <h1 className="text-lg sm:text-xl font-sans font-black tracking-wider uppercase pt-2 text-zinc-900">
                 {isBoard ? "CENTRAL BOARD OF SECONDARY EDUCATION" : "NATIONAL TESTING AGENCY (NTA)"}
               </h1>
-              <h2 className="text-base font-serif font-bold uppercase tracking-wide">
+              <h2 className="text-base font-sans font-bold uppercase tracking-wide text-zinc-800">
                 {title.toUpperCase()}
               </h2>
 
@@ -240,7 +336,7 @@ function PrintPaperContent() {
             </div>
 
             {/* GENERAL INSTRUCTIONS */}
-            <div className="p-3.5 bg-zinc-50 border border-zinc-300 rounded-lg text-[11px] leading-relaxed space-y-1 font-serif print:bg-white print:border-zinc-400">
+            <div className="p-3.5 bg-zinc-50 border border-zinc-300 rounded-lg text-[11px] leading-relaxed space-y-1 font-sans print:bg-white print:border-zinc-400">
               <p className="font-bold uppercase tracking-wider text-[10px] text-zinc-700">General Instructions:</p>
               <ol className="list-decimal list-inside space-y-0.5 text-zinc-700">
                 <li>Immediately check that this question paper contains <strong>{questions.length} questions</strong>.</li>
@@ -253,8 +349,10 @@ function PrintPaperContent() {
             {/* SECTION DIVIDER */}
             {(!isBoard || type !== "full") && (
               <div className="text-center my-4 border-t-2 border-b-2 border-black py-1">
-                <span className="font-serif font-black uppercase tracking-widest text-xs">
-                  {type === "chapter" ? "CHAPTER PRACTICE QUESTIONS ARCHIVE" : "EXAMINATION QUESTIONS"}
+                <span className="font-sans font-extrabold uppercase tracking-widest text-xs">
+                  {type === "chapter" 
+                    ? (selectedScope === "unique" ? "CHAPTER PRACTICE — UNIQUE QUESTIONS MASTER BANK" : "COMPLETE CHAPTER ARCHIVE — ALL QUESTIONS & OFFICIAL SETS")
+                    : "EXAMINATION QUESTIONS"}
                 </span>
               </div>
             )}
@@ -263,6 +361,7 @@ function PrintPaperContent() {
             <div className="space-y-6 print:space-y-5">
               {questions.map((q, idx) => {
                 const qMarks = Number(
+                  q.marks ??
                   (q.aiExplanation as any)?.marks ??
                   (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
                 );
@@ -273,6 +372,13 @@ function PrintPaperContent() {
                 const hasOptD = Boolean(q.optD && q.optD.trim());
                 const validOptionsCount = Number(hasOptA) + Number(hasOptB) + Number(hasOptC) + Number(hasOptD);
                 const isMcq = q.type !== "SUBJECTIVE" && validOptionsCount >= 2;
+                const maxOptLen = Math.max(
+                  (q.optA || "").length,
+                  (q.optB || "").length,
+                  (q.optC || "").length,
+                  (q.optD || "").length
+                );
+                const isSingleColOptions = maxOptLen > 40;
 
                 // Section Headers for Board Exams (Sections A to E) ONLY for full mocks
                 const showSectionHeader = isBoard && type === "full" && (
@@ -288,69 +394,96 @@ function PrintPaperContent() {
                 return (
                   <React.Fragment key={q.id || idx}>
                     {showSectionHeader && (
-                      <div className="text-center my-6 border-t-2 border-b-2 border-black py-1.5 break-inside-avoid">
-                        <span className="font-serif font-black uppercase tracking-wider text-xs block">
+                      <div className="text-center my-6 border-t-2 border-black py-1.5 break-inside-avoid">
+                        <span className="font-sans font-bold uppercase tracking-wider text-xs block text-zinc-900">
                           {sectionTitle}
                         </span>
                       </div>
                     )}
+                    {type === "chapter" && (idx === 0 || q.year !== questions[idx - 1]?.year) && q.year && (
+                      <div className="flex items-center gap-3 my-6 pt-3 border-t-2 border-black break-inside-avoid">
+                        <span className="font-sans font-extrabold text-xs uppercase tracking-wider text-black bg-zinc-100 px-3 py-1 rounded border border-zinc-400">
+                          CBSE {q.year} Examination Questions
+                        </span>
+                        <div className="h-[1px] flex-1 bg-zinc-300" />
+                      </div>
+                    )}
                     <div 
-                      className="break-inside-avoid page-break-inside-avoid pb-4 border-b border-zinc-200 last:border-b-0 space-y-2.5"
+                      className="break-inside-avoid page-break-inside-avoid pb-6 mb-6 border-b border-zinc-300 print:pb-5 print:mb-5 last:border-b-0 space-y-3 font-sans"
                     >
                     {/* Question Header & Marks */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2 min-w-0">
-                        <span className="font-serif font-black shrink-0 text-sm">
-                          Q{idx + 1}.
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="font-sans font-bold shrink-0 text-sm text-zinc-950">
+                          Q. {idx + 1}.
                         </span>
-                        <div className="font-serif leading-relaxed text-zinc-900">
-                          <MathText content={q.text} imageUrls={q.imageUrls || []} className="font-serif text-zinc-900" />
+                        <div className="font-sans leading-relaxed text-zinc-900 flex-1">
+                          <MathText content={q.text} imageUrls={q.imageUrls || []} className="font-sans text-zinc-900" />
                         </div>
                       </div>
-                      <span className="font-mono text-xs font-bold text-zinc-700 shrink-0 border border-zinc-400 px-1.5 py-0.5 rounded">
-                        [{qMarks}]
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        {type === "chapter" && q.year && (
+                          <span className="font-mono text-[10px] font-bold text-zinc-600 bg-zinc-100 print:bg-zinc-100 border border-zinc-300 px-1.5 py-0.5 rounded">
+                            {q.year}
+                          </span>
+                        )}
+                        <span className="font-mono text-xs font-bold text-zinc-700 shrink-0 border border-zinc-400 px-1.5 py-0.5 rounded">
+                          [{qMarks}]
+                        </span>
+                      </div>
                     </div>
 
                     {/* Diagrams (Fallback if not already embedded inline in text) */}
                     {q.imageUrls && q.imageUrls.length > 0 && !q.text?.includes("[IMAGE_") && (
-                      <div className="flex flex-wrap gap-3 my-2 justify-center">
+                      <div className="flex flex-wrap gap-3 my-3 justify-center">
                         {q.imageUrls.map((imgUrl: string, imgIdx: number) => (
                           <img
                             key={imgIdx}
                             src={imgUrl}
                             alt={`Figure Q${idx + 1}`}
-                            className="max-h-56 w-auto object-contain border border-zinc-300 rounded p-1 bg-white"
+                            className="max-h-56 w-auto object-contain border border-zinc-300 rounded p-1.5 bg-white"
                           />
                         ))}
                       </div>
                     )}
 
-                    {/* MCQ Options (2-Column Clean Grid) */}
+                    {/* MCQ Options (Dynamic Single-Column vs Two-Column Clean Grid) */}
                     {isMcq && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pl-6 font-serif text-xs">
+                      <div className={`font-sans text-xs ${
+                        isSingleColOptions 
+                          ? "space-y-2.5 pl-7" 
+                          : "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5 pl-7"
+                      }`}>
                         {hasOptA && (
                           <div className="flex items-start gap-2">
-                            <span className="font-bold shrink-0">(A)</span>
-                            <MathText content={q.optA} imageUrls={[]} className="text-zinc-800" />
+                            <span className="font-mono font-bold shrink-0 text-zinc-900">(A)</span>
+                            <div className="flex-1">
+                              <MathText content={q.optA} imageUrls={[]} className="text-zinc-800" />
+                            </div>
                           </div>
                         )}
                         {hasOptB && (
                           <div className="flex items-start gap-2">
-                            <span className="font-bold shrink-0">(B)</span>
-                            <MathText content={q.optB} imageUrls={[]} className="text-zinc-800" />
+                            <span className="font-mono font-bold shrink-0 text-zinc-900">(B)</span>
+                            <div className="flex-1">
+                              <MathText content={q.optB} imageUrls={[]} className="text-zinc-800" />
+                            </div>
                           </div>
                         )}
                         {hasOptC && (
                           <div className="flex items-start gap-2">
-                            <span className="font-bold shrink-0">(C)</span>
-                            <MathText content={q.optC} imageUrls={[]} className="text-zinc-800" />
+                            <span className="font-mono font-bold shrink-0 text-zinc-900">(C)</span>
+                            <div className="flex-1">
+                              <MathText content={q.optC} imageUrls={[]} className="text-zinc-800" />
+                            </div>
                           </div>
                         )}
                         {hasOptD && (
                           <div className="flex items-start gap-2">
-                            <span className="font-bold shrink-0">(D)</span>
-                            <MathText content={q.optD} imageUrls={[]} className="text-zinc-800" />
+                            <span className="font-mono font-bold shrink-0 text-zinc-900">(D)</span>
+                            <div className="flex-1">
+                              <MathText content={q.optD} imageUrls={[]} className="text-zinc-800" />
+                            </div>
                           </div>
                         )}
                       </div>
@@ -358,7 +491,7 @@ function PrintPaperContent() {
 
                     {/* VERIFIED SOLUTIONS & ANSWER KEY (WHEN TOGGLED) */}
                     {showSolutions && (
-                      <div className="mt-3 p-3 bg-emerald-50/70 border border-emerald-300 rounded text-xs space-y-1.5 print:bg-zinc-50 print:border-zinc-400">
+                      <div className="mt-3 p-3 bg-emerald-50/70 border border-emerald-300 rounded text-xs space-y-1.5 print:bg-zinc-50 print:border-zinc-400 font-sans">
                         <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-emerald-800 print:text-black border-b border-emerald-200 pb-1">
                           <span className="flex items-center gap-1.5">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 print:text-black" />
@@ -368,16 +501,37 @@ function PrintPaperContent() {
                         </div>
 
                         {/* Correct Answer Text */}
-                        <div className="font-sans font-bold text-emerald-950 text-sm print:text-black leading-relaxed">
-                          <MathText 
-                            content={
-                              rubric 
-                                ? (rubric.topperModelAnswer || "Official Model Answer on file.")
-                                : (q.correctAnswer ? `Option (${q.correctAnswer})` : "Answer key on official portal.")
-                            } 
-                            imageUrls={[]} 
-                          />
-                        </div>
+                        {isMcq ? (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="flex flex-wrap items-center gap-2 font-sans text-xs font-bold text-emerald-950 print:text-black">
+                              <span className="px-1.5 py-0.5 bg-emerald-100 print:bg-zinc-200 border border-emerald-400 print:border-black rounded text-[11px] font-mono font-bold">
+                                Correct Option: ({q.correctAnswer?.trim().toUpperCase()})
+                              </span>
+                              {(() => {
+                                const letter = q.correctAnswer?.trim().toUpperCase();
+                                const optText = letter === "A" ? q.optA : letter === "B" ? q.optB : letter === "C" ? q.optC : letter === "D" ? q.optD : null;
+                                return optText ? (
+                                  <span className="font-sans italic text-zinc-800 print:text-black">
+                                    — {optText}
+                                  </span>
+                                ) : null;
+                              })()}
+                            </div>
+                            {q.aiExplanation?.explanation && (
+                              <div className="text-[11px] font-sans text-zinc-700 print:text-zinc-800 pt-1.5 border-t border-emerald-200 print:border-zinc-300">
+                                <MathText content={q.aiExplanation.explanation} imageUrls={[]} className="text-zinc-700 print:text-zinc-800" />
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="pt-1 font-sans text-xs text-zinc-900 leading-relaxed">
+                            <MathText 
+                              content={formatSubjectiveAnswer(rubric?.topperModelAnswer || q.correctAnswer)} 
+                              imageUrls={[]} 
+                              className="font-sans text-zinc-900"
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -388,13 +542,13 @@ function PrintPaperContent() {
             </div>
 
             {/* PRINT WATERMARK & ATTRIBUTION FOOTER */}
-            <div className="pt-8 mt-12 border-t-2 border-black flex items-center justify-between gap-4 font-serif text-[11px] text-zinc-600">
+            <div className="pt-8 mt-12 border-t-2 border-black flex items-center justify-between gap-4 font-sans text-[11px] text-zinc-600">
               <div className="space-y-0.5">
                 <p className="font-bold text-black uppercase tracking-wider">
                   PrepPlatform.in • India's Premier Board & Competitive Exam System
                 </p>
                 <p className="text-[10px] text-zinc-500">
-                  Solve online or evaluate your handwritten answer booklet with our Gemini AI Board Examiner.
+                  Solve online or evaluate your handwritten answer booklet with our Official Step Valuation.
                 </p>
               </div>
 
@@ -413,6 +567,36 @@ function PrintPaperContent() {
         )}
 
       </main>
+
+      {/* Modern Plus Jakarta Sans Examination Typography & Page Margin Rules */}
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 12mm 12mm 12mm 12mm;
+          }
+          html, body {
+            font-family: var(--font-sans), "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            color: #000000 !important;
+            background: #ffffff !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+            scroll-behavior: auto !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          div, main, section, article {
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: visible !important;
+          }
+          .break-inside-avoid {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
 
     </div>
   );
