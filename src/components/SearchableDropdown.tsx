@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { triggerHaptic } from "@/lib/haptics";
 
 // THE SINGLE SOURCE OF TRUTH FOR ALL EXAMS
@@ -47,12 +48,21 @@ interface SearchableDropdownProps {
 export default function SearchableDropdown({ value, onChange, placeholder = "Search exam...", className = "" }: SearchableDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [mounted, setMounted] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const mobileSheetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inWrapper = wrapperRef.current?.contains(target);
+      const inSheet = mobileSheetRef.current?.contains(target);
+      if (!inWrapper && !inSheet) {
         setIsOpen(false);
       }
     }
@@ -79,9 +89,10 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
         <span className="ml-2 text-[10px] text-[#8E8E93]">{isOpen ? "▲" : "▼"}</span>
       </div>
 
-      {/* ── MOBILE NATIVE BOTTOM SHEET (< sm) ── */}
-      {isOpen && (
-        <div className="sm:hidden fixed inset-0 z-[9999] flex flex-col justify-end">
+      {/* ── MOBILE NATIVE BOTTOM SHEET (< sm) PORTALED TO BODY ── */}
+      {/* Portaled so sticky/backdrop-blur/transform ancestors (e.g. header) don't trap position:fixed */}
+      {isOpen && mounted && createPortal(
+        <div ref={mobileSheetRef} className="sm:hidden fixed inset-0 z-[9999] flex flex-col justify-end">
           {/* Backdrop */}
           <div
             onClick={() => {
@@ -172,7 +183,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ── DESKTOP DROPDOWN MENU (sm+) ── */}
