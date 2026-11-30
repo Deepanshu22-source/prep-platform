@@ -406,19 +406,16 @@ export default function AdminLiveQuestionsPortal() {
 
     setIsUploadingImage(true);
     try {
-      const supabase = createClient();
       const newUrls: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const ext = file.name.split(".").pop();
-        const fileName = `question_${Date.now()}_${i}.${ext}`;
-
-        const { error } = await supabase.storage.from("diagrams").upload(fileName, file);
-        if (error) throw error;
-
-        const { data: publicData } = supabase.storage.from("diagrams").getPublicUrl(fileName);
-        newUrls.push(publicData.publicUrl);
+        const formData = new FormData();
+        formData.append("file", files[i]);
+        formData.append("prefix", `question_${i}`);
+        const res = await fetch("/api/admin/upload-diagram", { method: "POST", body: formData });
+        const json = await res.json();
+        if (!res.ok || !json.publicUrl) throw new Error(json.error || "Upload failed");
+        newUrls.push(json.publicUrl);
       }
 
       setEditDraft((prev: any) => ({

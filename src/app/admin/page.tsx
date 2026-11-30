@@ -357,21 +357,16 @@ export default function AdminUploadDashboard() {
 
     try {
       setUploadingImageIdx(idx);
-      const supabase = createClient();
-      
       const newUrls: string[] = [];
-      
-      // Upload each file concurrently or sequentially
+
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const fileExt = file.name.split('.').pop();
-        const fileName = `diagram_${Date.now()}_${idx}_${i}.${fileExt}`;
-
-        const { error } = await supabase.storage.from('diagrams').upload(fileName, file);
-        if (error) throw error;
-
-        const { data: publicData } = supabase.storage.from('diagrams').getPublicUrl(fileName);
-        newUrls.push(publicData.publicUrl);
+        const formData = new FormData();
+        formData.append("file", files[i]);
+        formData.append("prefix", `diagram_${idx}_${i}`);
+        const res = await fetch("/api/admin/upload-diagram", { method: "POST", body: formData });
+        const json = await res.json();
+        if (!res.ok || !json.publicUrl) throw new Error(json.error || "Upload failed");
+        newUrls.push(json.publicUrl);
       }
 
       // Mutate the local React state directly
