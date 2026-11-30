@@ -373,12 +373,18 @@ export default function LibraryPage() {
   useEffect(() => {
     if (!targetExam) return;
 
+    let cacheIsFresh = false;
+    const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
+
     // 1. Instant 0ms RAM / LocalStorage Cache Lookup
     const ram = clientTaxonomyCache.get(targetExam);
     if (ram && ram.chapters && ram.chapters.length > 0) {
       setDbChapters(ram.chapters);
       setExamMeta(ram.examMeta);
       setLoading(false);
+      if (ram.timestamp && Date.now() - ram.timestamp < CLIENT_CACHE_TTL_MS) {
+        cacheIsFresh = true;
+      }
     } else if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem(`prepplatform_lib_v10_${targetExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${targetExam}`);
@@ -389,10 +395,16 @@ export default function LibraryPage() {
             setDbChapters(parsed.chapters);
             setExamMeta(parsed.examMeta);
             setLoading(false);
+            if (parsed.timestamp && Date.now() - parsed.timestamp < CLIENT_CACHE_TTL_MS) {
+              cacheIsFresh = true;
+            }
           }
         }
       } catch {}
     }
+
+    // Skip network round-trip on tab switch if cached taxonomy is fresh
+    if (cacheIsFresh) return;
 
     // 2. Fresh background fetch (SWR) to keep data live without blocking UI
     let isCancelled = false;
@@ -400,7 +412,7 @@ export default function LibraryPage() {
       try {
         const res = await getLibraryData(targetExam);
         if (!isCancelled && res.chapters) {
-          const payload = { chapters: res.chapters, examMeta: res.examMeta };
+          const payload = { chapters: res.chapters, examMeta: res.examMeta, timestamp: Date.now() };
           clientTaxonomyCache.set(targetExam, payload);
           setDbChapters(res.chapters);
           setExamMeta(res.examMeta);

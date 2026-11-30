@@ -2,6 +2,7 @@
 
 import fs from "fs";
 import path from "path";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER } from "@/lib/questionSanitizer";
@@ -62,6 +63,29 @@ export async function getLibraryData(targetExam: string) {
       libraryCache.set(cacheKey, { timestamp: Date.now(), data: diskData });
       return diskData;
     }
+
+    // 3. Cross-instance Vercel Data Cache (persists across serverless cold starts for 1 hour)
+    const getCachedFromVercel = unstable_cache(
+      async (exam: string) => fetchLibraryDataUncached(exam),
+      [`library-taxonomy-${CACHE_VERSION}`],
+      { revalidate: 3600, tags: [`library-${CACHE_VERSION}`] }
+    );
+
+    const data = await getCachedFromVercel(targetExam);
+    if (data && !data.error && Array.isArray(data.chapters) && data.chapters.length > 0) {
+      libraryCache.set(cacheKey, { timestamp: Date.now(), data });
+      setDiskCache(cacheKey, data);
+    }
+    return data;
+  } catch (error) {
+    console.error("Library DB Error:", error);
+    return { subjects: ["All"], chapters: [], error: "Failed to fetch library data." };
+  }
+}
+
+async function fetchLibraryDataUncached(targetExam: string) {
+  try {
+    const cacheKey = `${CACHE_VERSION}_${targetExam}`;
 
     const ALIAS_MAP: Record<string, string> = {
       "NEET": "NEET UG",
