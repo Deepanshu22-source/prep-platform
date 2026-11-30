@@ -98,11 +98,33 @@ function parseSubjectiveAnswer(raw?: string | null): {
           parsed.answer ||
           parsed.summary ||
           "";
-        const valuePoints = Array.isArray(parsed.valuePoints)
-          ? parsed.valuePoints.map((v: any) => String(v))
+        const rawPoints = Array.isArray(parsed.valuePoints)
+          ? parsed.valuePoints
           : Array.isArray(parsed.markingPoints)
-          ? parsed.markingPoints.map((v: any) => String(v))
+          ? parsed.markingPoints
           : [];
+        const valuePoints = rawPoints
+          .map((v: any) => {
+            if (typeof v === "string") return v;
+            if (v && typeof v === "object") {
+              const text =
+                v.point ||
+                v.text ||
+                v.description ||
+                v.value ||
+                v.label ||
+                v.title ||
+                Object.values(v).find((val) => typeof val === "string") ||
+                "";
+              const marks = v.marks ?? v.mark ?? v.weightage;
+              if (!text) return "";
+              return marks !== undefined && marks !== null && marks !== ""
+                ? `${text} *(${marks} ${Number(marks) === 1 ? "mark" : "marks"})*`
+                : String(text);
+            }
+            return "";
+          })
+          .filter(Boolean);
         if (modelAnswer || valuePoints.length > 0) {
           return { isStructured: true, modelAnswer: String(modelAnswer), valuePoints };
         }
