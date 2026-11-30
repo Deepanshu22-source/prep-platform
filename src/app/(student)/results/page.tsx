@@ -183,6 +183,132 @@ export default function ResultsPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [filteredTelemetry.length, activeIndex, nextMistakeIndex]);
 
+  // Aggregated Chapter & Subject Detection (called unconditionally before early returns to preserve Hook order)
+  const telemetryList = attempt?.telemetry || [];
+
+  const uniqueChapters = useMemo(() => {
+    if (!telemetryList.length) return [];
+    return Array.from(
+      new Set(
+        telemetryList
+          .map((t: any) => t.question?.chapter?.name)
+          .filter(Boolean)
+      )
+    ) as string[];
+  }, [telemetryList]);
+
+  const isChapterPractice = useMemo(() => {
+    if (!attempt) return false;
+    const examNameLower = (attempt.examName || attempt.examTitle || "").toLowerCase();
+    return (
+      uniqueChapters.length === 1 ||
+      examNameLower.includes("chapter") ||
+      examNameLower.includes("sprint") ||
+      examNameLower.includes("drill") ||
+      examNameLower.includes("pyq")
+    );
+  }, [attempt, uniqueChapters]);
+
+  const currentChapter = uniqueChapters[0] || attempt?.examName || "Chapter Practice";
+  const currentSubject = telemetryList[0]?.question?.chapter?.subject?.name || "General";
+  const currentChapterId = telemetryList[0]?.question?.chapterId;
+
+  // Aggregate Metrics
+  const totalQs = telemetryList.length;
+  const correctQs = telemetryList.filter((t: any) => t.isCorrect).length;
+  const incorrectOnlyCount = telemetryList.filter((t: any) => !t.isCorrect && t.studentAnswer !== null && t.studentAnswer !== undefined).length;
+  const unattemptedCount = telemetryList.filter((t: any) => t.studentAnswer === null || t.studentAnswer === undefined).length;
+  const totalFailedCount = telemetryList.filter((t: any) => !t.isCorrect).length;
+  const accuracy = Math.round((correctQs / Math.max(1, totalQs - unattemptedCount)) * 100) || 0;
+
+  // Attempt & Pacing Calculations
+  const attemptedCount = totalQs - unattemptedCount;
+  const avgPacePerQ = attemptedCount > 0 ? Math.round((attempt?.totalTime || 0) / attemptedCount) : 0;
+  
+  // Dynamic Exam Marking Scheme
+  const benchmark = getExamBenchmark(attempt?.examName || attempt?.examTitle || "");
+  const posMarks = benchmark.posMarks;
+  const negMarks = benchmark.negMarks;
+  const maxPossibleScore = Number((totalQs * posMarks).toFixed(1));
+  const earnedMarks = Number((correctQs * posMarks).toFixed(1));
+  const lostMarks = Number((incorrectOnlyCount * negMarks).toFixed(1));
+
+  // Full Mock Percentile & Cutoff Projection (Competition Lens)
+  const estimatedPercentile = useMemo(() => {
+    if (!attempt || maxPossibleScore === 0) return 0;
+    const scoreRatio = Math.max(0, attempt.totalScore / maxPossibleScore);
+    if (scoreRatio >= 0.85) return Number((99.0 + (scoreRatio - 0.85) * 6.5).toFixed(2));
+    if (scoreRatio >= 0.70) return Number((96.0 + (scoreRatio - 0.70) * 20.0).toFixed(2));
+    if (scoreRatio >= 0.50) return Number((88.0 + (scoreRatio - 0.50) * 40.0).toFixed(2));
+    if (scoreRatio >= 0.35) return Number((72.0 + (scoreRatio - 0.35) * 106.0).toFixed(2));
+    return Number(Math.max(12, scoreRatio * 200).toFixed(1));
+  }, [attempt, maxPossibleScore]);
+
+  const cutoffBenchmark = useMemo(() => {
+    const generalCutoff = Math.round(maxPossibleScore * 0.42);
+    const obcCutoff = Math.round(maxPossibleScore * 0.36);
+    const scCutoff = Math.round(maxPossibleScore * 0.25);
+    return {
+      general: generalCutoff,
+      obc: obcCutoff,
+      sc: scCutoff,
+      clearedGeneral: (attempt?.totalScore ?? 0) >= generalCutoff,
+      clearedOBC: (attempt?.totalScore ?? 0) >= obcCutoff,
+      clearedSC: (attempt?.totalScore ?? 0) >= scCutoff
+    };
+  }, [attempt?.totalScore, maxPossibleScore]);
+
+  // Question Format Breakdown (MCQ vs Numerical) for Chapter Drill Lens
+  const typeBreakdown = useMemo(() => {
+    if (!telemetryList.length) return { mcq: { total: 0, correct: 0, acc: 0 }, num: { total: 0, correct: 0, acc: 0 } };
+    let mcqT = 0, mcqC = 0, numT = 0, numC = 0;
+    telemetryList.forEach((t: any) => {
+      if (t.question?.type === "NUMERICAL") {
+        numT++;
+        if (t.isCorrect) numC++;
+      } else {
+        mcqT++;
+        if (t.isCorrect) mcqC++;
+      }
+    });
+    return {
+      mcq: { total: mcqT, correct: mcqC, acc: mcqT > 0 ? Math.round((mcqC / mcqT) * 100) : 0 },
+      num: { total: numT, correct: numC, acc: numT > 0 ? Math.round((numC / numT) * 100) : 0 }
+    };
+  }, [telemetryList]);
+
+  // SVG Circular Accuracy Gauge Calculations
+  const gaugeRadius = 38;
+  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
+  const gaugeOffset = gaugeCircumference - (accuracy / 100) * gaugeCircumference;
+  const gaugeColor = accuracy >= 75 ? "#10b981" : accuracy >= 50 ? "#f59e0b" : "#f43f5e";
+
+  // Subject distribution
+  const subjectTimes: Record<string, { time: number; total: number; correct: number }> = {};
+  telemetryList.forEach((t: any) => {
+    const subjName = t.question?.chapter?.subject?.name || "Mixed";
+    if (!subjectTimes[subjName]) {
+      subjectTimes[subjName] = { time: 0, total: 0, correct: 0 };
+    }
+    subjectTimes[subjName].time += t.timeSpent || 0;
+    subjectTimes[subjName].total += 1;
+    if (t.isCorrect) subjectTimes[subjName].correct += 1;
+  });
+
+  const subjects = ["All", ...Array.from(new Set(telemetryList.map((t: any) => t.question?.chapter?.subject?.name || "Mixed")))] as string[];
+
+  // Primary navigation segments (Dynamically adapted for Chapter Practice vs Full Mock)
+  const mainTabs = useMemo(() => {
+    const tabs: any[] = [
+      { id: "REVIEW", label: "Question Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
+      { id: "PACING", label: "Pacing Radar", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
+    ];
+    if (subjects.length > 2 || !isChapterPractice) {
+      tabs.push({ id: "SUBJECTS", label: "Subject Balance", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> });
+    }
+    return tabs;
+  }, [totalQs, pacingReport, subjects.length, isChapterPractice]);
+
   if (loading) {
     return (
       <div className="min-h-full flex flex-col items-center justify-center pt-32 space-y-3 font-sans">
@@ -212,130 +338,6 @@ export default function ResultsPage() {
       </div>
     );
   }
-
-  // Aggregated Chapter & Subject Detection
-  const uniqueChapters = useMemo(() => {
-    if (!attempt?.telemetry) return [];
-    return Array.from(
-      new Set(
-        attempt.telemetry
-          .map((t: any) => t.question.chapter?.name)
-          .filter(Boolean)
-      )
-    ) as string[];
-  }, [attempt?.telemetry]);
-
-  const isChapterPractice = useMemo(() => {
-    if (!attempt) return false;
-    const examNameLower = (attempt.examName || attempt.examTitle || "").toLowerCase();
-    return (
-      uniqueChapters.length === 1 ||
-      examNameLower.includes("chapter") ||
-      examNameLower.includes("sprint") ||
-      examNameLower.includes("drill") ||
-      examNameLower.includes("pyq")
-    );
-  }, [attempt, uniqueChapters]);
-
-  const currentChapter = uniqueChapters[0] || attempt?.examName || "Chapter Practice";
-  const currentSubject = attempt?.telemetry?.[0]?.question?.chapter?.subject?.name || "General";
-  const currentChapterId = attempt?.telemetry?.[0]?.question?.chapterId;
-
-  // Aggregate Metrics
-  const totalQs = attempt.telemetry.length;
-  const correctQs = attempt.telemetry.filter((t: any) => t.isCorrect).length;
-  const incorrectOnlyCount = attempt.telemetry.filter((t: any) => !t.isCorrect && t.studentAnswer !== null && t.studentAnswer !== undefined).length;
-  const unattemptedCount = attempt.telemetry.filter((t: any) => t.studentAnswer === null || t.studentAnswer === undefined).length;
-  const totalFailedCount = attempt.telemetry.filter((t: any) => !t.isCorrect).length;
-  const accuracy = Math.round((correctQs / Math.max(1, totalQs - unattemptedCount)) * 100) || 0;
-
-  // Attempt & Pacing Calculations
-  const attemptedCount = totalQs - unattemptedCount;
-  const avgPacePerQ = attemptedCount > 0 ? Math.round(attempt.totalTime / attemptedCount) : 0;
-  
-  // Dynamic Exam Marking Scheme
-  const benchmark = getExamBenchmark(attempt?.examName || attempt?.examTitle || "");
-  const posMarks = benchmark.posMarks;
-  const negMarks = benchmark.negMarks;
-  const maxPossibleScore = Number((totalQs * posMarks).toFixed(1));
-  const earnedMarks = Number((correctQs * posMarks).toFixed(1));
-  const lostMarks = Number((incorrectOnlyCount * negMarks).toFixed(1));
-
-  // Full Mock Percentile & Cutoff Projection (Competition Lens)
-  const estimatedPercentile = useMemo(() => {
-    if (!attempt || maxPossibleScore === 0) return 0;
-    const scoreRatio = Math.max(0, attempt.totalScore / maxPossibleScore);
-    if (scoreRatio >= 0.85) return Number((99.0 + (scoreRatio - 0.85) * 6.5).toFixed(2));
-    if (scoreRatio >= 0.70) return Number((96.0 + (scoreRatio - 0.70) * 20.0).toFixed(2));
-    if (scoreRatio >= 0.50) return Number((88.0 + (scoreRatio - 0.50) * 40.0).toFixed(2));
-    if (scoreRatio >= 0.35) return Number((72.0 + (scoreRatio - 0.35) * 106.0).toFixed(2));
-    return Number(Math.max(12, scoreRatio * 200).toFixed(1));
-  }, [attempt, maxPossibleScore]);
-
-  const cutoffBenchmark = useMemo(() => {
-    const generalCutoff = Math.round(maxPossibleScore * 0.42);
-    const obcCutoff = Math.round(maxPossibleScore * 0.36);
-    const scCutoff = Math.round(maxPossibleScore * 0.25);
-    return {
-      general: generalCutoff,
-      obc: obcCutoff,
-      sc: scCutoff,
-      clearedGeneral: attempt?.totalScore >= generalCutoff,
-      clearedOBC: attempt?.totalScore >= obcCutoff,
-      clearedSC: attempt?.totalScore >= scCutoff
-    };
-  }, [attempt?.totalScore, maxPossibleScore]);
-
-  // Question Format Breakdown (MCQ vs Numerical) for Chapter Drill Lens
-  const typeBreakdown = useMemo(() => {
-    if (!attempt?.telemetry) return { mcq: { total: 0, correct: 0, acc: 0 }, num: { total: 0, correct: 0, acc: 0 } };
-    let mcqT = 0, mcqC = 0, numT = 0, numC = 0;
-    attempt.telemetry.forEach((t: any) => {
-      if (t.question?.type === "NUMERICAL") {
-        numT++;
-        if (t.isCorrect) numC++;
-      } else {
-        mcqT++;
-        if (t.isCorrect) mcqC++;
-      }
-    });
-    return {
-      mcq: { total: mcqT, correct: mcqC, acc: mcqT > 0 ? Math.round((mcqC / mcqT) * 100) : 0 },
-      num: { total: numT, correct: numC, acc: numT > 0 ? Math.round((numC / numT) * 100) : 0 }
-    };
-  }, [attempt?.telemetry]);
-
-  // SVG Circular Accuracy Gauge Calculations
-  const gaugeRadius = 38;
-  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
-  const gaugeOffset = gaugeCircumference - (accuracy / 100) * gaugeCircumference;
-  const gaugeColor = accuracy >= 75 ? "#10b981" : accuracy >= 50 ? "#f59e0b" : "#f43f5e";
-
-  // Subject distribution
-  const subjectTimes: Record<string, { time: number; total: number; correct: number }> = {};
-  attempt.telemetry.forEach((t: any) => {
-    const subjName = t.question.chapter?.subject?.name || "Mixed";
-    if (!subjectTimes[subjName]) {
-      subjectTimes[subjName] = { time: 0, total: 0, correct: 0 };
-    }
-    subjectTimes[subjName].time += t.timeSpent;
-    subjectTimes[subjName].total += 1;
-    if (t.isCorrect) subjectTimes[subjName].correct += 1;
-  });
-
-  const subjects = ["All", ...Array.from(new Set(attempt.telemetry.map((t: any) => t.question.chapter?.subject?.name || "Mixed")))] as string[];
-
-  // Primary navigation segments (Dynamically adapted for Chapter Practice vs Full Mock)
-  const mainTabs = useMemo(() => {
-    const tabs: any[] = [
-      { id: "REVIEW", label: "Question Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
-      { id: "PACING", label: "Pacing Radar", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
-    ];
-    if (subjects.length > 2 || !isChapterPractice) {
-      tabs.push({ id: "SUBJECTS", label: "Subject Balance", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> });
-    }
-    return tabs;
-  }, [totalQs, pacingReport, subjects.length, isChapterPractice]);
 
   return (
     <div className="min-h-full pb-36 sm:pb-32 max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 font-sans">
