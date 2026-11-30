@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     "localhost",
     "127.0.0.1"
   ],
+  serverExternalPackages: ["pdf-parse"],
   typescript: {
     // Scripts folder has local-only utility files that use packages
     // not available in the Vercel build environment. The app itself

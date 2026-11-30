@@ -10,7 +10,9 @@
 //   Gemini Vision OCR.
 // ============================================================================
 
-import pdfParse from "pdf-parse";
+// Note: `pdf-parse` is dynamically imported from `pdf-parse/lib/pdf-parse.js` inside
+// `parsePdfNative` so its top-level `index.js` debug code never runs in Next.js
+// serverless bundles (which throws ENOENT for `./test/data/05-versions-space.pdf`).
 
 // ============================================================================
 // TYPES
@@ -54,6 +56,8 @@ const MIN_READABLE_WORD_THRESHOLD = 20;
  */
 export async function parsePdfNative(buffer: Buffer): Promise<NativePdfParseResult> {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pdfParse = require("pdf-parse/lib/pdf-parse.js");
     const data = await pdfParse(buffer, {
       max: 5, // Inspect at most 5 pages for text density analysis
     });

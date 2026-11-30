@@ -79,11 +79,49 @@ import { Loader2, Zap, AlertTriangle } from "lucide-react";
 import { AppleButton, AppleCard, AppleModal } from "@/components/ui";
 import { triggerHaptic } from "@/lib/haptics";
 
+function parseSubjectiveAnswer(raw?: string | null): {
+  isStructured: boolean;
+  modelAnswer: string;
+  valuePoints: string[];
+} {
+  if (!raw || typeof raw !== "string") {
+    return { isStructured: false, modelAnswer: "", valuePoints: [] };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        const modelAnswer =
+          parsed.topperModelAnswer ||
+          parsed.modelAnswer ||
+          parsed.answer ||
+          parsed.summary ||
+          "";
+        const valuePoints = Array.isArray(parsed.valuePoints)
+          ? parsed.valuePoints.map((v: any) => String(v))
+          : Array.isArray(parsed.markingPoints)
+          ? parsed.markingPoints.map((v: any) => String(v))
+          : [];
+        if (modelAnswer || valuePoints.length > 0) {
+          return { isStructured: true, modelAnswer: String(modelAnswer), valuePoints };
+        }
+      }
+    } catch {}
+  }
+  return { isStructured: false, modelAnswer: raw, valuePoints: [] };
+}
+
 function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
   if (!activeQuestion) return { label: "", letter: null, detail: null };
+  const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
+  if (subj.isStructured) {
+    return { label: "Official CBSE Marking Scheme", letter: null, detail: null };
+  }
   const res = normalizeOfficialKey(activeQuestion.correctAnswer, options);
   if (res.label) return res;
-  return { label: String(activeQuestion.correctAnswer || ""), letter: null, detail: null };
+  const raw = String(activeQuestion.correctAnswer || "");
+  return { label: raw.length > 80 ? `${raw.slice(0, 77)}...` : raw, letter: null, detail: null };
 }
 
 const renderExplanationContent = (
@@ -157,9 +195,30 @@ export default function ApplePracticeWorkspace({
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
+  const healingAttemptedRef = useRef<Record<string, boolean>>({});
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
+  const [mistakeTags, setMistakeTags] = useState<Record<string, string>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("prepplatform_mistake_tags_v1");
+        return saved ? JSON.parse(saved) : {};
+      } catch {}
+    }
+    return {};
+  });
+  const handleSelectMistakeTag = (questionId: string, tag: string) => {
+    triggerHaptic("light");
+    setMistakeTags((prev) => {
+      const next = { ...prev, [questionId]: prev[questionId] === tag ? "" : tag };
+      if (!next[questionId]) delete next[questionId];
+      try {
+        localStorage.setItem("prepplatform_mistake_tags_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
   const stripRef = useRef<HTMLDivElement | null>(null);
 
   // Per-Question Stopwatch (Marks App style live speed tracker)
@@ -322,6 +381,8 @@ export default function ApplePracticeWorkspace({
 
   const handleGenerateGeminiSolution = async (questionId: string, force = false) => {
     if (!questionId || healingLoading[questionId]) return;
+    if (!force && healingAttemptedRef.current[questionId]) return;
+    healingAttemptedRef.current[questionId] = true;
     setHealingLoading((prev) => ({ ...prev, [questionId]: true }));
     try {
       const res = await getOrGenerateQuestionExplanation(questionId, force);
@@ -331,6 +392,8 @@ export default function ApplePracticeWorkspace({
           [questionId]: res.explanation,
         }));
       }
+    } catch (err) {
+      console.error("Solution generation error:", err);
     } finally {
       setHealingLoading((prev) => ({
         ...prev,
@@ -339,7 +402,7 @@ export default function ApplePracticeWorkspace({
     }
   };
 
-  // Auto-heal solution if absent or a generic answer-key placeholder when revealed/expanded
+  // Auto-heal solution once if absent or a generic answer-key placeholder when revealed/expanded
   useEffect(() => {
     if (!activeQuestion?.id) return;
     loadAiHintIfNeeded(activeQuestion.id);
@@ -361,7 +424,7 @@ export default function ApplePracticeWorkspace({
         parsed.examTrick ||
         (parsed.text && parsed.text.length > 30));
 
-    if (!hasValidSolution && !healingLoading[activeQuestion.id]) {
+    if (!hasValidSolution && !healingLoading[activeQuestion.id] && !healingAttemptedRef.current[activeQuestion.id]) {
       handleGenerateGeminiSolution(activeQuestion.id);
     }
   }, [
@@ -370,7 +433,6 @@ export default function ApplePracticeWorkspace({
     revealedSolutions,
     activeStats.isCorrect,
     healedExplanations,
-    healingLoading,
   ]);
 
   const options = [
@@ -890,8 +952,39 @@ export default function ApplePracticeWorkspace({
                         <span>Official Answer & Marking Key</span>
                       </span>
                     </div>
-                    <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100">
-                      <MathText content={activeQuestion.correctAnswer || "Refer to step-by-step solution."} />
+                    <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100 space-y-3">
+                      {(() => {
+                        const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
+                        if (!subj.isStructured) {
+                          return <MathText content={activeQuestion.correctAnswer || "Refer to step-by-step solution."} />;
+                        }
+                        return (
+                          <>
+                            {subj.modelAnswer && (
+                              <div className="space-y-1">
+                                <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
+                                  Topper Model Answer
+                                </div>
+                                <MathText content={subj.modelAnswer} />
+                              </div>
+                            )}
+                            {subj.valuePoints.length > 0 && (
+                              <div className="space-y-1.5 pt-2 border-t border-emerald-500/15">
+                                <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
+                                  Marking Scheme Value Points
+                                </div>
+                                <ul className="space-y-1.5 list-disc pl-5 text-[14px]">
+                                  {subj.valuePoints.map((pt, idx) => (
+                                    <li key={idx}>
+                                      <MathText content={pt} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </AppleCard>
                 )}
@@ -1055,30 +1148,73 @@ export default function ApplePracticeWorkspace({
 
           {/* ── 3. COMPACT INSTANT FEEDBACK BAR (ZERO LAYOUT SHIFT) ───────── */}
           {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
-            <div className="mt-4 p-3 px-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 font-sans shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                {activeStats.isCorrect ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Correct
+            <div className="mt-4 p-3 px-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.08] space-y-2.5 font-sans shadow-2xs">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  {activeStats.isCorrect ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Correct
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                      <XCircle className="w-3.5 h-3.5 text-rose-500" /> Incorrect
+                    </span>
+                  )}
+                  <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                  <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">
+                    Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{getOfficialKeyDisplay(activeQuestion, options).label}</strong>
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 shrink-0">
-                    <XCircle className="w-3.5 h-3.5 text-rose-500" /> Incorrect
-                  </span>
-                )}
-                <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">
-                  Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{getOfficialKeyDisplay(activeQuestion, options).label}</strong>
-                </span>
+                  {(() => {
+                    const ideal = activeQuestion.idealTime || 60;
+                    const spent = activeStats.timeSpent || questionSeconds;
+                    const fast = spent <= ideal;
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+                          fast
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                        }`}
+                      >
+                        {fast ? "⚡" : "⏱"} {spent}s / {ideal}s
+                      </span>
+                    );
+                  })()}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleDrillExplanation(activeQuestion.id)}
+                  className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>View Solution →</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => toggleDrillExplanation(activeQuestion.id)}
-                className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>View Solution →</span>
-              </button>
+
+              {activeStats.isCorrect === false && (
+                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
+                    Tag mistake:
+                  </span>
+                  {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
+                    const active = mistakeTags[activeQuestion.id] === tag;
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
+                        className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
+                          active
+                            ? "bg-rose-500 text-white border-rose-500 font-semibold shadow-2xs"
+                            : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/[0.1] hover:border-rose-400/50"
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
             </motion.div>

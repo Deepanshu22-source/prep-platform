@@ -38,6 +38,26 @@ export const EXAM_CATEGORIES = {
   ]
 };
 
+// Exams with full, verified PYQ banks live in production
+export const POPULATED_EXAMS = new Set<string>([
+  "SSC CGL (Tier 1)", "SSC CGL (Tier 2)",
+  "SSC CHSL (Tier 1)", "SSC CHSL (Tier 2)",
+  "SSC CPO (Paper 1)", "SSC CPO (Paper 2)",
+  "SSC MTS", "SSC GD Constable",
+  "IBPS PO (Prelims)", "IBPS PO (Mains)",
+  "SBI PO (Prelims)", "SBI PO (Mains)",
+  "IBPS Clerk (Prelims)", "IBPS Clerk (Mains)",
+  "SBI Clerk (Prelims)", "SBI Clerk (Mains)",
+  "RRB PO (Prelims)", "RRB PO (Mains)",
+  "RRB Clerk (Prelims)", "RRB Clerk (Mains)",
+  "RRB NTPC Graduate (CBT 1)", "RRB NTPC Graduate (CBT 2)",
+  "RRB NTPC Undergraduate (CBT 1)", "RRB NTPC Undergraduate (CBT 2)",
+  "RRB Group D",
+  "JEE Main", "JEE Advanced",
+  "NEET UG",
+  "CBSE Class 12th Board (Science)",
+]);
+
 interface SearchableDropdownProps {
   value: string;
   onChange: (val: string) => void;
@@ -70,12 +90,11 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter logic based on user search
+  // Filter logic based on user search; keep populated exams first
   const filteredCategories = Object.entries(EXAM_CATEGORIES).map(([cat, exams]) => {
-    return {
-      cat,
-      exams: exams.filter(e => e.toLowerCase().includes(searchTerm.toLowerCase()))
-    };
+    const matched = exams.filter(e => e.toLowerCase().includes(searchTerm.toLowerCase()));
+    matched.sort((a, b) => Number(POPULATED_EXAMS.has(b)) - Number(POPULATED_EXAMS.has(a)));
+    return { cat, exams: matched };
   }).filter(x => x.exams.length > 0);
 
   return (
@@ -155,25 +174,32 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                     <div className="mt-1 space-y-1">
                       {exams.map((exam) => {
                         const isSelected = value === exam;
+                        const isReady = POPULATED_EXAMS.has(exam);
                         return (
                           <div
                             key={exam}
                             onClick={() => {
+                              if (!isReady) return;
                               triggerHaptic("light");
                               onChange(exam);
                               setIsOpen(false);
                               setSearchTerm("");
                             }}
-                            className={`px-3 py-2 text-xs rounded-xl cursor-pointer transition-all flex items-center justify-between active:scale-[0.98] ${
-                              isSelected
-                                ? "bg-emerald-500 text-white font-bold shadow-xs"
-                                : "text-zinc-200 hover:bg-zinc-900 dark:hover:bg-white/[0.06] hover:text-white"
+                            aria-disabled={!isReady}
+                            className={`px-3 py-2 text-xs rounded-xl transition-all flex items-center justify-between ${
+                              !isReady
+                                ? "text-zinc-500 opacity-55 cursor-not-allowed"
+                                : isSelected
+                                ? "bg-emerald-500 text-white font-bold shadow-xs cursor-pointer active:scale-[0.98]"
+                                : "text-zinc-200 hover:bg-zinc-900 dark:hover:bg-white/[0.06] hover:text-white cursor-pointer active:scale-[0.98]"
                             }`}
                           >
                             <span className="truncate">{exam}</span>
-                            {isSelected && (
+                            {!isReady ? (
+                              <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 shrink-0 ml-2">Soon</span>
+                            ) : isSelected ? (
                               <span className="text-white text-xs font-black shrink-0 ml-2">✓</span>
-                            )}
+                            ) : null}
                           </div>
                         );
                       })}
@@ -218,22 +244,31 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                   <div className="mt-1 space-y-0.5">
                     {exams.map((exam) => {
                       const isSelected = value === exam;
+                      const isReady = POPULATED_EXAMS.has(exam);
                       return (
                         <div
                           key={exam}
                           onClick={() => {
+                            if (!isReady) return;
                             onChange(exam);
                             setIsOpen(false);
                             setSearchTerm("");
                           }}
-                          className={`px-2.5 py-1.5 text-xs rounded-md cursor-pointer transition-colors flex items-center justify-between ${
-                            isSelected
-                              ? "bg-white text-black font-semibold"
-                              : "text-zinc-300 hover:bg-zinc-900 hover:text-white"
+                          aria-disabled={!isReady}
+                          className={`px-2.5 py-1.5 text-xs rounded-md transition-colors flex items-center justify-between ${
+                            !isReady
+                              ? "text-zinc-500 opacity-55 cursor-not-allowed"
+                              : isSelected
+                              ? "bg-white text-black font-semibold cursor-pointer"
+                              : "text-zinc-300 hover:bg-zinc-900 hover:text-white cursor-pointer"
                           }`}
                         >
                           <span className="truncate">{exam}</span>
-                          {isSelected && <span className="text-black text-xs font-bold shrink-0 ml-2">✓</span>}
+                          {!isReady ? (
+                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 shrink-0 ml-2">Soon</span>
+                          ) : isSelected ? (
+                            <span className="text-black text-xs font-bold shrink-0 ml-2">✓</span>
+                          ) : null}
                         </div>
                       );
                     })}
