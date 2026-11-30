@@ -49,6 +49,7 @@ scripts/archive/
 raw_data/
 data/
 public/diagrams/
+public/static/diagrams/
 scripts/
 prisma/dev.db
 public/downloads/
