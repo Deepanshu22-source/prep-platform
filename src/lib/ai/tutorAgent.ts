@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "./examResolver";
 import { callGeminiText, GeminiTurnMessage } from "./geminiClient";
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
+import {
+  generatePersonalizedStudyPlan,
+  normalizePlannerIntake,
+} from "./studyPlannerEngine";
 
 export interface AgentTraceStep {
   step: number;
@@ -32,11 +36,18 @@ export type AgentWidgetPayload =
       }>;
     }
   | {
+      type: "PLANNER_INTAKE";
+      examName: string;
+      examSubjects: string[];
+      defaultLanguage: string;
+    }
+  | {
       type: "UPDATED_STUDY_PLAN";
       planId: string;
       examName: string;
       dailyMinutes: number;
       focusTopic?: string | null;
+      aiSummary?: string | null;
       todayTasks: Array<{
         id: string;
         taskType: string;
@@ -122,9 +133,23 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     },
   },
   {
+    name: "collect_study_plan_intake",
+    description:
+      "Open the 6-question Mentor Diagnostic Intake Card inside chat (Prep Stage, Exam Timeline, Weak vs Strong Subjects, Primary Score Blocker, Daily Study Hours, and Full-Mock Readiness) before generating a study plan. ALWAYS call this when the student asks to make, build, or create a study plan WITHOUT explicitly stating their daily study hours AND prep stage/weak subject.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        reason: {
+          type: Type.STRING,
+          description: "Short note on gathering the 6 diagnostic inputs first.",
+        },
+      },
+    },
+  },
+  {
     name: "update_adaptive_study_plan",
     description:
-      "Create or update the student's active 7-day StudyPlan and StudyPlanTasks in PostgreSQL. Call whenever the student asks to build, change, reschedule, or update their study plan or daily study hours.",
+      "Directly create or update the student's active 7-day StudyPlan in PostgreSQL ONLY when the student has ALREADY explicitly provided concrete study parameters in their message (such as exact daily study hours/minutes like '90 minutes' or '2 hours', prep stage, or rescheduling a specific focus topic).",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -134,7 +159,24 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         },
         focusTopic: {
           type: Type.STRING,
-          description: "Optional priority topic/chapter the student wants emphasized first.",
+          description: "Optional priority subject/chapter the student wants emphasized first.",
+        },
+        prepStage: {
+          type: Type.STRING,
+          description: "Optional stage: BEGINNER, BUILDING, INTERMEDIATE, or REVISION.",
+        },
+        examTimeline: {
+          type: Type.STRING,
+          description:
+            "Optional window: UNDER_30_DAYS, 1_TO_3_MONTHS, 3_TO_6_MONTHS, or OVER_6_MONTHS.",
+        },
+        primaryBlocker: {
+          type: Type.STRING,
+          description: "Optional blocker: CONCEPTS, SPEED, ACCURACY_TRAPS, or RETENTION.",
+        },
+        mockPreference: {
+          type: Type.STRING,
+          description: "Optional mock readiness: AUTO, YES, TWO_PER_WEEK, or NO.",
         },
       },
       required: ["dailyMinutes"],
@@ -299,229 +341,6 @@ async function executeTelemetryInspection(userId: string, examPhaseId?: string, 
   };
 }
 
-async function executeStudyPlanMutation(opts: {
-  dbUserId: string;
-  actorUserId: string;
-  examPhaseId: string;
-  examName: string;
-  dailyMinutes: number;
-  focusTopic?: string;
-  language: string;
-}) {
-  const clampedMins = Math.min(Math.max(Number(opts.dailyMinutes) || 120, 60), 360);
-
-  const rawChapters = await prisma.chapter.findMany({
-    where: {
-      subject: { examPhaseId: opts.examPhaseId },
-      OR: [{ status: null }, { status: { not: "REMOVED" } }],
-    },
-    select: {
-      id: true,
-      name: true,
-      subject: { select: { name: true } },
-      _count: { select: { questions: true } },
-    },
-  });
-
-  const populated = rawChapters.filter((c) => c._count.questions > 0);
-  if (populated.length === 0) return null;
-
-  const maxPyqs = Math.max(...populated.map((c) => c._count.questions), 1);
-  const focusLower = (opts.focusTopic || "").trim().toLowerCase();
-
-  const scored = populated
-    .map((c) => {
-      const weight = c._count.questions / maxPyqs;
-      const matchesFocus =
-        focusLower.length >= 3 &&
-        (c.name.toLowerCase().includes(focusLower) ||
-          focusLower.includes(c.name.toLowerCase()));
-      const priorityScore =
-        Math.round(
-          ((matchesFocus ? 0.45 : 0) + 0.5 * 0.55 + 0.3 * weight + 0.2 * 0.85) * 1000
-        ) / 1000;
-      return {
-        chapterId: c.id,
-        chapterName: c.name,
-        subjectName: c.subject.name,
-        pyqCount: c._count.questions,
-        priorityScore,
-        matchesFocus,
-      };
-    })
-    .sort((a, b) => b.priorityScore - a.priorityScore);
-
-  const tasks: Array<{
-    dayOffset: number;
-    subjectName: string;
-    chapterId: string | null;
-    chapterName: string;
-    taskType: string;
-    title: string;
-    reason: string;
-    priorityScore: number;
-    allocatedMinutes: number;
-    questionCount: number;
-    actionUrl: string;
-  }> = [];
-
-  for (let day = 0; day < 7; day++) {
-    if (day === 6) {
-      const mockM = Math.min(60, Math.round(clampedMins * 0.6));
-      const revM = Math.max(20, clampedMins - mockM);
-      tasks.push({
-        dayOffset: day,
-        subjectName: "Full Exam Simulation",
-        chapterId: null,
-        chapterName: `${opts.examName} Shift`,
-        taskType: "MOCK",
-        title: `Attempt 1 Official ${opts.examName} Shift`,
-        reason: "Weekly exam-hall benchmark",
-        priorityScore: 0.95,
-        allocatedMinutes: mockM,
-        questionCount: 50,
-        actionUrl: `/library?exam=${encodeURIComponent(opts.examName)}&tab=full`,
-      });
-      tasks.push({
-        dayOffset: day,
-        subjectName: scored[0].subjectName,
-        chapterId: scored[0].chapterId,
-        chapterName: scored[0].chapterName,
-        taskType: "REVISION",
-        title: "Mistake Log & Vault Cleanup",
-        reason: "Eliminate negative-mark traps",
-        priorityScore: 0.9,
-        allocatedMinutes: revM,
-        questionCount: 15,
-        actionUrl: "/error-log",
-      });
-      continue;
-    }
-
-    const ch1 = scored[(day * 2) % scored.length];
-    const ch2 = scored[(day * 2 + 1) % scored.length];
-
-    if (clampedMins <= 75) {
-      const lMin = Math.round(clampedMins * 0.4);
-      const pMin = clampedMins - lMin;
-      tasks.push({
-        dayOffset: day,
-        subjectName: ch1.subjectName,
-        chapterId: ch1.chapterId,
-        chapterName: ch1.chapterName,
-        taskType: "LEARN",
-        title: `AI Tutor Concept & Shortcut: ${ch1.chapterName}`,
-        reason: ch1.matchesFocus
-          ? "Agent-prioritized focus topic"
-          : `${ch1.pyqCount} official PYQs`,
-        priorityScore: ch1.priorityScore,
-        allocatedMinutes: lMin,
-        questionCount: 5,
-        actionUrl: `/tutor?mode=TEACH&topic=${encodeURIComponent(ch1.chapterName)}`,
-      });
-      tasks.push({
-        dayOffset: day,
-        subjectName: ch1.subjectName,
-        chapterId: ch1.chapterId,
-        chapterName: ch1.chapterName,
-        taskType: "PRACTICE",
-        title: `Solve 15 Verified PYQs: ${ch1.chapterName}`,
-        reason: "Timed accuracy sprint",
-        priorityScore: ch1.priorityScore,
-        allocatedMinutes: pMin,
-        questionCount: 15,
-        actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
-          ch1.chapterId
-        )}&exam=${encodeURIComponent(opts.examName)}`,
-      });
-    } else {
-      const lMin = Math.round(clampedMins * 0.3);
-      const p1Min = Math.round(clampedMins * 0.38);
-      const p2Min = clampedMins - lMin - p1Min;
-      tasks.push({
-        dayOffset: day,
-        subjectName: ch1.subjectName,
-        chapterId: ch1.chapterId,
-        chapterName: ch1.chapterName,
-        taskType: "LEARN",
-        title: `AI Tutor Shortcut Sheet: ${ch1.chapterName}`,
-        reason: ch1.matchesFocus
-          ? "Agent-prioritized focus topic"
-          : `${ch1.pyqCount} official PYQs`,
-        priorityScore: ch1.priorityScore,
-        allocatedMinutes: lMin,
-        questionCount: 5,
-        actionUrl: `/tutor?mode=TEACH&topic=${encodeURIComponent(ch1.chapterName)}`,
-      });
-      tasks.push({
-        dayOffset: day,
-        subjectName: ch1.subjectName,
-        chapterId: ch1.chapterId,
-        chapterName: ch1.chapterName,
-        taskType: "PRACTICE",
-        title: `Practice 20 PYQs: ${ch1.chapterName}`,
-        reason: `${ch1.pyqCount} official PYQs`,
-        priorityScore: ch1.priorityScore,
-        allocatedMinutes: p1Min,
-        questionCount: 20,
-        actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
-          ch1.chapterId
-        )}&exam=${encodeURIComponent(opts.examName)}`,
-      });
-      tasks.push({
-        dayOffset: day,
-        subjectName: ch2.subjectName,
-        chapterId: ch2.chapterId,
-        chapterName: ch2.chapterName,
-        taskType: "PRACTICE",
-        title: `PYQ Speed Sprint: ${ch2.chapterName}`,
-        reason: `${ch2.pyqCount} official PYQs`,
-        priorityScore: ch2.priorityScore,
-        allocatedMinutes: p2Min,
-        questionCount: 15,
-        actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
-          ch2.chapterId
-        )}&exam=${encodeURIComponent(opts.examName)}`,
-      });
-    }
-  }
-
-  const aiSummary = `Agentic Study Plan (${clampedMins} mins/day) tailored for ${opts.examName}${
-    opts.focusTopic ? ` with priority focus on ${scored[0].chapterName}` : ""
-  }.`;
-
-  const created = await prisma.$transaction(async (tx) => {
-    await tx.studyPlan.updateMany({
-      where: {
-        userId: opts.dbUserId,
-        targetExam: opts.examName,
-        status: "ACTIVE",
-      },
-      data: { status: "ARCHIVED" },
-    });
-
-    return tx.studyPlan.create({
-      data: {
-        userId: opts.dbUserId,
-        targetExam: opts.examName,
-        dailyMinutes: clampedMins,
-        language: opts.language,
-        status: "ACTIVE",
-        aiSummary,
-        tasks: { create: tasks },
-      },
-      include: {
-        tasks: {
-          where: { dayOffset: 0 },
-          orderBy: { priorityScore: "desc" },
-        },
-      },
-    });
-  });
-
-  return created;
-}
-
 export async function runBoundedTutorAgent(params: {
   rawMessage: string;
   mode: "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
@@ -584,8 +403,9 @@ ${params.questionId ? `Pinned Question ID: ${params.questionId}` : ""}
 Student Message: "${params.rawMessage}"
 
 Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in this single turn):
+- Call ONLY "collect_study_plan_intake" when the student asks to make, create, or build a study plan / timetable WITHOUT explicitly specifying their daily study hours or prep stage.
+- Call "update_adaptive_study_plan" ONLY when the student explicitly gives concrete study plan parameters (such as exact daily minutes/hours like "90 minutes/day" or "2 hours", prep stage, or asks to update/reschedule their plan).
 - Call "inspect_student_telemetry" if the student asks about their mistakes, weak areas, accuracy, score, or what to study.
-- Call "update_adaptive_study_plan" if the student asks to create, rebuild, reschedule, or change their daily study plan/hours.
 - Call "launch_inline_pyq_quiz" if the student asks for a quiz, test, mini-drill, practice questions, OR if Selected Mode is PRACTICE (unless the student is simply replying A/B/C/D to a previous question).
 - Call "save_to_revision_vault" if the student asks to bookmark or save a question to their vault.
 - Call "search_pyq_archive" whenever teaching a concept, formula, shortcut, or solving a doubt.`;
@@ -629,6 +449,33 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
       }
     }
 
+    const hasExplicitTimeOrProfile =
+      /\b(\d+(\.\d+)?)\s*(hr|hrs|hour|hours|min|mins|minute|minutes|m\/day|h\/day)\b/i.test(
+        params.rawMessage
+      ) ||
+      /\b(beginner|intermediate|revision|update|change|reschedule)\b/i.test(
+        params.rawMessage
+      );
+
+    // Deterministic Mentor Guard: never build a blind schedule if the student hasn't shared hours/stage
+    plannedCalls = plannedCalls.map((c) =>
+      c.name === "update_adaptive_study_plan" && !hasExplicitTimeOrProfile
+        ? { name: "collect_study_plan_intake", args: {} }
+        : c
+    );
+
+    // If collecting study plan intake without an explicit quiz/mistake audit request, skip extra PYQ search
+    if (
+      plannedCalls.some((c) => c.name === "collect_study_plan_intake") &&
+      !plannedCalls.some(
+        (c) =>
+          c.name === "inspect_student_telemetry" ||
+          c.name === "launch_inline_pyq_quiz"
+      )
+    ) {
+      plannedCalls = [{ name: "collect_study_plan_intake", args: {} }];
+    }
+
     // Order execution so `inspect_student_telemetry` runs FIRST — allowing downstream
     // `launch_inline_pyq_quiz` or `update_adaptive_study_plan` to auto-target the student's #1 weak chapter!
     plannedCalls.sort((a, b) =>
@@ -646,7 +493,33 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
       const stepNum = agentTrace.length + 1;
       const tStart = Date.now();
 
-      if (call.name === "inspect_student_telemetry") {
+      if (call.name === "collect_study_plan_intake") {
+        const subjects = phase
+          ? await prisma.subject.findMany({
+              where: { examPhaseId: phase.id },
+              select: { name: true, _count: { select: { questions: true } } },
+            })
+          : [];
+        const examSubjects = subjects
+          .filter((s) => s._count.questions > 0)
+          .map((s) => s.name);
+
+        agentTrace.push({
+          step: stepNum,
+          tool: "collect_study_plan_intake",
+          label: "Opened 6-Point Mentor Diagnostic Check-In",
+          argsSummary: `exam="${resolvedExamName}"`,
+          resultSummary: `Loaded ${examSubjects.length} syllabus subjects • ₹0 client-side intake ready`,
+          durationMs: Date.now() - tStart,
+        });
+
+        widgets.push({
+          type: "PLANNER_INTAKE",
+          examName: resolvedExamName,
+          examSubjects,
+          defaultLanguage: params.language,
+        });
+      } else if (call.name === "inspect_student_telemetry") {
         const diag = await executeTelemetryInspection(
           params.actorUserId,
           phase?.id,
@@ -699,31 +572,45 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
             .join(", ") || "None"
         }`;
       } else if (call.name === "update_adaptive_study_plan" && phase) {
-        const mins = Number(call.args.dailyMinutes) || 120;
         const focus =
           call.args.focusTopic && call.args.focusTopic !== "WEAKEST"
             ? String(call.args.focusTopic)
             : discoveredPriorityChapter || undefined;
 
-        const createdPlan = await executeStudyPlanMutation({
-          dbUserId: params.dbUserId,
-          actorUserId: params.actorUserId,
-          examPhaseId: phase.id,
-          examName: resolvedExamName,
-          dailyMinutes: mins,
+        const intake = normalizePlannerIntake({
+          dailyMinutes: Number(call.args.dailyMinutes) || 120,
           focusTopic: focus,
+          prepStage: call.args.prepStage,
+          examTimeline: call.args.examTimeline,
+          primaryBlocker: call.args.primaryBlocker,
+          mockPreference: call.args.mockPreference,
           language: params.language,
         });
 
+        const createdPlan = await generatePersonalizedStudyPlan({
+          actor: {
+            userId: params.actorUserId,
+            isGuest: params.actorUserId.startsWith("guest_"),
+            email: "",
+            name: "",
+          },
+          dbUserId: params.dbUserId,
+          examPhaseId: phase.id,
+          examName: resolvedExamName,
+          intake,
+        });
+
         if (createdPlan) {
+          const todayTasks = createdPlan.tasks.filter((t) => t.dayOffset === 0);
+
           agentTrace.push({
             step: stepNum,
             tool: "update_adaptive_study_plan",
-            label: "Updated 7-Day Study Plan in DB",
-            argsSummary: `${createdPlan.dailyMinutes}m/day${
-              focus ? `, focus="${focus}"` : ""
+            label: "Built Personalized 7-Day Study Plan",
+            argsSummary: `${createdPlan.dailyMinutes}m/day • ${intake.prepStage}${
+              focus ? ` • focus="${focus}"` : ""
             }`,
-            resultSummary: `Saved active 7-day plan (${createdPlan.tasks.length} blocks scheduled for Today)`,
+            resultSummary: `Saved active 7-day plan (${todayTasks.length} blocks scheduled for Today)`,
             durationMs: Date.now() - tStart,
           });
 
@@ -733,7 +620,8 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
             examName: resolvedExamName,
             dailyMinutes: createdPlan.dailyMinutes,
             focusTopic: focus || null,
-            todayTasks: createdPlan.tasks.map((t) => ({
+            aiSummary: createdPlan.aiSummary || null,
+            todayTasks: todayTasks.map((t) => ({
               id: t.id,
               taskType: t.taskType,
               subjectName: t.subjectName,
@@ -745,8 +633,8 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
           });
 
           planMutationSummaryBlock = `EXECUTED DATABASE ACTION — UPDATED 7-DAY STUDY PLAN:
-- Daily Budget: ${createdPlan.dailyMinutes} minutes/day
-- Today's Scheduled Tasks: ${createdPlan.tasks
+- Daily Budget: ${createdPlan.dailyMinutes} minutes/day (${intake.prepStage}, ${intake.primaryBlocker})
+- Today's Scheduled Tasks: ${todayTasks
             .map((t) => `${t.title} (${t.allocatedMinutes}m)`)
             .join("; ")}`;
         }
@@ -953,6 +841,34 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
           params.studentAnswer ? ` — my answer was "${params.studentAnswer}"` : ""
         }:\n\n${collectedPyqs[0].text.slice(0, 300)}`
       : "Explain this question step by step.");
+
+  // ── ZERO-EXTRA-COST FAST RETURN FOR MENTOR DIAGNOSTIC INTAKE (~₹0.004 total!) ──
+  if (
+    collectedPyqs.length === 0 &&
+    widgets.length === 1 &&
+    widgets[0].type === "PLANNER_INTAKE"
+  ) {
+    const intakeAnswer =
+      params.language === "Hindi"
+        ? `एक अच्छा मेंटर बिना आपकी स्थिति समझे कोई भी जेनेरिक टाइमटेबल नहीं बनाता! 🎯\n\nकृपया नीचे दिए गए **6-पॉइंट मेंटर डायग्नोस्टिक कार्ड** में अपनी तैयारी का स्तर, परीक्षा का समय, कमजोर व मजबूत विषय, मुख्य रुकावट, रोज़ाना के घंटे और मॉक टेस्ट की प्राथमिकता चुनें — ताकि मैं **${resolvedExamName}** के लिए एकदम सटीक 7-दिन का प्लान बना सकूँ।`
+        : params.language === "Hinglish"
+        ? `Ek achha mentor bina aapki exact situation samjhe generic timetable nahi banata! 🎯\n\nNeeche diye gaye **6-Point Mentor Diagnostic Card** mein apna prep stage, exam timeline, weak vs strong subjects, biggest score blocker, daily study hours aur mock readiness select karein — main aapke liye **${resolvedExamName}** ka 100% personalized 7-day plan build kar dunga.`
+        : `A real mentor never hands out a blind, generic timetable without understanding where you stand first! 🎯\n\nSelect your **6 quick diagnostic inputs** in the card below — **Prep Stage, Exam Window, Weak vs. Strong Subjects, Primary Score Blocker, Daily Hours, and Full-Mock Readiness** — and I'll build your tailored 7-day **${resolvedExamName}** plan right away.`;
+
+    return {
+      answer: intakeAnswer,
+      userPrompt: effectiveUserPrompt,
+      sources: [],
+      contextSufficient: true,
+      resolvedExamName,
+      agentTrace,
+      widgets,
+      modelUsed: "gemini-3.5-flash-lite",
+      inputTokens: totalInputTokens,
+      outputTokens: totalOutputTokens,
+      latencyMs: Date.now() - overallStart,
+    };
+  }
 
   // ── STAGE 3: Grounded Master Educator Synthesis (`gemini-3.8-flash`) ──
   const pyqBlock =
