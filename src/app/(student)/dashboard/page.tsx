@@ -34,6 +34,7 @@ import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
+import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v4";
@@ -426,7 +427,7 @@ export default function DashboardPage() {
             {/* Quick Practice Mode Tiles (Clean, Tight 2x2 on mobile, 4-col on desktop) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               <Link
-                href="/exam?type=full"
+                href={`/library?exam=${encodeURIComponent(targetExam)}&tab=full`}
                 className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -437,13 +438,15 @@ export default function DashboardPage() {
                     Full Mock
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    60m • 100 Qs
+                    {marksData?.overall?.totalShifts
+                      ? `${marksData.overall.totalShifts} Shifts • ${getOfficialExamDurationMinutes(targetExam)}m`
+                      : `${getOfficialExamDurationMinutes(targetExam)}m • Pick Shift`}
                   </div>
                 </div>
               </Link>
 
               <Link
-                href="/exam?type=subject"
+                href={`/library?exam=${encodeURIComponent(targetExam)}&tab=sectional`}
                 className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -454,7 +457,7 @@ export default function DashboardPage() {
                     Sectional Drill
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    25m Speed
+                    Pick Subject
                   </div>
                 </div>
               </Link>

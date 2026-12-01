@@ -913,7 +913,13 @@ function ExamEngineContent() {
               <div className="flex items-center gap-2 mb-2.5 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => router.push("/library")}
+                  onClick={() =>
+                    router.push(
+                      `/library?exam=${encodeURIComponent(effectiveExam)}${
+                        type === "full" ? "&tab=full" : type === "subject" ? "&tab=sectional" : ""
+                      }`
+                    )
+                  }
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                     paperMode
                       ? "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
@@ -921,7 +927,7 @@ function ExamEngineContent() {
                   }`}
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Back</span>
+                  <span>{type === "full" ? "All PYQ Papers" : "Back"}</span>
                 </button>
                 <div
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono font-semibold ${
@@ -941,13 +947,32 @@ function ExamEngineContent() {
               >
                 Examination Guidelines &amp; Rules
               </h2>
-              <p
-                className={`text-xs mt-1 truncate ${
-                  paperMode ? "text-zinc-600" : "text-zinc-400"
-                }`}
-              >
-                {activeExamName}
-              </p>
+              <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${
+                    paperMode
+                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                      : "bg-amber-500/10 border-amber-500/25 text-amber-300"
+                  }`}
+                >
+                  Selected Set: {activeExamName}
+                </span>
+                {type === "full" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(`/library?exam=${encodeURIComponent(effectiveExam)}&tab=full`)
+                    }
+                    className={`text-[11px] font-semibold underline underline-offset-2 cursor-pointer ${
+                      paperMode
+                        ? "text-blue-700 hover:text-blue-900"
+                        : "text-blue-400 hover:text-blue-300"
+                    }`}
+                  >
+                    Switch Year / Shift →
+                  </button>
+                )}
+              </div>
             </div>
 
             <button
@@ -1156,8 +1181,12 @@ function ExamEngineContent() {
           <button
             type="button"
             onClick={() => {
-              if (confirm("Exit this mock test and return to library?")) {
-                router.push("/library");
+              if (confirm("Exit this mock test and return to paper library?")) {
+                router.push(
+                  `/library?exam=${encodeURIComponent(effectiveExam)}${
+                    type === "full" ? "&tab=full" : type === "subject" ? "&tab=sectional" : ""
+                  }`
+                );
               }
             }}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${

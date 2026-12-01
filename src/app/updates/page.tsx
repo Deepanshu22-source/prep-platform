@@ -101,7 +101,7 @@ export default async function LiveUpdatesPage() {
               Question Bank
             </Link>
             <Link
-              href="/exam?type=full"
+              href="/library?tab=full"
               className="text-xs px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-xs"
             >
               Take Mock Test

@@ -165,7 +165,16 @@ export default function LibraryPage() {
   const router = useRouter();
   const { user, activeUserId, targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
-  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
+  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const tab = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
+        if (tab === "full") return "FULL";
+        if (tab === "sectional") return "SECTIONAL";
+      } catch {}
+    }
+    return "CHAPTER";
+  });
   const [selectedYearFilter, setSelectedYearFilter] = useState<number | "ALL">("ALL");
   const [selectedFullSubjectFilter, setSelectedFullSubjectFilter] = useState<string | "ALL">("ALL");
   
@@ -266,7 +275,7 @@ export default function LibraryPage() {
     };
   }, [selectedChapterView]);
 
-  // Sync targetExam from URL query parameter
+  // Sync targetExam and tab from URL query parameters
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -277,6 +286,10 @@ export default function LibraryPage() {
           setTargetExam(clean);
         }
       }
+      const tabParam = params.get("tab")?.toLowerCase();
+      if (tabParam === "full") setActiveMode("FULL");
+      else if (tabParam === "sectional") setActiveMode("SECTIONAL");
+      else if (tabParam === "chapter") setActiveMode("CHAPTER");
     }
   }, [targetExam, setTargetExam]);
 
