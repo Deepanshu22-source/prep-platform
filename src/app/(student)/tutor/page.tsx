@@ -423,7 +423,7 @@ function TutorWorkspaceInner() {
         ];
 
   return (
-    <div className="flex-1 min-h-0 h-full w-full max-w-6xl mx-auto flex lg:gap-4 overflow-hidden">
+    <div className="h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.25rem)] w-full max-w-6xl mx-auto flex lg:gap-4 overflow-hidden">
       {/* ── DESKTOP HISTORY SIDEBAR (lg+) ── */}
       <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col rounded-2xl bg-zinc-50/90 dark:bg-[#10121C] border border-zinc-200/80 dark:border-white/[0.08] p-3.5 h-full">
         <button
