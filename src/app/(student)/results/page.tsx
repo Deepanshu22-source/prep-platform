@@ -347,11 +347,11 @@ export default function ResultsPage() {
   // Primary navigation segments (Dynamically adapted for Chapter Practice vs Full Mock)
   const mainTabs = useMemo(() => {
     const tabs: any[] = [
-      { id: "REVIEW", label: "Question Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
-      { id: "PACING", label: "Pacing Radar", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
+      { id: "REVIEW", label: "Question Review", shortLabel: "Review", icon: <ListOrdered className="w-3.5 h-3.5" />, count: totalQs },
+      { id: "PACING", label: "Pacing Radar", shortLabel: "Pacing", icon: <Zap className="w-3.5 h-3.5 text-amber-500" />, count: pacingReport ? `${pacingReport.pacingScore}/100` : undefined },
     ];
     if (subjects.length > 2 || !isChapterPractice) {
-      tabs.push({ id: "SUBJECTS", label: "Subject Balance", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> });
+      tabs.push({ id: "SUBJECTS", label: "Subject Balance", shortLabel: "Sections", icon: <BarChart3 className="w-3.5 h-3.5 text-sky-500" /> });
     }
     return tabs;
   }, [totalQs, pacingReport, subjects.length, isChapterPractice]);
@@ -387,7 +387,7 @@ export default function ResultsPage() {
   }
 
   return (
-    <div className="min-h-full pb-36 sm:pb-32 max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 font-sans">
+    <div className="min-h-full w-full overflow-x-hidden pb-36 sm:pb-32 max-w-5xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 font-sans">
       
       {/* 1. DYNAMIC HEADER STRIP (CHAPTER DRILL vs FULL MOCK SIMULATION) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
@@ -451,7 +451,7 @@ export default function ResultsPage() {
         {/* HERO CARD (Col Span 5) */}
         {isChapterPractice ? (
           /* CHAPTER DRILL HERO: Mastery Gauge & Precision */
-          <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-amber-50/20 to-zinc-100/30 dark:from-[#14120e] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-amber-500/20">
+          <AppleCard variant="default" padding="sm" className="lg:col-span-5 min-w-0 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-amber-50/20 to-zinc-100/30 dark:from-[#14120e] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-amber-500/20">
             <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
               <span className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5 text-amber-500" /> Chapter Mastery Gauge
@@ -522,7 +522,7 @@ export default function ResultsPage() {
           </AppleCard>
         ) : (
           /* FULL MOCK HERO: Percentile, Cutoff & Competition Scorecard */
-          <AppleCard variant="default" padding="sm" className="lg:col-span-5 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-emerald-50/20 to-zinc-100/30 dark:from-[#0a1410] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-emerald-500/20">
+          <AppleCard variant="default" padding="sm" className="lg:col-span-5 min-w-0 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-white via-emerald-50/20 to-zinc-100/30 dark:from-[#0a1410] dark:via-[#161822] dark:to-[#1a1c28] p-4 sm:p-5 border-emerald-500/20">
             <div className="flex items-center justify-between pb-2.5 border-b border-zinc-200/60 dark:border-white/[0.06]">
               <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-amber-500" /> Projected Percentile & Score
@@ -561,7 +561,7 @@ export default function ResultsPage() {
                 <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-300 leading-tight pt-0.5">
                   General Cutoff (~{cutoffBenchmark.general}m):{" "}
                   <strong className={cutoffBenchmark.clearedGeneral ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
-                    {cutoffBenchmark.clearedGeneral ? "Cleared" : `Short by ${cutoffBenchmark.general - Math.round(attempt.totalScore)}m`}
+                    {cutoffBenchmark.clearedGeneral ? "Cleared" : `Short by ${Number((cutoffBenchmark.general - attempt.totalScore).toFixed(1))}m`}
                   </strong>
                 </p>
               </div>
@@ -570,7 +570,7 @@ export default function ResultsPage() {
         )}
 
         {/* 3 BENTO CARDS: Mobile 2x2 Grid / Desktop 3-Col (Col Span 7) */}
-        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="lg:col-span-7 min-w-0 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
           
           {/* Card 1: Pacing Radar Tile */}
           <AppleCard variant="default" padding="sm" className="col-span-1 flex flex-col justify-between space-y-1.5 sm:space-y-2 p-3 sm:p-4">
@@ -859,7 +859,7 @@ export default function ResultsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
               
               {/* MOBILE ONLY (Visible below lg): Compact Horizontal Question Swiper & Quick Filters */}
-              <div className="lg:hidden col-span-1 space-y-2 mb-1">
+              <div className="lg:hidden col-span-1 min-w-0 space-y-2 mb-1">
                 <div className="flex items-center justify-between gap-1.5 flex-wrap">
                   {/* Status Pills */}
                   <div className="flex items-center gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.04] text-[11px] font-medium overflow-x-auto">
@@ -1040,7 +1040,7 @@ export default function ResultsPage() {
               </div>
 
               {/* RIGHT: Detailed Question Card with COMPLETE OPTIONS & DERIVATION */}
-              <div className="lg:col-span-8 xl:col-span-9 space-y-4">
+              <div className="lg:col-span-8 xl:col-span-9 min-w-0 space-y-4">
                 {(() => {
                   const t = filteredTelemetry[activeIndex] || filteredTelemetry[0];
                   if (!t) return null;

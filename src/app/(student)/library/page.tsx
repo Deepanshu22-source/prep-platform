@@ -152,64 +152,14 @@ export default function LibraryPage() {
   const router = useRouter();
   const { user, activeUserId, targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
-  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const tab = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
-        if (tab === "full") return "FULL";
-        if (tab === "sectional") return "SECTIONAL";
-      } catch {}
-    }
-    return "CHAPTER";
-  });
+  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
   const [selectedYearFilter, setSelectedYearFilter] = useState<number | "ALL">("ALL");
   const [selectedFullSubjectFilter, setSelectedFullSubjectFilter] = useState<string | "ALL">("ALL");
-  
-  const [dbChapters, setDbChapters] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlExam = urlParams.get("exam");
-        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
-        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed?.chapters?.length > 0) return parsed.chapters;
-        }
-      } catch {}
-    }
-    return [];
-  });
-  const [examMeta, setExamMeta] = useState<any>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlExam = urlParams.get("exam");
-        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
-        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed?.examMeta) return parsed.examMeta;
-        }
-      } catch {}
-    }
-    return null;
-  });
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlExam = urlParams.get("exam");
-        const currentExam = urlExam ? decodeURIComponent(urlExam).replace(/_/g, " ").trim() : (localStorage.getItem("targetExam") || "CBSE Class 12th Board (Science)");
-        const cached = localStorage.getItem(`prepplatform_lib_v10_${currentExam}`) || sessionStorage.getItem(`prepplatform_lib_v10_${currentExam}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed?.chapters?.length > 0) return false;
-        }
-      } catch {}
-    }
-    return true;
-  });
+
+  // Deterministic SSR-safe initial state (hydrated instantly via RAM/localStorage in useEffect)
+  const [dbChapters, setDbChapters] = useState<any[]>([]);
+  const [examMeta, setExamMeta] = useState<any>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [expandedSubject, setExpandedSubject] = useState<string | null>(null);
 
   // High-Yield MARKS Filters
@@ -372,6 +322,22 @@ export default function LibraryPage() {
   // Main data fetching & instant RAM hydration
   useEffect(() => {
     if (!targetExam) return;
+
+    // Avoid firing an aborted Server Action on initial mount when URL or localStorage targets a different exam
+    if (typeof window !== "undefined") {
+      try {
+        const urlExam = new URLSearchParams(window.location.search).get("exam");
+        if (urlExam) {
+          const cleanUrlExam = decodeURIComponent(urlExam).replace(/_/g, " ").trim();
+          if (cleanUrlExam && cleanUrlExam !== targetExam) return;
+        } else {
+          const savedExam = localStorage.getItem("targetExam");
+          if (savedExam && savedExam !== targetExam && targetExam === "CBSE Class 12th Board (Science)") {
+            return;
+          }
+        }
+      } catch {}
+    }
 
     let cacheIsFresh = false;
     const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
