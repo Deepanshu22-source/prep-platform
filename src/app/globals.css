@@ -1,9 +1,9 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  --font-mono: var(--font-mono), "JetBrains Mono", monospace;
+@theme inline {
+  --font-sans: var(--font-inter), var(--font-devanagari), -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  --font-mono: var(--font-inter), var(--font-devanagari), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
 
 @layer base {
@@ -90,12 +90,12 @@
   body {
     background-color: #060813;
     color: #F4F4F5;
-    font-family: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-    letter-spacing: -0.015em;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01", "tnum";
-    font-variant-numeric: tabular-nums;
+    font-family: var(--font-inter), var(--font-devanagari), -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+    letter-spacing: -0.011em;
+    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
     -webkit-overflow-scrolling: touch;
@@ -128,15 +128,31 @@
     color: #1C1C1E;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    letter-spacing: -0.03em;
-    font-weight: 700;
-    color: #FFFFFF;
+  h1, h2 {
+    letter-spacing: -0.028em;
   }
 
-  html.light h1, html.light h2, html.light h3, html.light h4, html.light h5, html.light h6 {
-    color: #1C1C1E;
+  h3, h4, h5, h6 {
+    letter-spacing: -0.018em;
   }
+
+  code, pre, kbd, samp {
+    font-family: var(--font-code), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Unified sleek tabular digits for scores, timers & badges without typewriter Courier look */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+}
+.font-mono.uppercase {
+  letter-spacing: 0.045em;
+}
+.katex,
+.katex * {
+  font-feature-settings: normal;
 }
 
 /* ── Apple Cupertino Materials & Frosted Translucency ───────────────── */
