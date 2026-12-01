@@ -1197,7 +1197,7 @@ export default function LibraryPage() {
                   ) : (
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Link
-                        href="/vault"
+                        href="/revision?tab=saved"
                         onClick={() => triggerHaptic("light")}
                         className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
                         title="Saved Bookmarks Vault"
@@ -1493,7 +1493,7 @@ export default function LibraryPage() {
                   ) : (
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Link
-                        href="/vault"
+                        href="/revision?tab=saved"
                         onClick={() => triggerHaptic("light")}
                         className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-zinc-50 dark:bg-white/[0.04] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
                         title="Saved Bookmarks Vault"

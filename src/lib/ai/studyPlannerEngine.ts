@@ -379,7 +379,7 @@ export async function generatePersonalizedStudyPlan(params: {
         priorityScore: 0.92,
         allocatedMinutes: revMins,
         questionCount: 15,
-        actionUrl: "/error-log",
+        actionUrl: "/revision?tab=mistakes",
       });
       continue;
     }
@@ -401,7 +401,7 @@ export async function generatePersonalizedStudyPlan(params: {
         priorityScore: 0.9,
         allocatedMinutes: rev1,
         questionCount: 15,
-        actionUrl: "/vault",
+        actionUrl: "/revision?tab=saved",
       });
 
       plannedTasks.push({
@@ -525,7 +525,7 @@ export async function generatePersonalizedStudyPlan(params: {
           priorityScore: ch2.priorityScore,
           allocatedMinutes: block3Mins,
           questionCount: 15,
-          actionUrl: "/error-log",
+          actionUrl: "/revision?tab=mistakes",
         });
       } else if (day % 2 === 1 && intake.primaryBlocker === "RETENTION") {
         plannedTasks.push({
@@ -539,7 +539,7 @@ export async function generatePersonalizedStudyPlan(params: {
           priorityScore: ch2.priorityScore,
           allocatedMinutes: block3Mins,
           questionCount: 15,
-          actionUrl: "/vault",
+          actionUrl: "/revision?tab=saved",
         });
       } else {
         plannedTasks.push({

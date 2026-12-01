@@ -280,7 +280,7 @@ export default function ScoreboardHeroCard({
       {/* ── 5. High-Impact Action: 1-Tap Re-Attempt Errors ── */}
       {hasData && totalWrong > 0 && (
         <Link
-          href="/mistakes"
+          href="/revision?tab=mistakes"
           className="w-full py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs flex items-center justify-between shadow-xs transition-all active:scale-[0.99] cursor-pointer"
         >
           <div className="flex items-center gap-2">

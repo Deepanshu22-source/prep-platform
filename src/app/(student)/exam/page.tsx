@@ -888,10 +888,10 @@ function ExamEngineContent() {
               : "No questions found for this exam module."}
           </p>
           <button
-            onClick={() => router.push(mode === "reattempt" ? "/results" : mode === "revision" ? "/vault" : "/library")}
+            onClick={() => router.push(mode === "reattempt" ? "/results" : mode === "revision" ? "/revision?tab=saved" : "/library")}
             className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-black text-xs font-bold transition-all shadow-sm cursor-pointer"
           >
-            {mode === "reattempt" ? "Back to Results" : mode === "revision" ? "Go to Revision Vault" : "Go to Library"}
+            {mode === "reattempt" ? "Back to Results" : mode === "revision" ? "Go to Revision Hub" : "Go to Library"}
           </button>
         </div>
       </div>
@@ -965,9 +965,9 @@ function ExamEngineContent() {
               planTaskIdParam
                 ? "/study-plan"
                 : mode === "reattempt"
-                ? "/error-log"
+                ? "/revision?tab=mistakes"
                 : mode === "revision"
-                ? "/vault"
+                ? "/revision?tab=saved"
                 : "/library"
             );
           }
