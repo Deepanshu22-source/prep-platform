@@ -17,7 +17,7 @@ export default function AiMarkdown({ content, className = "" }: AiMarkdownProps)
 
   return (
     <div
-      className={`ai-markdown text-[14.5px] sm:text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-100 space-y-2.5 break-words ${className}`}
+      className={`ai-markdown text-[14.5px] sm:text-[15px] leading-[1.75] text-zinc-800 dark:text-zinc-100 space-y-3 break-words [&_.katex-display]:my-3.5 [&_.katex-display]:py-1 [&_.katex-display]:overflow-x-auto [&_.katex]:leading-[1.65] ${className}`}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}

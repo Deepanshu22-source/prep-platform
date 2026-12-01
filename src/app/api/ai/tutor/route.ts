@@ -275,7 +275,7 @@ ${effectiveUserPrompt}`;
       prompt: fullPrompt,
       history: historyTurns,
       temperature: 0.25,
-      maxOutputTokens: 1800,
+      maxOutputTokens: 4096,
     });
 
     // 4. Persist Conversation & Messages in PostgreSQL

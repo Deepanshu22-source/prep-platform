@@ -109,7 +109,10 @@ export async function POST(req: Request) {
     if (attempts.length === 0) {
       const topChapters = phase
         ? await prisma.chapter.findMany({
-            where: { subject: { examPhaseId: phase.id }, status: { not: "REMOVED" } },
+            where: {
+              subject: { examPhaseId: phase.id },
+              OR: [{ status: null }, { status: { not: "REMOVED" } }],
+            },
             select: {
               id: true,
               name: true,

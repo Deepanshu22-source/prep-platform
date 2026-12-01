@@ -177,7 +177,7 @@ export async function searchRelevantPyqs(
   const chapters = await prisma.chapter.findMany({
     where: {
       subject: { examPhaseId: phase.id },
-      status: { not: "REMOVED" },
+      OR: [{ status: null }, { status: { not: "REMOVED" } }],
     },
     select: {
       id: true,
@@ -233,11 +233,19 @@ export async function searchRelevantPyqs(
   const baseTokens = extractCleanTokens(rawQuery);
   const hasDevanagari = /[\u0900-\u097F]/.test(rawQuery);
 
-  let matchedChapterObjs = populatedChapters.filter((c) => {
-    const chLower = c.name.toLowerCase();
-    if (queryLower.includes(chLower) || chLower.includes(queryLower)) return true;
-    return baseTokens.some((tok) => tok.length >= 4 && chLower.includes(tok));
-  });
+  let matchedChapterObjs = populatedChapters
+    .map((c) => {
+      const chLower = c.name.toLowerCase();
+      let hits = 0;
+      if (queryLower.includes(chLower) || chLower.includes(queryLower)) hits += 4;
+      for (const tok of baseTokens) {
+        if (tok.length >= 4 && chLower.includes(tok)) hits += 2;
+      }
+      return { chapter: c, hits };
+    })
+    .filter((x) => x.hits > 0)
+    .sort((a, b) => b.hits - a.hits)
+    .map((x) => x.chapter);
 
   let expandedKeywords = [...baseTokens];
   let requestedYear: number | undefined;

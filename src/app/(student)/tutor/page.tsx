@@ -63,33 +63,37 @@ interface ConversationSummary {
 const MODE_OPTIONS: Array<{
   id: TutorMode;
   label: string;
+  mobileLabel: string;
   shortDesc: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   {
     id: "TEACH",
     label: "Teach Topic",
+    mobileLabel: "Teach",
     shortDesc: "Concept + Formula + Solved PYQ",
     icon: BookOpen,
   },
   {
     id: "EXPLAIN_PYQ",
     label: "Explain PYQ",
+    mobileLabel: "Explain PYQ",
     shortDesc: "30s Shortcut + Mistake Diagnosis",
     icon: HelpCircle,
   },
   {
     id: "PRACTICE",
     label: "Practice Coach",
+    mobileLabel: "Practice",
     shortDesc: "Interactive Socratic PYQ Drill",
     icon: Target,
   },
 ];
 
-const LANGUAGE_OPTIONS: Array<{ id: TutorLanguage; label: string }> = [
-  { id: "English", label: "English" },
-  { id: "Hindi", label: "हिंदी" },
-  { id: "Hinglish", label: "Hinglish" },
+const LANGUAGE_OPTIONS: Array<{ id: TutorLanguage; label: string; mobileLabel: string }> = [
+  { id: "English", label: "English", mobileLabel: "EN" },
+  { id: "Hindi", label: "हिंदी", mobileLabel: "हिं" },
+  { id: "Hinglish", label: "Hinglish", mobileLabel: "Hinglish" },
 ];
 
 const ISSUE_REASONS = [
@@ -511,7 +515,8 @@ function TutorWorkspaceInner() {
                           : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                       }`}
                     >
-                      {lang.label}
+                      <span className="sm:hidden">{lang.mobileLabel}</span>
+                      <span className="hidden sm:inline">{lang.label}</span>
                     </button>
                   ))}
                 </div>
@@ -554,7 +559,10 @@ function TutorWorkspaceInner() {
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
                     <div className="min-w-0">
-                      <span className="text-[11px] sm:text-xs block truncate leading-tight">
+                      <span className="sm:hidden text-[11px] block truncate leading-tight">
+                        {m.mobileLabel}
+                      </span>
+                      <span className="hidden sm:block text-xs truncate leading-tight">
                         {m.label}
                       </span>
                       <span className="hidden md:block text-[10px] font-normal text-zinc-500 dark:text-zinc-400 truncate">
@@ -868,10 +876,10 @@ function TutorWorkspaceInner() {
                 }}
                 placeholder={
                   language === "Hindi"
-                    ? `${targetExam} का कोई भी टॉपिक या PYQ डाउट पूछें...`
+                    ? "कोई भी टॉपिक या PYQ डाउट पूछें..."
                     : language === "Hinglish"
-                    ? `${targetExam} ka koi bhi topic, shortcut ya PYQ doubt pucho...`
-                    : `Ask any ${targetExam} topic, formula shortcut, or PYQ doubt...`
+                    ? "Koi bhi topic ya PYQ doubt pucho..."
+                    : "Ask any topic, shortcut, or PYQ doubt..."
                 }
                 className="flex-1 resize-none max-h-32 rounded-xl px-3.5 py-2.5 bg-white dark:bg-[#151826] border border-zinc-300/90 dark:border-white/[0.12] text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
               />

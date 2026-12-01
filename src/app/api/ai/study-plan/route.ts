@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     const rawChapters = await prisma.chapter.findMany({
       where: {
         subject: { examPhaseId: phase.id },
-        status: { not: "REMOVED" },
+        OR: [{ status: null }, { status: { not: "REMOVED" } }],
       },
       select: {
         id: true,
