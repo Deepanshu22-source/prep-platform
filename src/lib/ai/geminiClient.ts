@@ -104,9 +104,9 @@ export async function callGeminiText(
           systemInstruction: opts.systemInstruction || undefined,
           temperature: opts.temperature ?? 0.25,
           maxOutputTokens: opts.maxOutputTokens ?? 4096,
-          thinkingConfig: {
-            thinkingBudget: opts.tier === "fast" ? 0 : 256,
-          },
+          ...(!modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 256 } }
+            : {}),
         },
       });
 
@@ -151,9 +151,9 @@ export async function callGeminiJson<T = any>(
           responseMimeType: "application/json",
           temperature: opts.temperature ?? 0.15,
           maxOutputTokens: opts.maxOutputTokens ?? 2048,
-          thinkingConfig: {
-            thinkingBudget: 0,
-          },
+          ...(!modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 128 } }
+            : {}),
         },
       });
 

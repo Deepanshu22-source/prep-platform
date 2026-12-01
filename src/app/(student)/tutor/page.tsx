@@ -26,6 +26,8 @@ import {
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
+import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
+import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
 type TutorLanguage = "English" | "Hindi" | "Hinglish";
@@ -48,6 +50,8 @@ interface ChatMessageItem {
   role: "user" | "assistant";
   content: string;
   sources?: PyqCitation[];
+  agentTrace?: AgentTraceStep[];
+  widgets?: AgentWidgetPayload[];
   contextSufficient?: boolean;
   feedback?: string | null;
 }
@@ -247,6 +251,8 @@ function TutorWorkspaceInner() {
             role: "assistant",
             content: data.answer,
             sources: Array.isArray(data.sources) ? data.sources : [],
+            agentTrace: Array.isArray(data.agentTrace) ? data.agentTrace : [],
+            widgets: Array.isArray(data.widgets) ? data.widgets : [],
             contextSufficient: data.contextSufficient !== false,
             feedback: null,
           },
@@ -329,6 +335,8 @@ function TutorWorkspaceInner() {
             role: m.role === "assistant" ? "assistant" : "user",
             content: m.content,
             sources: Array.isArray(m.sources) ? m.sources : [],
+            agentTrace: Array.isArray(m.agentTrace) ? m.agentTrace : [],
+            widgets: Array.isArray(m.widgets) ? m.widgets : [],
             contextSufficient: m.contextSufficient !== false,
             feedback: m.feedback || null,
           }))
@@ -406,9 +414,9 @@ function TutorWorkspaceInner() {
         ]
       : [
           {
-            badge: "⚡ High-Yield",
-            label: "Teach #1 scoring topic with a real PYQ",
-            prompt: `Teach me a high-scoring concept in ${targetExam} with key formulas and a real PYQ`,
+            badge: "🤖 Agent",
+            label: "Audit mistakes, set 90m plan & 3-Q quiz",
+            prompt: `Audit my mistakes in ${targetExam}, update my 7-day study plan to 90 minutes/day, and launch a 3-question interactive PYQ quiz on my priority topic!`,
           },
           {
             badge: "📐 Shortcut",
@@ -645,8 +653,17 @@ function TutorWorkspaceInner() {
                       )}
                     </div>
 
+                    {/* Glass-Box Autonomous Agent Tool Trace */}
+                    <AgentTraceBadge trace={msg.agentTrace} />
+
                     {/* Full-Width Borderless Markdown + KaTeX */}
                     <AiMarkdown content={msg.content} />
+
+                    {/* Live Generative UI Widgets (Interactive Quiz / Study Plan / Telemetry / Vault) */}
+                    <AgentWidgetsList
+                      widgets={msg.widgets}
+                      activeUserId={activeUserId}
+                    />
 
                     {/* Compact Horizontal Chapter Chips OR Expanded PYQ Cards */}
                     {hasSources && (
