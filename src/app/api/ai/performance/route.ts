@@ -3,23 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
 import { callGeminiJson } from "@/lib/ai/geminiClient";
 import {
+  getStudentTelemetrySummary,
+  MIN_SAMPLE_FOR_CLASSIFICATION,
+  type TopicDeterministicStat,
+} from "@/lib/ai/telemetrySummary";
+import {
   checkAiQuota,
   recordAiUsage,
   resolveAiActor,
 } from "@/lib/ai/usageGuard";
 
-export interface TopicDeterministicStat {
-  chapterId: string;
-  chapterName: string;
-  subjectName: string;
-  attempted: number;
-  correct: number;
-  wrong: number;
-  unattempted: number;
-  accuracyPct: number;
-  avgTimeSec: number;
-  classification: "STRONG" | "MODERATE" | "WEAK" | "LOW_SAMPLE";
-}
+export type { TopicDeterministicStat };
 
 export interface AiAnalystInsightPayload {
   hasAttempts: boolean;
@@ -52,8 +46,6 @@ export interface AiAnalystInsightPayload {
   cached: boolean;
 }
 
-const MIN_SAMPLE_FOR_CLASSIFICATION = 3;
-
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -65,48 +57,16 @@ export async function POST(req: Request) {
     const phase = await resolveExamPhaseRecord(targetExam);
     const examName = phase?.name || targetExam;
 
-    // 1. Fetch attempts scoped to this exam phase (or fallback to all attempts for this user if none match phase id)
-    let attempts = await prisma.attempt.findMany({
-      where: {
-        userId: actor.userId,
-        ...(phase
-          ? {
-              telemetry: {
-                some: { question: { examPhaseId: phase.id } },
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        examName: true,
-        totalScore: true,
-        totalTime: true,
-        createdAt: true,
-        telemetry: {
-          select: {
-            timeSpent: true,
-            answerSwaps: true,
-            isCorrect: true,
-            studentAnswer: true,
-            question: {
-              select: {
-                id: true,
-                idealTime: true,
-                chapterId: true,
-                chapter: { select: { id: true, name: true } },
-                subject: { select: { id: true, name: true } },
-              },
-            },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 40,
+    // 1. Shared deterministic telemetry summary (single source of truth across Analyst & Tutor)
+    const summary = await getStudentTelemetrySummary({
+      userId: actor.userId,
+      examPhaseId: phase?.id,
+      examName,
+      takeAttempts: 40,
     });
 
     // Cold-start path (0 attempts yet): return deterministic high-weightage syllabus starter brief (0 LLM cost)
-    if (attempts.length === 0) {
+    if (summary.attemptsCount === 0) {
       const topChapters = phase
         ? await prisma.chapter.findMany({
             where: {
@@ -171,127 +131,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, report: coldPayload });
     }
 
-    // 2. Deterministic aggregation in TypeScript (100% exact math)
-    let totalAnswered = 0;
-    let totalCorrect = 0;
-    let totalWrong = 0;
-    let totalTimeAnswered = 0;
-    let rushedMistakes = 0;
-    let overtimeMistakes = 0;
-    let swapMistakes = 0;
+    const {
+      attemptsCount,
+      totalAnswered,
+      totalCorrect,
+      totalWrong,
+      overallAccuracyPct,
+      avgTimeSec,
+      rushedMistakes,
+      overtimeMistakes,
+      swapMistakes,
+      weakTopics,
+      strongTopics,
+      lowSampleTopics,
+    } = summary;
 
-    const chapterMap = new Map<
-      string,
-      {
-        chapterId: string;
-        chapterName: string;
-        subjectName: string;
-        attempted: number;
-        correct: number;
-        wrong: number;
-        unattempted: number;
-        timeSum: number;
-      }
-    >();
-
-    for (const att of attempts) {
-      for (const t of att.telemetry) {
-        const chId = t.question?.chapterId || "unknown";
-        const chName = t.question?.chapter?.name || "General Topic";
-        const subjName = t.question?.subject?.name || "General";
-        const ideal = t.question?.idealTime || 60;
-        const isUnattempted =
-          t.studentAnswer === null ||
-          t.studentAnswer === undefined ||
-          String(t.studentAnswer).trim() === "";
-
-        if (!chapterMap.has(chId)) {
-          chapterMap.set(chId, {
-            chapterId: chId,
-            chapterName: chName,
-            subjectName: subjName,
-            attempted: 0,
-            correct: 0,
-            wrong: 0,
-            unattempted: 0,
-            timeSum: 0,
-          });
-        }
-        const entry = chapterMap.get(chId)!;
-
-        if (isUnattempted) {
-          entry.unattempted += 1;
-          continue;
-        }
-
-        totalAnswered += 1;
-        totalTimeAnswered += t.timeSpent || 0;
-        entry.attempted += 1;
-        entry.timeSum += t.timeSpent || 0;
-
-        if (t.isCorrect) {
-          totalCorrect += 1;
-          entry.correct += 1;
-        } else {
-          totalWrong += 1;
-          entry.wrong += 1;
-          if ((t.timeSpent || 0) <= 10) rushedMistakes += 1;
-          if ((t.timeSpent || 0) > ideal) overtimeMistakes += 1;
-          if ((t.answerSwaps || 0) >= 1) swapMistakes += 1;
-        }
-      }
-    }
-
-    const overallAccuracyPct =
-      totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
-    const avgTimeSec =
-      totalAnswered > 0 ? Math.round(totalTimeAnswered / totalAnswered) : 0;
-
-    const allTopicStats: TopicDeterministicStat[] = Array.from(
-      chapterMap.values()
-    )
-      .filter((c) => c.attempted > 0)
-      .map((c) => {
-        const accuracyPct = Math.round((c.correct / c.attempted) * 100);
-        const avgSec = Math.round(c.timeSum / c.attempted);
-        let classification: TopicDeterministicStat["classification"] = "MODERATE";
-        if (c.attempted < MIN_SAMPLE_FOR_CLASSIFICATION) {
-          classification = "LOW_SAMPLE";
-        } else if (accuracyPct < 60) {
-          classification = "WEAK";
-        } else if (accuracyPct >= 75) {
-          classification = "STRONG";
-        }
-        return {
-          chapterId: c.chapterId,
-          chapterName: c.chapterName,
-          subjectName: c.subjectName,
-          attempted: c.attempted,
-          correct: c.correct,
-          wrong: c.wrong,
-          unattempted: c.unattempted,
-          accuracyPct,
-          avgTimeSec: avgSec,
-          classification,
-        };
-      });
-
-    const weakTopics = allTopicStats
-      .filter((t) => t.classification === "WEAK")
-      .sort((a, b) => a.accuracyPct - b.accuracyPct || b.wrong - a.wrong)
-      .slice(0, 4);
-
-    const strongTopics = allTopicStats
-      .filter((t) => t.classification === "STRONG")
-      .sort((a, b) => b.accuracyPct - a.accuracyPct || b.attempted - a.attempted)
-      .slice(0, 4);
-
-    const lowSampleTopics = allTopicStats
-      .filter((t) => t.classification === "LOW_SAMPLE")
-      .slice(0, 4);
-
-    // 3. Check PostgreSQL cache keyed by exact telemetry state (0 token cost on repeat views!)
-    const cacheKey = `${actor.userId}::${phase?.id || examName}::${attempts.length}::${totalAnswered}`;
+    // 2. Check PostgreSQL cache keyed by exact telemetry state (0 token cost on repeat views!)
+    const cacheKey = `${actor.userId}::${phase?.id || examName}::${attemptsCount}::${totalAnswered}`;
     if (!forceRefresh) {
       const cachedJob = await prisma.backgroundJob.findFirst({
         where: {
@@ -321,7 +177,7 @@ export async function POST(req: Request) {
       try {
         const prompt = `You are PrepPlatform AI Performance Analyst for ${examName}.
 Analyze ONLY the verified deterministic numbers below (NEVER invent numbers or classify low-sample topics as weak):
-- Attempts Analyzed: ${attempts.length}
+- Attempts Analyzed: ${attemptsCount}
 - Total Answered: ${totalAnswered} (Correct: ${totalCorrect}, Wrong: ${totalWrong}, Overall Accuracy: ${overallAccuracyPct}%, Avg Pace: ${avgTimeSec}s/Q)
 - Behavioral Error Counts: Rushed Guesses (<=10s): ${rushedMistakes}, Overtime Wrong: ${overtimeMistakes}, Option-Swap Mistakes: ${swapMistakes}
 - Verified Weak Topics (>=3 Qs, <60% acc): ${
@@ -469,7 +325,7 @@ Return strict JSON:
       hasAttempts: true,
       resolvedExamName: examName,
       metrics: {
-        attemptsCount: attempts.length,
+        attemptsCount: attemptsCount,
         totalAnswered,
         totalCorrect,
         totalWrong,

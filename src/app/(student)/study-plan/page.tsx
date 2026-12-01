@@ -208,6 +208,10 @@ export default function StudyPlanPage() {
         const subjs = Array.isArray(data.examSubjects) ? data.examSubjects : [];
         setExamSubjects(subjs);
 
+        const isReplanRequested =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("replan") === "1";
+
         if (data.success && data.plan) {
           setPlan(data.plan);
           const planLang = ["English", "Hindi", "Hinglish"].includes(
@@ -216,12 +220,17 @@ export default function StudyPlanPage() {
             ? (data.plan.language as MentorLanguage)
             : language;
           setLanguage(planLang);
-          setChatMode(false);
-          initMentorChat(planLang, true, false, subjs);
+          if (isReplanRequested) {
+            setChatMode(true);
+            initMentorChat(planLang, true, true, subjs);
+          } else {
+            setChatMode(false);
+            initMentorChat(planLang, true, false, subjs);
+          }
         } else {
           setPlan(null);
           setChatMode(true);
-          initMentorChat(language, false, false, subjs);
+          initMentorChat(language, false, isReplanRequested, subjs);
         }
       })
       .catch(() => {

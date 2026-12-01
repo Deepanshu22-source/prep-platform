@@ -34,7 +34,7 @@ import {
   getQuestionMarkingScheme,
   getScaledOfficialCutoffs,
 } from "@/lib/analytics/examBenchmarks";
-import PacingQuadrantChart from "@/components/PacingQuadrantChart";
+import SpeedMistakeCoachCard from "@/components/analytics/SpeedMistakeCoachCard";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import { isBoardExam } from "@/lib/boardExam";
@@ -711,10 +711,10 @@ export default function ResultsPage() {
             </span>
           </div>
           <Link
-            href={planTaskJustCompleted ? "/study-plan" : "/error-log"}
+            href={planTaskJustCompleted ? "/study-plan" : "/revision?tab=mistakes"}
             className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
           >
-            {planTaskJustCompleted ? "View 7-Day Plan →" : "Check Error Log →"}
+            {planTaskJustCompleted ? "View 7-Day Plan →" : "Open Revision Hub →"}
           </Link>
         </div>
       )}
@@ -798,7 +798,7 @@ export default function ResultsPage() {
                 : `AI Coach: Great ${accuracy}% run — lock this into your 7-Day Study Plan`}
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              Click &ldquo;Ask AI Tutor&rdquo; on any question below or sync today&apos;s performance into your adaptive schedule.
+              Click &ldquo;Ask a Doubt&rdquo; on any question below or sync today&apos;s performance into your adaptive schedule.
             </p>
           </div>
         </div>
@@ -1269,13 +1269,13 @@ export default function ResultsPage() {
                                 </span>
                               </div>
                               <Link
-                                href={`/tutor?mode=EXPLAIN_PYQ&questionId=${encodeURIComponent(q.id)}${
+                                href={`/tutor?questionId=${encodeURIComponent(q.id)}${
                                   t.studentAnswer ? `&studentAnswer=${encodeURIComponent(String(t.studentAnswer))}` : ""
                                 }`}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-2xs transition-colors shrink-0"
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
-                                <span>Ask AI Tutor →</span>
+                                <span>Ask a Doubt on This Q →</span>
                               </Link>
                             </div>
 
@@ -1345,7 +1345,11 @@ export default function ResultsPage() {
       {activeTab === "PACING" && (
         <div>
           {pacingReport ? (
-            <PacingQuadrantChart report={pacingReport} attemptId={attempt.id} />
+            <SpeedMistakeCoachCard
+              pacingReport={pacingReport}
+              scopeLabel="This Paper's Pacing"
+              attemptId={attempt.id}
+            />
           ) : (
             <AppleCard variant="default" padding="lg" className="text-center py-12">
               <p className="text-zinc-500 text-sm">Solve more questions to unlock your speed & pacing radar.</p>

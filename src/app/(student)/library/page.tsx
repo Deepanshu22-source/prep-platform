@@ -34,7 +34,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import DownloadPaperModal from "@/components/exam/DownloadPaperModal";
-import ChapterSprintModal from "@/components/exam/ChapterSprintModal";
+import CustomTestBuilderView from "@/components/exam/CustomTestBuilderView";
 import ChapterQuestionsView from "@/components/exam/ChapterQuestionsView";
 import { EXAM_CATEGORIES } from "@/components/SearchableDropdown";
 import { triggerHaptic } from "@/lib/haptics";
@@ -152,7 +152,7 @@ export default function LibraryPage() {
   const router = useRouter();
   const { user, activeUserId, targetExam, setTargetExam } = useUser();
   const phaseSiblings = useMemo(() => getPhaseSiblings(targetExam), [targetExam]);
-  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL">("CHAPTER");
+  const [activeMode, setActiveMode] = useState<"CHAPTER" | "FULL" | "SECTIONAL" | "CUSTOM">("CHAPTER");
   const [selectedYearFilter, setSelectedYearFilter] = useState<number | "ALL">("ALL");
   const [selectedFullSubjectFilter, setSelectedFullSubjectFilter] = useState<string | "ALL">("ALL");
 
@@ -226,6 +226,7 @@ export default function LibraryPage() {
       const tabParam = params.get("tab")?.toLowerCase();
       if (tabParam === "full") setActiveMode("FULL");
       else if (tabParam === "sectional") setActiveMode("SECTIONAL");
+      else if (tabParam === "custom") setActiveMode("CUSTOM");
       else if (tabParam === "chapter") setActiveMode("CHAPTER");
     }
   }, [targetExam, setTargetExam]);
@@ -307,16 +308,6 @@ export default function LibraryPage() {
     shift?: string;
     testUrl: string;
     questionCount?: number;
-  } | null>(null);
-
-  // State for Chapter Sprint Launcher modal
-  const [sprintModalData, setSprintModalData] = useState<{
-    isOpen: boolean;
-    chapterId: string;
-    chapterName: string;
-    subjectName: string;
-    examName: string;
-    totalQuestionCount?: number;
   } | null>(null);
 
   // Main data fetching & instant RAM hydration
@@ -767,13 +758,9 @@ export default function LibraryPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Link
-            href="/practice/custom"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 px-2.5 sm:px-3 py-1.5 rounded-xl transition-colors shadow-xs"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-            <span><span className="hidden xs:inline">Custom </span>Builder</span>
-          </Link>
+          <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 hidden sm:inline">
+            {(examMeta?.totalQuestions || totalQuestionsInMode).toLocaleString()} Verified PYQs
+          </span>
         </div>
       </div>
 
@@ -803,82 +790,55 @@ export default function LibraryPage() {
               </div>
             </div>
 
-            {/* Mode Switcher Tabs */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-white/[0.04] rounded-xl text-[11px] font-medium border border-zinc-200/60 dark:border-white/[0.06]">
-              <button
-                type="button"
-                onClick={() => setActiveMode("CHAPTER")}
-                className={`py-1.5 rounded-lg transition-all cursor-pointer text-center font-semibold ${
-                  activeMode === "CHAPTER"
-                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                }`}
-              >
-                Chapters
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMode("FULL")}
-                className={`py-1.5 rounded-lg transition-all cursor-pointer text-center font-semibold ${
-                  activeMode === "FULL"
-                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                }`}
-              >
-                Full Papers
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMode("SECTIONAL")}
-                className={`py-1.5 rounded-lg transition-all cursor-pointer text-center font-semibold ${
-                  activeMode === "SECTIONAL"
-                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                }`}
-              >
-                Sectional
-              </button>
+            {/* 4-Mode Switcher Tabs */}
+            <div className="grid grid-cols-4 gap-1 p-1 bg-zinc-100 dark:bg-white/[0.04] rounded-xl text-[11px] font-medium border border-zinc-200/60 dark:border-white/[0.06]">
+              {[
+                { id: "CHAPTER" as const, label: "Chapters" },
+                { id: "FULL" as const, label: "Full" },
+                { id: "SECTIONAL" as const, label: "Sectional" },
+                { id: "CUSTOM" as const, label: "Custom" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setActiveMode(m.id)}
+                  className={`py-1.5 rounded-lg transition-all cursor-pointer text-center font-semibold truncate px-1 ${
+                    activeMode === m.id
+                      ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Mobile Cupertino Mode Switcher (< lg screens) */}
-          <div className="lg:hidden grid grid-cols-3 gap-1 p-1 bg-zinc-200/60 dark:bg-white/[0.05] rounded-xl text-xs font-medium border border-zinc-200/60 dark:border-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => setActiveMode("CHAPTER")}
-              className={`py-1.5 rounded-lg transition-all text-center font-semibold cursor-pointer ${
-                activeMode === "CHAPTER"
-                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                  : "text-zinc-600 dark:text-zinc-400"
-              }`}
-            >
-              Chapters
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode("FULL")}
-              className={`py-1.5 rounded-lg transition-all text-center font-semibold cursor-pointer ${
-                activeMode === "FULL"
-                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                  : "text-zinc-600 dark:text-zinc-400"
-              }`}
-            >
-              Full Papers
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode("SECTIONAL")}
-              className={`py-1.5 rounded-lg transition-all text-center font-semibold cursor-pointer ${
-                activeMode === "SECTIONAL"
-                  ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
-                  : "text-zinc-600 dark:text-zinc-400"
-              }`}
-            >
-              Sectional
-            </button>
+          {/* Mobile Cupertino 4-Mode Switcher (< lg screens) */}
+          <div className="lg:hidden grid grid-cols-4 gap-1 p-1 bg-zinc-200/60 dark:bg-white/[0.05] rounded-xl text-xs font-medium border border-zinc-200/60 dark:border-white/[0.08]">
+            {[
+              { id: "CHAPTER" as const, label: "Chapters" },
+              { id: "FULL" as const, label: "Full" },
+              { id: "SECTIONAL" as const, label: "Sectional" },
+              { id: "CUSTOM" as const, label: "Custom" },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setActiveMode(m.id)}
+                className={`py-1.5 rounded-lg transition-all text-center font-semibold cursor-pointer truncate px-1 ${
+                  activeMode === m.id
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
 
           {/* ── MOBILE HORIZONTAL PILL CAROUSEL (< lg screens) ── */}
+          {activeMode !== "CUSTOM" && (
           <div className="lg:hidden">
             {activeMode === "FULL" ? (
               availableFullSubjects.length > 0 ? (
@@ -963,8 +923,10 @@ export default function LibraryPage() {
               </div>
             )}
           </div>
+          )}
 
           {/* Vertical Subject / Paper Selector Stack (Desktop lg+ only) */}
+          {activeMode !== "CUSTOM" && (
           <div className="hidden lg:block space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-1 font-mono">
               {activeMode === "FULL"
@@ -1162,6 +1124,7 @@ export default function LibraryPage() {
               })
             )}
           </div>
+          )}
 
           {/* Test Series & Feature Highlight Widget (Desktop lg+ only) */}
           <div className="hidden lg:block p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent border border-indigo-500/20 text-zinc-900 dark:text-white space-y-2">
@@ -1180,7 +1143,13 @@ export default function LibraryPage() {
         {/* ================================================================ */}
         <main className="space-y-4 min-w-0 pb-24 sm:pb-20">
           
-          {activeMode === "FULL" ? (
+          {activeMode === "CUSTOM" ? (
+            <CustomTestBuilderView
+              targetExam={targetExam}
+              chapters={chapterExams}
+              availableYears={availableFullYears}
+            />
+          ) : activeMode === "FULL" ? (
             /* ───────────────────────────────────────────────────────────── */
             /* FULL OFFICIAL PAPERS & SHIFTS WORKSTATION                     */
             /* ───────────────────────────────────────────────────────────── */
@@ -1950,19 +1919,6 @@ export default function LibraryPage() {
           shift={downloadModalData.shift}
           testUrl={downloadModalData.testUrl}
           questionCount={downloadModalData.questionCount}
-        />
-      )}
-
-      {/* ── 4. CHAPTER SPRINT LAUNCHER MODAL ─────────────────────────── */}
-      {sprintModalData && (
-        <ChapterSprintModal
-          isOpen={sprintModalData.isOpen}
-          onClose={() => setSprintModalData(null)}
-          chapterId={sprintModalData.chapterId}
-          chapterName={sprintModalData.chapterName}
-          subjectName={sprintModalData.subjectName}
-          examName={sprintModalData.examName}
-          totalQuestionCount={sprintModalData.totalQuestionCount}
         />
       )}
     </div>

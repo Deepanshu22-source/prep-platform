@@ -31,9 +31,62 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const guestId = searchParams.get("guestId");
     const conversationId = searchParams.get("conversationId");
+    const questionId = searchParams.get("questionId");
 
     const actor = await resolveAiActor(req, guestId);
     const quota = await checkAiQuota(actor);
+
+    let questionContext: {
+      id: string;
+      text: string;
+      year: number;
+      shift: string | null;
+      chapterId: string;
+      chapter: string;
+      subject: string;
+      exam: string;
+      correctAnswer: string;
+      options: { label: string; text: string }[];
+    } | null = null;
+
+    if (questionId) {
+      const q = await prisma.question.findUnique({
+        where: { id: questionId },
+        select: {
+          id: true,
+          text: true,
+          year: true,
+          shift: true,
+          optA: true,
+          optB: true,
+          optC: true,
+          optD: true,
+          correctAnswer: true,
+          chapter: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          examPhase: { select: { name: true } },
+        },
+      });
+      if (q) {
+        const opts: { label: string; text: string }[] = [];
+        if (q.optA) opts.push({ label: "A", text: q.optA });
+        if (q.optB) opts.push({ label: "B", text: q.optB });
+        if (q.optC) opts.push({ label: "C", text: q.optC });
+        if (q.optD) opts.push({ label: "D", text: q.optD });
+        questionContext = {
+          id: q.id,
+          text: q.text,
+          year: q.year,
+          shift: q.shift,
+          chapterId: q.chapter.id,
+          chapter: q.chapter.name,
+          subject: q.subject.name,
+          exam: q.examPhase.name,
+          correctAnswer: q.correctAnswer,
+          options: opts,
+        };
+      }
+    }
 
     const existingUser = await prisma.user.findUnique({
       where: { id: actor.userId },
@@ -45,6 +98,7 @@ export async function GET(req: Request) {
         success: true,
         conversations: [],
         messages: [],
+        questionContext,
         quota,
       });
     }
@@ -79,6 +133,7 @@ export async function GET(req: Request) {
         success: true,
         conversation: conv,
         messages: hydratedMessages,
+        questionContext,
         quota,
       });
     }
@@ -100,6 +155,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       conversations,
+      questionContext,
       quota,
     });
   } catch (error: any) {

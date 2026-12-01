@@ -100,9 +100,6 @@ export default function NotificationPreferencesSection() {
       });
 
       if (res.success) {
-        if (examsToSave.length > 0 && examsToSave[0] !== targetExam) {
-          setTargetExam(examsToSave[0]);
-        }
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 2000);
       } else {

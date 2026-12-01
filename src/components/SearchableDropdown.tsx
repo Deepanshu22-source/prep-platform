@@ -38,25 +38,51 @@ export const EXAM_CATEGORIES = {
   ]
 };
 
-// Exams with full, verified PYQ banks live in production
-export const POPULATED_EXAMS = new Set<string>([
-  "SSC CGL (Tier 1)", "SSC CGL (Tier 2)",
-  "SSC CHSL (Tier 1)", "SSC CHSL (Tier 2)",
-  "SSC CPO (Paper 1)", "SSC CPO (Paper 2)",
-  "SSC MTS", "SSC GD Constable",
-  "IBPS PO (Prelims)", "IBPS PO (Mains)",
-  "SBI PO (Prelims)", "SBI PO (Mains)",
-  "IBPS Clerk (Prelims)", "IBPS Clerk (Mains)",
-  "SBI Clerk (Prelims)", "SBI Clerk (Mains)",
-  "RRB PO (Prelims)", "RRB PO (Mains)",
-  "RRB Clerk (Prelims)", "RRB Clerk (Mains)",
-  "RRB NTPC Graduate (CBT 1)", "RRB NTPC Graduate (CBT 2)",
-  "RRB NTPC Undergraduate (CBT 1)", "RRB NTPC Undergraduate (CBT 2)",
-  "RRB Group D",
-  "JEE Main",
-  "NEET UG",
-  "CBSE Class 12th Board (Science)",
-]);
+// Verified live question & chapter counts per ExamPhase in PostgreSQL (Single Source of Truth)
+export const POPULATED_EXAM_COUNTS: Record<string, { questions: number; chapters: number }> = {
+  "SSC CGL (Tier 1)": { questions: 20200, chapters: 35 },
+  "SSC CGL (Tier 2)": { questions: 7700, chapters: 69 },
+  "SSC CHSL (Tier 1)": { questions: 24000, chapters: 57 },
+  "SSC CHSL (Tier 2)": { questions: 1013, chapters: 63 },
+  "SSC CPO (Paper 1)": { questions: 14800, chapters: 68 },
+  "SSC CPO (Paper 2)": { questions: 1400, chapters: 18 },
+  "SSC MTS": { questions: 19650, chapters: 58 },
+  "SSC GD Constable": { questions: 32000, chapters: 78 },
+  "SSC Stenographer": { questions: 5, chapters: 54 },
+  "IBPS PO (Prelims)": { questions: 2500, chapters: 52 },
+  "IBPS PO (Mains)": { questions: 1230, chapters: 90 },
+  "SBI PO (Prelims)": { questions: 3500, chapters: 51 },
+  "SBI PO (Mains)": { questions: 1115, chapters: 73 },
+  "IBPS Clerk (Prelims)": { questions: 2900, chapters: 52 },
+  "IBPS Clerk (Mains)": { questions: 950, chapters: 89 },
+  "SBI Clerk (Prelims)": { questions: 2398, chapters: 52 },
+  "SBI Clerk (Mains)": { questions: 2090, chapters: 101 },
+  "RRB PO (Prelims)": { questions: 2160, chapters: 62 },
+  "RRB PO (Mains)": { questions: 1600, chapters: 233 },
+  "RRB Clerk (Prelims)": { questions: 2320, chapters: 34 },
+  "RRB Clerk (Mains)": { questions: 1600, chapters: 113 },
+  "RBI Assistant (Prelims)": { questions: 12, chapters: 27 },
+  "RBI Assistant (Mains)": { questions: 12, chapters: 46 },
+  "RRB NTPC Graduate (CBT 1)": { questions: 19940, chapters: 85 },
+  "RRB NTPC Graduate (CBT 2)": { questions: 2040, chapters: 85 },
+  "RRB NTPC Undergraduate (CBT 1)": { questions: 22000, chapters: 85 },
+  "RRB NTPC Undergraduate (CBT 2)": { questions: 1200, chapters: 85 },
+  "RRB Group D": { questions: 32100, chapters: 45 },
+  "JEE Main": { questions: 15733, chapters: 87 },
+  "BITSAT": { questions: 12, chapters: 106 },
+  "NEET UG": { questions: 7235, chapters: 102 },
+  "NDA (Paper 1 - Mathematics)": { questions: 6, chapters: 31 },
+  "NDA (Paper 2 - General Ability Test)": { questions: 9, chapters: 28 },
+  "CBSE Class 10th Board": { questions: 8, chapters: 95 },
+  "CBSE Class 12th Board (Science)": { questions: 17046, chapters: 93 },
+  "CBSE Class 12th Board (Commerce)": { questions: 55, chapters: 59 },
+  "ICSE Class 10th": { questions: 10, chapters: 90 },
+  "ISC Class 12th (Science)": { questions: 5, chapters: 55 },
+  "ISC Class 12th (Commerce)": { questions: 5, chapters: 46 },
+};
+
+// Exams with verified PYQ banks live in production
+export const POPULATED_EXAMS = new Set<string>(Object.keys(POPULATED_EXAM_COUNTS));
 
 interface SearchableDropdownProps {
   value: string;

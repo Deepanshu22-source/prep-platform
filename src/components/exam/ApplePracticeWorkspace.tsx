@@ -1221,8 +1221,8 @@ export default function ApplePracticeWorkspace({
                     className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1 shrink-0"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ask AI Tutor</span>
-                    <span className="sm:hidden">AI Tutor</span>
+                    <span className="hidden sm:inline">Ask a Doubt →</span>
+                    <span className="sm:hidden">Ask Doubt</span>
                   </button>
                   <button
                     type="button"

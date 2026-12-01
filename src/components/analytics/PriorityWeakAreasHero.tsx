@@ -132,17 +132,27 @@ export default function PriorityWeakAreasHero({
                 </div>
               </div>
 
-              {/* High-Contrast Immediate Drill Action */}
-              <Link
-                href={`/exam?type=chapter&chapterId=${encodeURIComponent(
-                  ch.chapterId
-                )}&exam=${encodeURIComponent(targetExam)}&count=15`}
-                className="w-full py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900"
-              >
-                <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>{isWeakMode ? "Fix Weak Area (15 Qs)" : "Practice Topic (15 Qs)"}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
+              {/* High-Contrast Immediate Drill + Revision Hub Link */}
+              <div className="space-y-1.5">
+                <Link
+                  href={`/exam?type=chapter&chapterId=${encodeURIComponent(
+                    ch.chapterId
+                  )}&exam=${encodeURIComponent(targetExam)}&count=15`}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95 bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900"
+                >
+                  <Zap className="w-3.5 h-3.5 fill-current" />
+                  <span>{isWeakMode ? "Fix Weak Area (15 Qs)" : "Practice Topic (15 Qs)"}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+                {isWeakMode && ch.wrong > 0 && (
+                  <Link
+                    href={`/revision?tab=mistakes&chapter=${encodeURIComponent(ch.chapterName)}`}
+                    className="block text-center text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                  >
+                    Review {ch.wrong} Mistake{ch.wrong > 1 ? "s" : ""} in Revision Hub →
+                  </Link>
+                )}
+              </div>
             </div>
           );
         })}

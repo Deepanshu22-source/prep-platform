@@ -31,7 +31,6 @@ import {
 import CutoffTableWidget from "@/components/CutoffTableWidget";
 import SyllabusDiffWidget from "@/components/SyllabusDiffWidget";
 import RollNumberCheckWidget from "@/components/RollNumberCheckWidget";
-import WebPushOptInWidget from "@/components/WebPushOptInWidget";
 import { getWhatsAppShareUrl } from "@/lib/sentinel/whatsapp-formatter";
 
 interface LiveUpdatesClientProps {
@@ -313,8 +312,29 @@ export default function LiveUpdatesClient({
         </div>
       </div>
 
-      {/* PWA Web Push Lockscreen Notification Opt-In Widget */}
-      <WebPushOptInWidget />
+      {/* Unified Alert Preferences CTA -> /settings?tab=alerts */}
+      <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <Zap className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate">
+              Instant Lockscreen &amp; Email Alerts for Admit Cards &amp; Results
+            </p>
+            <p className="text-[11px] text-zinc-400 truncate">
+              Choose exact exams and notification types in one place without affecting your study goal.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/settings?tab=alerts"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-colors shrink-0"
+        >
+          <span>Manage Alert Preferences</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
 
       {/* 1. SEARCH & FILTERS BAR */}
       <div className="space-y-4">

@@ -23,12 +23,11 @@ import {
 import { useUser } from "@/context/UserContext";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
-import SearchableDropdown from "@/components/SearchableDropdown";
 import NotificationPreferencesSection from "./NotificationPreferencesSection";
 import ThemeToggle from "@/components/ThemeToggle";
 
 function SettingsContent() {
-  const { user, targetExam, setTargetExam } = useUser();
+  const { user, targetExam } = useUser();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -65,43 +64,21 @@ function SettingsContent() {
 
   const [savingStatus, setSavingStatus] = useState<"idle" | "saving" | "saved">("idle");
 
-  // App Install state
+  // App Install state (delegates to global PwaInstallPrompt singleton via custom event)
   const [isInstalled, setIsInstalled] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [showInstallModal, setShowInstallModal] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    // Check if running in full-screen standalone mode
-    const standalone = 
-      window.matchMedia("(display-mode: standalone)").matches || 
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;
     setIsInstalled(standalone);
-
-    // Capture install prompt
-    const handlePrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-
-    window.addEventListener("beforeinstallprompt", handlePrompt);
-    return () => window.removeEventListener("beforeinstallprompt", handlePrompt);
   }, []);
 
-  const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      try {
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === "accepted") {
-          setIsInstalled(true);
-        }
-        setDeferredPrompt(null);
-        return;
-      } catch {}
+  const handleInstallClick = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("trigger-pwa-install"));
     }
-    setShowInstallModal(true);
   };
 
   // Compute initials for Apple ID style Avatar
@@ -308,24 +285,19 @@ function SettingsContent() {
             </div>
 
             <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-xs divide-y divide-black/[0.04] dark:divide-white/[0.04] overflow-hidden">
-              {/* Target Exam Dropdown */}
-              <div className="p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                    Primary Target Exam
-                  </label>
-                  <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold bg-blue-500/10 px-2 py-0.5 rounded-full">
-                    TCS iON Aligned
+              {/* Active Target Exam Status (Global Header Switcher is Canonical) */}
+              <div className="flex items-center justify-between px-4 py-3.5 gap-4">
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-white block">
+                    Active Target Exam
+                  </span>
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Switch anytime using the top header goal selector
                   </span>
                 </div>
-                <SearchableDropdown 
-                  value={targetExam}
-                  onChange={(val) => {
-                    setTargetExam(val);
-                    autoSaveProfile();
-                  }}
-                  className="w-full bg-zinc-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-xs font-semibold text-zinc-900 dark:text-zinc-100 py-2.5 px-3 hover:border-black/20 dark:hover:border-white/20 transition-colors"
-                />
+                <span className="text-xs font-bold font-mono px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 truncate max-w-[180px]">
+                  {targetExam}
+                </span>
               </div>
 
               {/* Question Language Switch */}
@@ -512,74 +484,6 @@ function SettingsContent() {
             </div>
           </div>
 
-        </div>
-      )}
-
-      {/* ── APPLE INSTALL APP BOTTOM SHEET MODAL ───────────────────────── */}
-      {showInstallModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-[#0c0d14] rounded-t-3xl sm:rounded-2xl border border-black/[0.08] dark:border-white/[0.1] shadow-2xl p-5 space-y-4">
-            
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <Smartphone className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Install PrepPlatform</h3>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Add to Home Screen</p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowInstallModal(false)}
-                className="w-8 h-8 rounded-full bg-black/[0.05] dark:bg-white/[0.05] hover:bg-black/[0.1] dark:hover:bg-white/[0.1] flex items-center justify-center text-zinc-500 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300">
-              <div className="p-3 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.05] dark:border-white/[0.05] space-y-1">
-                <div className="font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-blue-500/10 text-blue-600 font-bold text-[10px] flex items-center justify-center">1</span>
-                  <span>Use Secure Address (HTTPS)</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pl-7">
-                  Chrome blocks app installation on plain HTTP IP addresses for security. Ensure you access via the secure tunnel link or domain.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.05] dark:border-white/[0.05] space-y-1">
-                <div className="font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-blue-500/10 text-blue-600 font-bold text-[10px] flex items-center justify-center">2</span>
-                  <span>Tap Browser Menu</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pl-7">
-                  On Chrome for Android, tap the three dots <strong className="text-zinc-800 dark:text-zinc-200">⋮</strong> at top right. On iPhone Safari, tap the <strong className="text-zinc-800 dark:text-zinc-200">Share</strong> button.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.05] dark:border-white/[0.05] space-y-1">
-                <div className="font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-blue-500/10 text-blue-600 font-bold text-[10px] flex items-center justify-center">3</span>
-                  <span>Select &ldquo;Add to Home Screen&rdquo;</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pl-7">
-                  Tap &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;. The app will launch like a native mobile app without browser bars!
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowInstallModal(false)}
-              className="w-full py-2.5 bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-bold text-xs rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors cursor-pointer"
-            >
-              Got it
-            </button>
-          </div>
         </div>
       )}
 

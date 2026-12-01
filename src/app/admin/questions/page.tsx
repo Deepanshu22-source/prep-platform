@@ -50,8 +50,8 @@ import {
 } from "lucide-react";
 
 export default function AdminLiveQuestionsPortal() {
-  // Mode: LIVE database vs STAGED shifts
-  const [mode, setMode] = useState<"LIVE" | "STAGED">("LIVE");
+  // Strictly scoped to LIVE production DB (staged shifts live in /admin/review)
+  const mode = "LIVE" as "LIVE" | "STAGED";
 
   // Taxonomy & Filters
   const [taxonomy, setTaxonomy] = useState<{
@@ -600,50 +600,34 @@ export default function AdminLiveQuestionsPortal() {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
-        {/* MODE TOGGLE & OVERVIEW BAR */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-2 rounded-2xl bg-[#0D111E] border border-white/[0.08]">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-white/[0.05]">
-            <button
-              onClick={() => {
-                setMode("LIVE");
-                setPage(1);
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-                mode === "LIVE"
-                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-950/40"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
+        {/* LIVE PRODUCTION DB OVERVIEW BAR (STAGED SHIFTS ROUTE TO /admin/review) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-2.5 rounded-2xl bg-[#0D111E] border border-white/[0.08]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-950/40 flex items-center gap-2">
               <Database className="w-3.5 h-3.5" />
               <span>Live Production DB</span>
               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/30 font-mono">
                 {taxonomy.stats.liveTotal.toLocaleString()}
               </span>
-            </button>
+            </div>
 
-            <button
-              onClick={() => {
-                setMode("STAGED");
-                setPage(1);
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-                mode === "STAGED"
-                  ? "bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md shadow-amber-950/40"
-                  : "text-zinc-400 hover:text-zinc-200"
-              }`}
+            <Link
+              href="/admin/review"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-black/40 hover:bg-white/[0.06] border border-white/[0.08] text-amber-300 hover:text-amber-200 transition-all flex items-center gap-2"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Staged Shift Questions</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/30 font-mono">
+              <span>Shift Staging Queue</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/15 border border-amber-500/30 font-mono">
                 {taxonomy.stats.stagedTotal.toLocaleString()}
               </span>
-            </button>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </Link>
           </div>
 
           <div className="flex items-center gap-2 px-3 text-xs text-zinc-400">
             <span>Showing:</span>
             <strong className="text-white font-mono">{totalCount.toLocaleString()}</strong>
-            <span>matching questions</span>
+            <span>live questions</span>
           </div>
         </div>
 

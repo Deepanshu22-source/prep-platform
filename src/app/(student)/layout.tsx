@@ -164,12 +164,14 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               {/* Right: Daily Streak / Sprint Pill + 1-Tap Theme Switcher */}
               <div className="flex items-center gap-2 shrink-0">
                 <Link
-                  href="/library"
+                  href={`/exam?mode=custom&submode=drill&exam=${encodeURIComponent(
+                    targetExam || "SSC CGL (Tier 1)"
+                  )}&count=10`}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[11px] font-mono font-bold transition-all active:scale-95"
-                  title="Daily PYQ Practice Sprint"
+                  title="Launch 10-Question Daily Mixed PYQ Sprint"
                 >
                   <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                  <span className="hidden xs:inline">Sprint</span>
+                  <span className="hidden xs:inline">10Q Sprint</span>
                 </Link>
 
                 <ThemeToggle variant="toggle" />

@@ -13,17 +13,20 @@ import type { ScoreTruthSummary } from "@/lib/analytics/deepAnalyticsEngine";
 
 interface SpeedMistakeCoachCardProps {
   pacingReport: CognitivePacingReport | null;
-  scoreTruth: ScoreTruthSummary;
+  scoreTruth?: ScoreTruthSummary;
+  scopeLabel?: string;
+  attemptId?: string;
 }
 
 /**
- * Plain-English Speed & Mistake Coach (MARKS + Testbook style).
- * Replaces dense engineering quadrant terms with intuitive 2x2 tiles,
- * optional question inspection on tap, and a 1-tap Re-attempt Wrong CTA.
+ * Unified Plain-English Speed & Mistake Coach (2x2 Pacing Quadrant).
+ * Shared across /results ("This Paper's Pacing") and /analytics ("Overall Pacing Habit").
  */
 export default function SpeedMistakeCoachCard({
   pacingReport,
   scoreTruth,
+  scopeLabel = "Overall Pacing Habit",
+  attemptId,
 }: SpeedMistakeCoachCardProps) {
   const [selectedBucket, setSelectedBucket] = useState<PacingQuadrant | null>(null);
 
@@ -98,17 +101,43 @@ export default function SpeedMistakeCoachCard({
     },
   ];
 
-  const wrongCount = scoreTruth.totalWrong;
+  const wrongCount =
+    scoreTruth?.totalWrong ??
+    ((qData?.blindGuess.count ?? 0) +
+      (qData?.timeSink.count ?? 0) +
+      (qData?.normalIncorrect.count ?? 0));
+
+  const reattemptHref = attemptId
+    ? `/exam?mode=reattempt&attemptId=${encodeURIComponent(attemptId)}&filter=incorrect`
+    : wrongCount > 0
+    ? "/revision?tab=mistakes"
+    : "/library";
 
   return (
     <AppleCard className="space-y-4">
-      <div>
-        <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
-          Speed &amp; Mistake Coach
-        </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Plain-English breakdown of your pacing &amp; lost marks. Tap any card to inspect questions.
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-emerald-600 dark:text-emerald-400 block mb-0.5">
+            {scopeLabel}
+          </span>
+          <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight">
+            Speed &amp; Mistake Coach
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Plain-English breakdown of your pacing &amp; lost marks. Tap any card to inspect questions.
+          </p>
+        </div>
+
+        {pacingReport && (
+          <div className="px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.08] text-right shrink-0">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 block font-semibold">
+              Pacing Score
+            </span>
+            <span className="text-base font-black font-mono text-zinc-900 dark:text-white">
+              {pacingReport.pacingScore}/100
+            </span>
+          </div>
+        )}
       </div>
 
       {/* 2x2 Plain-Language Buckets */}
@@ -202,7 +231,7 @@ export default function SpeedMistakeCoachCard({
       )}
 
       {/* Primary Action CTA */}
-      <Link href={wrongCount > 0 ? "/error-log" : "/library"} className="block pt-1">
+      <Link href={reattemptHref} className="block pt-1">
         <AppleButton
           variant="emerald"
           size="lg"

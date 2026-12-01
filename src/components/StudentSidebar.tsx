@@ -43,8 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
       { name: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
       { name: "PYQs", href: "/library", icon: Library, accent: "emerald" },
       { name: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
-      { name: "Mistakes", href: "/error-log", icon: FileWarning, accent: "rose" },
-      { name: "Saved", href: "/vault", icon: Bookmark, accent: "emerald" },
+      { name: "Revision", href: "/revision", icon: Bookmark, accent: "rose" },
     ],
   },
   {
@@ -57,7 +56,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Tools & Feed",
     items: [
-      { name: "Custom Mock", href: "/practice/custom", icon: Zap, accent: "emerald" },
       { name: "Exam Pulse", href: "/updates", icon: Radio, accent: "emerald" },
       { name: "Community", href: "/community", icon: Users, accent: "emerald" },
     ],

@@ -6,7 +6,10 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
 import { useUser } from "@/context/UserContext";
-import { POPULATED_EXAMS } from "@/components/SearchableDropdown";
+import {
+  POPULATED_EXAMS,
+  POPULATED_EXAM_COUNTS,
+} from "@/components/SearchableDropdown";
 import MagneticButton from "@/components/motion/MagneticButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -549,7 +552,7 @@ const STREAM_CATEGORIES = [
     id: "Defence",
     title: "Defence Services",
     subtitle: "NDA, CDS (UPSC Standard)",
-    badge: "Coming Soon",
+    badge: "NDA PYQs Active",
     icon: Shield,
     accent: "text-sky-400",
     bgGradient: "from-sky-500/10 to-blue-500/5",
@@ -564,6 +567,22 @@ const STREAM_CATEGORIES = [
     bgGradient: "from-yellow-500/10 to-amber-500/5",
   },
 ];
+
+// Synchronize every exam card's PYQ & Chapter counts with the single shared catalog in SearchableDropdown.tsx
+const SYNCED_MASTER_EXAMS: ExamInfo[] = MASTER_EXAMS.map((exam) => {
+  const liveStats = POPULATED_EXAM_COUNTS[exam.id];
+  if (!liveStats) return exam;
+  return {
+    ...exam,
+    questions: liveStats.questions,
+    chapters: liveStats.chapters,
+    badge: exam.badge === "Coming Soon" ? "Official PYQs" : exam.badge,
+    badgeColor:
+      exam.badge === "Coming Soon"
+        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+        : exam.badgeColor,
+  };
+});
 
 export default function OnboardingWizard() {
   const router = useRouter();
@@ -586,9 +605,9 @@ export default function OnboardingWizard() {
     const savedFocus = localStorage.getItem("pp_exam_focus");
     const savedExam = localStorage.getItem("targetExam");
 
-    if (savedExam && MASTER_EXAMS.some((e) => e.id === savedExam)) {
+    if (savedExam && SYNCED_MASTER_EXAMS.some((e) => e.id === savedExam)) {
       setSelectedExamId(savedExam);
-      const match = MASTER_EXAMS.find((e) => e.id === savedExam);
+      const match = SYNCED_MASTER_EXAMS.find((e) => e.id === savedExam);
       if (match) setSelectedCategory(match.category);
     } else if (savedFocus) {
       if (savedFocus === "medical") {
@@ -611,17 +630,17 @@ export default function OnboardingWizard() {
   }, []);
 
   const selectedExam = useMemo(() => {
-    return MASTER_EXAMS.find((e) => e.id === selectedExamId) || MASTER_EXAMS[0];
+    return SYNCED_MASTER_EXAMS.find((e) => e.id === selectedExamId) || SYNCED_MASTER_EXAMS[0];
   }, [selectedExamId]);
 
   const categoryExams = useMemo(() => {
-    return MASTER_EXAMS.filter((e) => e.category === selectedCategory);
+    return SYNCED_MASTER_EXAMS.filter((e) => e.category === selectedCategory);
   }, [selectedCategory]);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase().trim();
-    return MASTER_EXAMS.filter(
+    return SYNCED_MASTER_EXAMS.filter(
       (e) =>
         e.baseName.toLowerCase().includes(q) ||
         e.streamLabel.toLowerCase().includes(q) ||
@@ -632,7 +651,7 @@ export default function OnboardingWizard() {
 
   const handleSelectCategory = (catId: string) => {
     setSelectedCategory(catId);
-    const firstInCat = MASTER_EXAMS.find((e) => e.category === catId);
+    const firstInCat = SYNCED_MASTER_EXAMS.find((e) => e.category === catId);
     if (firstInCat) {
       setSelectedExamId(firstInCat.id);
     }

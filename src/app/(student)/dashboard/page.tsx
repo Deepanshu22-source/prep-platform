@@ -5,23 +5,20 @@ import {
   Target,
   BookOpen,
   Layers,
-  AlertCircle,
+  Bookmark,
   Flame,
-  Calendar,
-  ArrowRight,
   TrendingUp,
   Compass,
   ChevronRight,
-  Radio,
+  BellRing,
+  X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getDashboardAnalytics,
-  getMarksComparativeAnalytics,
-  MarksComparativeAnalyticsResult,
+  getDashboardSummaryAction,
+  type DashboardSummaryPayload,
 } from "@/actions/analytics";
 import {
   getUserDailyActivityAction,
@@ -32,13 +29,12 @@ import DailyGoalRing from "@/components/DailyGoalRing";
 import ActivityHeatmap from "@/components/ActivityHeatmap";
 import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
-import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
 import AiCopilotLoopCard from "@/components/dashboard/AiCopilotLoopCard";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
-import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
+import { AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
-const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v4";
+const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v5";
 
 function DailyGoalRingSkeleton() {
   return (
@@ -78,13 +74,12 @@ function ActivityHeatmapSkeleton() {
 
 export default function DashboardPage() {
   const { user, activeUserId, loading, targetExam } = useUser();
-  const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<string>("practice");
   const [dailyGoal, setDailyGoal] = useState<number>(30);
   const [hasCachedData, setHasCachedData] = useState(false);
-  const [hasUnreadPulse, setHasUnreadPulse] = useState(false);
   const [urgentNotice, setUrgentNotice] = useState<any>(null);
+  const [dismissedNoticeId, setDismissedNoticeId] = useState<string | null>(null);
   const [activityStats, setActivityStats] = useState<ActivityStats>({
     todayCount: 0,
     todayCorrect: 0,
@@ -99,44 +94,46 @@ export default function DashboardPage() {
     goalAchievedToday: false,
   });
   const [activityMap, setActivityMap] = useState<Record<string, ActivityDay>>({});
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [marksData, setMarksData] = useState<MarksComparativeAnalyticsResult | null>(null);
+  const [summary, setSummary] = useState<DashboardSummaryPayload | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [storedFirstName, setStoredFirstName] = useState<string | null>(null);
 
-  // 1. Instant 0ms hydration from cache
+  // 1. Instant client hydration from cache (SSR-safe)
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    try {
+      const savedName = localStorage.getItem("pp_user_name");
+      if (savedName) setStoredFirstName(savedName.split(" ")[0]);
+
       const savedGoal = localStorage.getItem("user_daily_goal");
       if (savedGoal) {
         const parsed = parseInt(savedGoal, 10);
         if (!isNaN(parsed) && parsed > 0) setDailyGoal(parsed);
       }
 
-      try {
-        const cachedRaw = localStorage.getItem(STATS_CACHE_KEY);
-        if (cachedRaw) {
-          const cached = JSON.parse(cachedRaw);
-          if (cached && typeof cached === "object") {
-            if (cached.stats) setActivityStats(cached.stats);
-            if (cached.activityMap) setActivityMap(cached.activityMap);
-            if (cached.analytics) setAnalytics(cached.analytics);
-            if (cached.marksData) setMarksData(cached.marksData);
-            setHasCachedData(true);
-            setStatsLoading(false);
-          }
+      const dismissed = sessionStorage.getItem("pp_dismissed_urgent_notice");
+      if (dismissed) setDismissedNoticeId(dismissed);
+
+      const cachedRaw = localStorage.getItem(STATS_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && typeof cached === "object") {
+          if (cached.stats) setActivityStats(cached.stats);
+          if (cached.activityMap) setActivityMap(cached.activityMap);
+          if (cached.summary) setSummary(cached.summary);
+          setHasCachedData(true);
+          setStatsLoading(false);
         }
-      } catch {}
-    }
+      }
+    } catch {}
   }, []);
 
-  // 2. Background fresh fetch
+  // 2. Single consolidated background fetch
   const loadData = useCallback(
     async (userId: string, currentGoal: number, exam: string) => {
       try {
-        const [activityRes, anly, comparative] = await Promise.all([
+        const [activityRes, summaryRes] = await Promise.all([
           getUserDailyActivityAction(userId, { dailyGoal: currentGoal }),
-          getDashboardAnalytics(userId, exam).catch(() => ({ success: false, stats: null })),
-          getMarksComparativeAnalytics(userId, exam).catch(() => null),
+          getDashboardSummaryAction(userId, exam).catch(() => null),
         ]);
 
         if (activityRes.success && activityRes.stats) {
@@ -144,15 +141,11 @@ export default function DashboardPage() {
           setActivityMap(activityRes.activityMap || {});
         }
 
-        if (anly.success && anly.stats) {
-          setAnalytics(anly);
+        if (summaryRes && summaryRes.success) {
+          setSummary(summaryRes);
         }
 
-        if (comparative && comparative.success) {
-          setMarksData(comparative);
-        }
-
-        if (typeof window !== "undefined" && activityRes.stats) {
+        if (activityRes.stats) {
           try {
             localStorage.setItem(
               STATS_CACHE_KEY,
@@ -160,8 +153,7 @@ export default function DashboardPage() {
                 timestamp: Date.now(),
                 stats: activityRes.stats,
                 activityMap: activityRes.activityMap,
-                analytics: anly.success ? anly : null,
-                marksData: comparative?.success ? comparative : null,
+                summary: summaryRes?.success ? summaryRes : null,
               })
             );
           } catch {}
@@ -183,44 +175,30 @@ export default function DashboardPage() {
 
   const handleGoalChange = (newGoal: number) => {
     setDailyGoal(newGoal);
-    if (typeof window !== "undefined") {
+    try {
       localStorage.setItem("user_daily_goal", String(newGoal));
-    }
+    } catch {}
     if (activeUserId) {
       loadData(activeUserId, newGoal, targetExam);
     }
   };
 
-  // Check for unread exam pulse notices and urgent events
+  // Surface ONLY critical official alerts (Admit Card / Result / Exam Date) as a 1-line banner linking to /updates
   useEffect(() => {
     let active = true;
-    getExamScopedUpdatesAction(targetExam, 5)
+    getExamScopedUpdatesAction(targetExam, 4)
       .then((res) => {
-        if (!active || !res.success || !res.data || res.data.length === 0) return;
-        const latest = res.data;
-
-        let readSet = new Set<string>();
-        try {
-          const stored = localStorage.getItem("prepplatform_read_notices");
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed)) readSet = new Set(parsed);
-          }
-        } catch {}
-
-        const unread = latest.filter((n: any) => !readSet.has(n.id));
-        if (unread.length > 0) {
-          setHasUnreadPulse(true);
+        if (!active || !res.success || !res.data || res.data.length === 0) {
+          if (active) setUrgentNotice(null);
+          return;
         }
-
-        const critical = latest.find((n: any) => 
-          n.updateType === "ADMIT_CARD" || 
-          n.updateType === "RESULT" || 
-          n.updateType === "EXAM_DATE"
+        const critical = res.data.find(
+          (n: any) =>
+            n.updateType === "ADMIT_CARD" ||
+            n.updateType === "RESULT" ||
+            n.updateType === "EXAM_DATE"
         );
-        if (critical) {
-          setUrgentNotice(critical);
-        }
+        setUrgentNotice(critical || null);
       })
       .catch(() => {});
 
@@ -229,48 +207,79 @@ export default function DashboardPage() {
     };
   }, [targetExam]);
 
-  const handleTabChange = useCallback((id: string) => {
-    setActiveTab(id);
-    if (id === "pulse") {
-      setHasUnreadPulse(false);
-      try {
-        getExamScopedUpdatesAction(targetExam, 5).then((res) => {
-          if (res.success && res.data) {
-            const ids = res.data.map((n: any) => n.id);
-            const stored = localStorage.getItem("prepplatform_read_notices");
-            let existing: string[] = [];
-            if (stored) {
-              try { existing = JSON.parse(stored); } catch {}
-            }
-            const combined = Array.from(new Set([...existing, ...ids]));
-            localStorage.setItem("prepplatform_read_notices", JSON.stringify(combined));
-          }
-        });
-      } catch {}
-    }
-  }, [targetExam]);
-
-  const dashboardTabs: SegmentOption[] = useMemo(() => [
-    { id: "practice", label: "Practice Hub", shortLabel: "Practice", icon: <Compass className="w-3.5 h-3.5" /> },
-    { id: "habits", label: "Consistency & Heatmap", shortLabel: "Heatmap", icon: <TrendingUp className="w-3.5 h-3.5" /> },
-    { id: "pulse", label: "Exam Pulse", shortLabel: "Exam Pulse", icon: <Radio className="w-3.5 h-3.5" />, hasDot: hasUnreadPulse },
-  ], [hasUnreadPulse]);
+  const dashboardTabs: SegmentOption[] = useMemo(
+    () => [
+      {
+        id: "practice",
+        label: "Practice Hub",
+        shortLabel: "Practice",
+        icon: <Compass className="w-3.5 h-3.5" />,
+      },
+      {
+        id: "habits",
+        label: "Habits & Heatmap",
+        shortLabel: "Heatmap",
+        icon: <TrendingUp className="w-3.5 h-3.5" />,
+      },
+    ],
+    []
+  );
 
   const showSkeleton = statsLoading && !hasCachedData;
 
   const rawName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.email?.split("@")[0] ||
-    (typeof window !== "undefined" ? localStorage.getItem("pp_user_name")?.split(" ")[0] : null) ||
+    storedFirstName ||
     "Aspirant";
   const isIdLike = /^[0-9a-zA-Z]{6,}$/.test(rawName) && /\d/.test(rawName);
   const userName = isIdLike
-    ? (user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant")
+    ? user?.user_metadata?.full_name?.split(" ")[0] || "Aspirant"
     : rawName;
 
+  const totalShifts = summary?.totalShifts || 0;
+  const showUrgentBanner =
+    urgentNotice && urgentNotice.id !== dismissedNoticeId;
+
   return (
-    <div className="space-y-6 max-w-6xl mx-auto py-2 font-sans">
-      
+    <div className="space-y-5 max-w-6xl mx-auto py-2 font-sans">
+      {/* ── 0. OPTIONAL 1-LINE CRITICAL EXAM NOTICE BANNER (LINKS TO /updates) ── */}
+      {showUrgentBanner && (
+        <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
+          <Link
+            href={
+              urgentNotice.slug
+                ? `/updates/${urgentNotice.slug}`
+                : `/updates?category=${encodeURIComponent(targetExam)}`
+            }
+            className="flex items-center gap-2 min-w-0 flex-1 text-amber-800 dark:text-amber-200 font-semibold hover:underline"
+          >
+            <BellRing className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="truncate">
+              [{String(urgentNotice.updateType).replace(/_/g, " ")}]{" "}
+              {urgentNotice.title}
+            </span>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+          </Link>
+          <button
+            type="button"
+            aria-label="Dismiss alert"
+            onClick={() => {
+              setDismissedNoticeId(urgentNotice.id);
+              try {
+                sessionStorage.setItem(
+                  "pp_dismissed_urgent_notice",
+                  urgentNotice.id
+                );
+              } catch {}
+            }}
+            className="p-1 rounded-md text-amber-700/70 dark:text-amber-300/70 hover:text-amber-950 dark:hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* ── 1. QUIET, CLEAN HEADER ────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="min-w-0">
@@ -278,14 +287,19 @@ export default function DashboardPage() {
             Welcome back, {userName}
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-            Targeting <span className="font-semibold text-zinc-700 dark:text-zinc-200">{targetExam}</span>
-            {marksData?.overall?.totalShifts ? (
-              <span className="hidden sm:inline"> • {marksData.overall.totalShifts} Official Shifts</span>
+            Targeting{" "}
+            <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+              {targetExam}
+            </span>
+            {totalShifts > 0 ? (
+              <span className="hidden sm:inline">
+                {" "}
+                • {totalShifts} Official Shifts
+              </span>
             ) : null}
           </p>
         </div>
 
-        {/* Desktop Badges */}
         <div className="hidden sm:flex items-center gap-2 shrink-0">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
             <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
@@ -293,23 +307,24 @@ export default function DashboardPage() {
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono border border-zinc-200/80 dark:border-white/[0.08]">
-            <span>{activityStats.todayCount} / {dailyGoal} Qs Today</span>
+            <span>
+              {activityStats.todayCount} / {dailyGoal} Qs Today
+            </span>
           </div>
         </div>
 
-        {/* Mobile Quick Streak Pill */}
         <div className="sm:hidden flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
           <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
           <span>{activityStats.currentStreak}d</span>
         </div>
       </div>
 
-      {/* ── 2. APPLE PROGRESSIVE DISCLOSURE SEGMENTED DOCK ───────────────── */}
+      {/* ── 2. 2-TAB SEGMENTED DOCK (PRACTICE HUB | HABITS & HEATMAP) ─────── */}
       <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
         <AppleSegmentedControl
           options={dashboardTabs}
           activeId={activeTab}
-          onChange={handleTabChange}
+          onChange={setActiveTab}
           size="md"
           className="w-full sm:w-auto min-w-0 flex-1 sm:flex-initial"
         />
@@ -319,22 +334,22 @@ export default function DashboardPage() {
             href="/analytics"
             className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white font-sans font-semibold transition-colors"
           >
-            <span>Full Analytics Hub</span>
+            <span>Full Analytics</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
           <span className="text-zinc-300 dark:text-zinc-700">•</span>
-          <span className="text-zinc-500 dark:text-zinc-400">
-            {activityStats.totalQuestionsYear > 0
-              ? `${activityStats.totalQuestionsYear.toLocaleString()} Qs Practiced`
-              : "Calibrated to TCS iON Shifts"}
-          </span>
+          <Link
+            href="/updates"
+            className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white font-sans font-semibold transition-colors"
+          >
+            <span>Exam Updates</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* ── 3. TAB VIEWS (EACH SECTION GETS DEDICATED, UNCLUTTERED BREATHING ROOM) ── */}
+      {/* ── 3. TAB VIEWS ──────────────────────────────────────────────────── */}
       <AnimatePresence mode="wait">
-        
-        {/* TAB 1: PRACTICE HUB (DEFAULT FOCUSED VIEW) */}
         {activeTab === "practice" && (
           <motion.div
             key="tab-practice"
@@ -344,13 +359,11 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
-            {/* 1-Click Resume Practice Hero */}
             <ResumePracticeCard
               targetExam={targetExam}
-              upNextFromAnalytics={analytics?.stats?.upNext}
+              upNextFromAnalytics={summary?.upNext}
             />
 
-            {/* Habit Ring + Exam Readiness Bento Row (Desktop md+ only) */}
             <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               <div className="lg:col-span-7 h-full">
                 {showSkeleton ? (
@@ -370,66 +383,75 @@ export default function DashboardPage() {
                   targetExam={targetExam}
                   totalQuestionsSolved={activityStats.totalQuestionsYear}
                   accuracy={activityStats.accuracyYear}
-                  predictedPercentile={analytics?.stats?.probability}
-                  totalBankQuestions={marksData?.overall?.totalBankQuestions}
-                  totalShifts={marksData?.overall?.totalShifts}
+                  predictedPercentile={summary?.probability}
+                  totalBankQuestions={summary?.totalBankQuestions}
+                  totalShifts={summary?.totalShifts}
                 />
               </div>
             </div>
 
-            {/* Mobile Serene Cupertino Focus Card (< md screens) */}
+            {/* Mobile Focus Card */}
             <div className="md:hidden p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#30D158] flex items-center justify-center font-bold font-mono text-xs shrink-0">
-                    {Math.min(100, Math.round((activityStats.todayCount / dailyGoal) * 100))}%
+                    {Math.min(
+                      100,
+                      Math.round((activityStats.todayCount / dailyGoal) * 100)
+                    )}
+                    %
                   </div>
                   <div>
                     <div className="text-xs font-bold text-zinc-900 dark:text-white">
                       Today&apos;s Target: {activityStats.todayCount} / {dailyGoal} Qs
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      {activityStats.todayCount >= dailyGoal ? "Daily Goal Achieved! 🎯" : `${dailyGoal - activityStats.todayCount} questions remaining`}
+                      {activityStats.todayCount >= dailyGoal
+                        ? "Daily Goal Achieved! 🎯"
+                        : `${dailyGoal - activityStats.todayCount} questions remaining`}
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    {analytics?.stats?.probability || "5%"} Prob.
+                    {summary?.probability || "5%"} Prob.
                   </span>
                 </div>
               </div>
 
-              {/* Linear Progress Bar */}
               <div className="w-full bg-zinc-100 dark:bg-white/[0.06] h-2 rounded-full overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(4, (activityStats.todayCount / dailyGoal) * 100))}%` }}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(4, (activityStats.todayCount / dailyGoal) * 100)
+                    )}%`,
+                  }}
                 />
               </div>
 
-              {/* Subtle Exam Info Line */}
               <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                <div className="flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-blue-500" />
-                  <span>{targetExam}</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Target className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span className="truncate">{targetExam}</span>
                 </div>
-                <div className="flex items-center gap-1 font-mono">
+                <div className="flex items-center gap-1 font-mono shrink-0">
                   <span>
-                    {marksData?.overall?.totalShifts
-                      ? `${marksData.overall.totalShifts} Official Shifts`
+                    {totalShifts > 0
+                      ? `${totalShifts} Official Shifts`
                       : "Official Shift Bank"}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Quick Practice Mode Tiles (Clean, Tight 2x2 on mobile, 4-col on desktop) */}
+            {/* Quick Practice Mode Tiles (2x2 on mobile, 4-col on desktop) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}&tab=full`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 dark:hover:border-blue-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Target className="w-4 h-4" />
@@ -439,8 +461,8 @@ export default function DashboardPage() {
                     Full Mock
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {marksData?.overall?.totalShifts
-                      ? `${marksData.overall.totalShifts} Shifts • ${getOfficialExamDurationMinutes(targetExam)}m`
+                    {totalShifts > 0
+                      ? `${totalShifts} Shifts • ${getOfficialExamDurationMinutes(targetExam)}m`
                       : `${getOfficialExamDurationMinutes(targetExam)}m • Pick Shift`}
                   </div>
                 </div>
@@ -448,7 +470,7 @@ export default function DashboardPage() {
 
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}&tab=sectional`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 dark:hover:border-emerald-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <BookOpen className="w-4 h-4" />
@@ -465,7 +487,7 @@ export default function DashboardPage() {
 
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 dark:hover:border-amber-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Layers className="w-4 h-4" />
@@ -475,30 +497,29 @@ export default function DashboardPage() {
                     Chapter-Wise
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    NCERT Bank
+                    Mastery Bank
                   </div>
                 </div>
               </Link>
 
               <Link
-                href="/error-log"
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 dark:hover:border-purple-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                href="/revision"
+                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
               >
                 <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <AlertCircle className="w-4 h-4" />
+                  <Bookmark className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate">
-                    My Mistakes
+                    Revision Hub
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    Error Vault
+                    Mistakes &amp; Saved
                   </div>
                 </div>
               </Link>
             </div>
 
-            {/* Connected 3-System AI Copilot Loop (Tutor • Adaptive Study Plan • Performance Analyst) */}
             <AiCopilotLoopCard
               activeUserId={activeUserId}
               targetExam={targetExam}
@@ -506,7 +527,6 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* TAB 2: HABITS, CONSISTENCY & 365-DAY HEATMAP */}
         {activeTab === "habits" && (
           <motion.div
             key="tab-habits"
@@ -516,18 +536,15 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-6"
           >
-            {/* 3 Unified Apple Metrics Strip */}
             <div className="rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs p-3.5 sm:p-5">
               <div className="grid grid-cols-3 divide-x divide-zinc-100 dark:divide-white/[0.06] text-center items-center">
-                
-                {/* Metric 1: Solved */}
                 <div className="px-1 sm:px-3">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
                     Questions
                   </span>
                   <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
                     <span className="text-xl sm:text-3xl font-bold font-mono text-zinc-900 dark:text-white tracking-tight">
-                      {activityStats.totalQuestionsYear || analytics?.stats?.totalQuestions || 0}
+                      {activityStats.totalQuestionsYear || summary?.totalQuestions || 0}
                     </span>
                   </div>
                   <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
@@ -535,14 +552,13 @@ export default function DashboardPage() {
                   </span>
                 </div>
 
-                {/* Metric 2: Accuracy */}
                 <div className="px-1 sm:px-3">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
                     Accuracy
                   </span>
                   <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
                     <span className="text-xl sm:text-3xl font-bold font-mono text-emerald-600 dark:text-[#30D158] tracking-tight">
-                      {analytics?.stats?.accuracy || activityStats.accuracyYear || 0}%
+                      {summary?.accuracy || activityStats.accuracyYear || 0}%
                     </span>
                   </div>
                   <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
@@ -550,25 +566,22 @@ export default function DashboardPage() {
                   </span>
                 </div>
 
-                {/* Metric 3: Active Days */}
                 <div className="px-1 sm:px-3">
                   <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
                     Study Days
                   </span>
                   <div className="flex items-baseline justify-center gap-1 mt-0.5 sm:mt-1">
                     <span className="text-xl sm:text-3xl font-bold font-mono text-blue-600 dark:text-[#0A84FF] tracking-tight">
-                      {activityStats.activeDaysCount || analytics?.stats?.totalAttempts || 0}
+                      {activityStats.activeDaysCount || summary?.totalAttempts || 0}
                     </span>
                   </div>
                   <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-0.5 block truncate">
                     Days Logged
                   </span>
                 </div>
-
               </div>
             </div>
 
-            {/* 365-Day Activity Heatmap */}
             {showSkeleton ? (
               <ActivityHeatmapSkeleton />
             ) : (
@@ -579,40 +592,7 @@ export default function DashboardPage() {
             )}
           </motion.div>
         )}
-
-        {/* TAB 3: EXAM PULSE (OFFICIAL NOTIFICATIONS & NOTICES) */}
-        {activeTab === "pulse" && (
-          <motion.div
-            key="tab-pulse"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.16 }}
-            className="space-y-6"
-          >
-            {/* Header info strip */}
-            <div className="flex items-center justify-between gap-3 px-1">
-              <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-white tracking-tight">
-                  Official {targetExam} Pulse & Live Circulars
-                </h2>
-              </div>
-              <Link
-                href={`/updates?category=${encodeURIComponent(targetExam)}`}
-                className="text-xs font-semibold text-emerald-600 hover:text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1 transition-colors"
-              >
-                <span>All Updates</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            <ExamPulseWidget targetExam={targetExam} defaultExpanded={true} />
-          </motion.div>
-        )}
-
       </AnimatePresence>
-
     </div>
   );
 }

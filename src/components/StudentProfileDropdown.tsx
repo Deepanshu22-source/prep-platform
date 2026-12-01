@@ -147,11 +147,13 @@ export default function StudentProfileDropdown({
                 </div>
               </div>
               <Link
-                href="/library"
+                href={`/exam?mode=custom&submode=drill&exam=${encodeURIComponent(
+                  targetExam || "SSC CGL (Tier 1)"
+                )}&count=10`}
                 onClick={handleLinkAction}
                 className="text-[10px] font-mono font-bold px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer shrink-0"
               >
-                Sprint →
+                10Q Sprint →
               </Link>
             </div>
           </div>

@@ -9,7 +9,6 @@ import {
   ArrowUp,
   ArrowUpRight,
   BookOpen,
-  HelpCircle,
   Target,
   Plus,
   History,
@@ -22,24 +21,16 @@ import {
   MessageSquare,
   Loader2,
   X,
-  Check,
   ArrowRight,
   CalendarCheck,
+  BarChart2,
+  Pin,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
-import {
-  createInitialMentorDraft,
-  finalizeDraftToIntake,
-  getMentorPromptForStep,
-  processStudentTurn,
-  type MentorQuickChip,
-  type MentorSessionDraft,
-  type MentorStepId,
-} from "@/lib/ai/conversationalMentorFlow";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
 type TutorLanguage = "English" | "Hindi" | "Hinglish";
@@ -57,6 +48,26 @@ interface PyqCitation {
   correctAnswer: string;
 }
 
+interface PinnedQuestionContext {
+  id: string;
+  text: string;
+  year: number;
+  shift: string | null;
+  chapterId: string;
+  chapter: string;
+  subject: string;
+  exam: string;
+  correctAnswer: string;
+  options: { label: string; text: string }[];
+}
+
+interface HandoffCta {
+  title: string;
+  subtitle: string;
+  href: string;
+  kind: "STUDY_PLAN" | "ANALYTICS";
+}
+
 interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
@@ -64,6 +75,7 @@ interface ChatMessageItem {
   sources?: PyqCitation[];
   agentTrace?: AgentTraceStep[];
   widgets?: AgentWidgetPayload[];
+  handoffCta?: HandoffCta;
   contextSufficient?: boolean;
   feedback?: string | null;
 }
@@ -78,12 +90,11 @@ interface ConversationSummary {
 }
 
 const MODE_OPTIONS: Array<{
-  id: TutorMode;
+  id: "TEACH" | "PRACTICE";
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: "TEACH", label: "Teach", icon: BookOpen },
-  { id: "EXPLAIN_PYQ", label: "Explain", icon: HelpCircle },
+  { id: "TEACH", label: "Learn / Doubt", icon: BookOpen },
   { id: "PRACTICE", label: "Quiz Me", icon: Target },
 ];
 
@@ -117,17 +128,19 @@ function TutorWorkspaceInner() {
   const planTaskMarkedRef = useRef(false);
   const [planTaskCompleted, setPlanTaskCompleted] = useState(false);
 
-  const [mode, setMode] = useState<TutorMode>(
-    initialModeParam === "EXPLAIN_PYQ" || initialQuestionId
-      ? "EXPLAIN_PYQ"
-      : initialModeParam === "PRACTICE"
-      ? "PRACTICE"
-      : "TEACH"
+  const [mode, setMode] = useState<"TEACH" | "PRACTICE">(
+    initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH"
   );
   const [language, setLanguage] = useState<TutorLanguage>("English");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [pinnedQuestion, setPinnedQuestion] = useState<PinnedQuestionContext | null>(
+    null
+  );
+  const [loadingPinnedQuestion, setLoadingPinnedQuestion] = useState(
+    Boolean(initialQuestionId)
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -142,16 +155,6 @@ function TutorWorkspaceInner() {
 
   const [openFlagMenuFor, setOpenFlagMenuFor] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
-
-  // Live 1-by-1 Study Planner Conversation inside /tutor (₹0 cost & 0 quota during Q1–Q7)
-  const [activePlannerFlow, setActivePlannerFlow] = useState<{
-    examName: string;
-    examSubjects: string[];
-    step: MentorStepId;
-    draft: MentorSessionDraft;
-  } | null>(null);
-  const [selectedPlannerMulti, setSelectedPlannerMulti] = useState<string[]>([]);
-  const [plannerTyping, setPlannerTyping] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const autoTriggeredKeyRef = useRef<string>("");
@@ -173,10 +176,16 @@ function TutorWorkspaceInner() {
     } catch {}
   };
 
+  // Load history, quota, AND optional ₹0 pinned PYQ doubt context in a single lightweight GET
   useEffect(() => {
     if (!activeUserId) return;
     let cancelled = false;
-    fetch(`/api/ai/tutor?guestId=${encodeURIComponent(activeUserId)}`, {
+    if (initialQuestionId) setLoadingPinnedQuestion(true);
+
+    const qs = new URLSearchParams({ guestId: activeUserId });
+    if (initialQuestionId) qs.set("questionId", initialQuestionId);
+
+    fetch(`/api/ai/tutor?${qs.toString()}`, {
       headers: { "x-guest-uid": activeUserId },
     })
       .then((r) => r.json())
@@ -188,147 +197,25 @@ function TutorWorkspaceInner() {
         if (data.quota) {
           setQuota(data.quota);
         }
+        if (data.questionContext) {
+          setPinnedQuestion(data.questionContext);
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingPinnedQuestion(false);
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [activeUserId]);
+  }, [activeUserId, initialQuestionId]);
 
   useEffect(() => {
-    if (messages.length > 0 || sending || plannerTyping) {
+    if (messages.length > 0 || sending) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
-  }, [messages.length, sending, plannerTyping]);
-
-  const advancePlannerInTutor = (rawText: string, chipId?: string) => {
-    if (!activePlannerFlow || plannerTyping || sending) return;
-    const trimmed = rawText.trim();
-    if (!trimmed) return;
-
-    setInput("");
-    setSelectedPlannerMulti([]);
-    setErrorMsg(null);
-
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-plan-${Date.now()}`, role: "user", content: trimmed },
-    ]);
-
-    const turn = processStudentTurn({
-      rawInput: trimmed,
-      chipId,
-      currentStep: activePlannerFlow.step,
-      draft: { ...activePlannerFlow.draft, language },
-      examName: activePlannerFlow.examName,
-      examSubjects: activePlannerFlow.examSubjects,
-    });
-
-    setPlannerTyping(true);
-
-    setTimeout(async () => {
-      if (turn.nextStep === "READY_TO_BUILD") {
-        setActivePlannerFlow(null);
-        const payload = finalizeDraftToIntake(turn.updatedDraft);
-        try {
-          localStorage.setItem(
-            `pp_planner_intake_v2_${activePlannerFlow.examName}`,
-            JSON.stringify(payload)
-          );
-        } catch {}
-
-        try {
-          const res = await fetch("/api/ai/study-plan", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(activeUserId ? { "x-guest-uid": activeUserId } : {}),
-            },
-            body: JSON.stringify({
-              targetExam: activePlannerFlow.examName,
-              guestId: activeUserId,
-              ...payload,
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok || !data.success || !data.plan) {
-            throw new Error(data.error || "Could not generate study plan.");
-          }
-
-          const todayTasks = (data.plan.tasks || [])
-            .filter((t: any) => t.dayOffset === 0)
-            .map((t: any) => ({
-              id: t.id,
-              taskType: t.taskType,
-              subjectName: t.subjectName,
-              title: t.title,
-              allocatedMinutes: t.allocatedMinutes,
-              actionUrl: t.actionUrl,
-              completed: Boolean(t.completed),
-            }));
-
-          const summaryMd = `✅ **Your Personalized 7-Day ${
-            data.resolvedExamName || activePlannerFlow.examName
-          } Plan is Ready!**\n\n${
-            data.plan.aiSummary ||
-            `Scheduled ${data.plan.dailyMinutes} mins/day tailored to your exact diagnostic profile.`
-          }`;
-
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `a-plan-ready-${Date.now()}`,
-              role: "assistant",
-              content: summaryMd,
-              contextSufficient: true,
-              widgets: [
-                {
-                  type: "UPDATED_STUDY_PLAN",
-                  planId: data.plan.id,
-                  examName: data.resolvedExamName || activePlannerFlow.examName,
-                  dailyMinutes: data.plan.dailyMinutes,
-                  focusTopic: payload.weakSubjects[0] || null,
-                  aiSummary: null,
-                  todayTasks,
-                },
-              ],
-            },
-          ]);
-        } catch (err: any) {
-          setErrorMsg(err?.message || "Could not finalize study plan.");
-        } finally {
-          setPlannerTyping(false);
-        }
-      } else {
-        setPlannerTyping(false);
-        setActivePlannerFlow({
-          ...activePlannerFlow,
-          step: turn.nextStep,
-          draft: turn.updatedDraft,
-        });
-
-        const nextSpec = getMentorPromptForStep(
-          turn.nextStep,
-          activePlannerFlow.examName,
-          activePlannerFlow.examSubjects,
-          turn.updatedDraft
-        );
-        const replyMd = turn.understood
-          ? `${turn.ackLine}\n\n${nextSpec.questionMarkdown}`
-          : turn.ackLine;
-
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-plan-q-${Date.now()}`,
-            role: "assistant",
-            content: replyMd,
-            contextSufficient: true,
-          },
-        ]);
-      }
-    }, 300);
-  };
+  }, [messages.length, sending]);
 
   const sendTutorQuery = async (opts: {
     text?: string;
@@ -337,24 +224,84 @@ function TutorWorkspaceInner() {
     studentAnswer?: string;
   }) => {
     const promptText = (opts.text ?? input).trim();
-    if ((!promptText && !opts.questionId) || sending || plannerTyping) return;
+    const effectiveQuestionId = opts.questionId ?? pinnedQuestion?.id;
+    const effectiveStudentAnswer =
+      opts.studentAnswer ?? (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
 
-    // Route 1-by-1 Study Plan Q&A turns client-side at ₹0 cost & 0 quota!
-    if (activePlannerFlow && !opts.questionId && !opts.overrideMode) {
-      advancePlannerInTutor(promptText);
-      return;
+    if ((!promptText && !effectiveQuestionId) || sending) return;
+
+    // ── ₹0 Client-Side Handoff to Canonical Surfaces (0 LLM cost, 0 quota burned!) ──
+    if (!effectiveQuestionId && promptText) {
+      const isStudyPlanIntent =
+        /\b(study\s*plan|7[\s-]*day\s*plan|timetable|time\s*table|plan\s*banao|schedule\s*banao|make\s*a\s*plan|build\s*a\s*plan)\b/i.test(
+          promptText
+        );
+      if (isStudyPlanIntent) {
+        if (!opts.text) setInput("");
+        setMessages((prev) => [
+          ...prev,
+          { id: `u-handoff-${Date.now()}`, role: "user", content: promptText },
+          {
+            id: `a-handoff-${Date.now() + 1}`,
+            role: "assistant",
+            content:
+              language === "Hindi"
+                ? `आपका **7-डे पर्सनलाइज़्ड स्टडी प्लान** हमारे समर्पित **Study Planner** में बनता है ताकि आपकी रोज़ाना की पढ़ाई के घंटे, कमज़ोर विषय और मॉक लक्ष्य साफ़ तरीके से सेट हों।`
+                : language === "Hinglish"
+                ? `Aapka **7-Day Personalized Study Plan** dedicated **Study Planner** mein banta hai jahan hum 1-by-1 aapke daily hours, weak subjects aur mock target set karte hain.`
+                : `Your **7-Day Personalized Study Plan** lives in our dedicated **1-by-1 Study Planner** so we can tailor your daily hours, weak subjects, and mock targets cleanly.`,
+            contextSufficient: true,
+            handoffCta: {
+              title: "Open 7-Day Study Planner →",
+              subtitle: `Tailor daily study blocks & auto-sync progress for ${targetExam}`,
+              href: "/study-plan?replan=1",
+              kind: "STUDY_PLAN",
+            },
+          },
+        ]);
+        return;
+      }
+
+      const isFullAnalyticsIntent =
+        /\b(my\s*analytics|full\s*score\s*report|performance\s*report|overall\s*rank|pacing\s*quadrant)\b/i.test(
+          promptText
+        );
+      if (isFullAnalyticsIntent) {
+        if (!opts.text) setInput("");
+        setMessages((prev) => [
+          ...prev,
+          { id: `u-handoff-${Date.now()}`, role: "user", content: promptText },
+          {
+            id: `a-handoff-${Date.now() + 1}`,
+            role: "assistant",
+            content:
+              "Your verified **Accuracy, Pacing Quadrant, and AI Performance Analyst** report is ready in **Analytics**.",
+            contextSufficient: true,
+            handoffCta: {
+              title: "Open Score & Analytics →",
+              subtitle: `View Full Mocks, Weak Leaks & Pacing Habit for ${targetExam}`,
+              href: "/analytics",
+              kind: "ANALYTICS",
+            },
+          },
+        ]);
+        return;
+      }
     }
 
-    const activeMode = opts.overrideMode || mode;
+    const activeMode: TutorMode =
+      opts.overrideMode ||
+      (effectiveQuestionId && mode !== "PRACTICE" ? "EXPLAIN_PYQ" : mode);
+
     setErrorMsg(null);
     setSending(true);
     if (!opts.text) setInput("");
 
     const optimisticUserText =
       promptText ||
-      (opts.questionId
+      (effectiveQuestionId
         ? `Explain this official PYQ step-by-step${
-            opts.studentAnswer ? ` (my choice: ${opts.studentAnswer})` : ""
+            effectiveStudentAnswer ? ` (my choice: ${effectiveStudentAnswer})` : ""
           }.`
         : "");
 
@@ -377,8 +324,8 @@ function TutorWorkspaceInner() {
           language,
           targetExam,
           conversationId,
-          questionId: opts.questionId,
-          studentAnswer: opts.studentAnswer,
+          questionId: effectiveQuestionId,
+          studentAnswer: effectiveStudentAnswer,
           guestId: activeUserId,
         }),
       });
@@ -419,27 +366,9 @@ function TutorWorkspaceInner() {
           .catch(() => {});
       }
 
-      const rawWidgets: AgentWidgetPayload[] = Array.isArray(data.widgets)
+      const displayWidgets: AgentWidgetPayload[] = Array.isArray(data.widgets)
         ? data.widgets
         : [];
-      const intakeWidget = rawWidgets.find(
-        (w): w is Extract<AgentWidgetPayload, { type: "PLANNER_INTAKE" }> =>
-          w.type === "PLANNER_INTAKE"
-      );
-
-      if (intakeWidget) {
-        setSelectedPlannerMulti([]);
-        setActivePlannerFlow({
-          examName: intakeWidget.examName,
-          examSubjects: intakeWidget.examSubjects || [],
-          step: "PREP_STAGE",
-          draft: createInitialMentorDraft(language, true),
-        });
-      }
-
-      const displayWidgets = intakeWidget
-        ? rawWidgets.filter((w) => w.type !== "PLANNER_INTAKE")
-        : rawWidgets;
 
       setMessages((prev) => {
         const updated = prev.map((m) =>
@@ -482,33 +411,22 @@ function TutorWorkspaceInner() {
     }
   };
 
+  // Auto-trigger ONLY for explicit topic lessons from /study-plan or /analytics (NOT for ?questionId=, which preloads at ₹0!)
   useEffect(() => {
-    if (!activeUserId) return;
-    const key = `${initialQuestionId}::${initialTopic}`;
-    if (!initialQuestionId && !initialTopic) return;
+    if (!activeUserId || initialQuestionId || !initialTopic) return;
+    const key = `topic::${initialTopic}`;
     if (autoTriggeredKeyRef.current === key) return;
     autoTriggeredKeyRef.current = key;
 
-    if (initialQuestionId) {
-      setMode("EXPLAIN_PYQ");
-      sendTutorQuery({
-        text: "",
-        overrideMode: "EXPLAIN_PYQ",
-        questionId: initialQuestionId,
-        studentAnswer: initialStudentAnswer || undefined,
-      });
-    } else if (initialTopic) {
-      const nextMode: TutorMode =
-        initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH";
-      setMode(nextMode);
-      sendTutorQuery({
-        text:
-          nextMode === "PRACTICE"
-            ? `Give me an official PYQ practice drill on "${initialTopic}" for ${targetExam}.`
-            : `Teach me "${initialTopic}" for ${targetExam} with key formulas, 30-second shortcuts, and a real PYQ example.`,
-        overrideMode: nextMode,
-      });
-    }
+    const nextMode = initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH";
+    setMode(nextMode);
+    sendTutorQuery({
+      text:
+        nextMode === "PRACTICE"
+          ? `Give me an official PYQ practice drill on "${initialTopic}" for ${targetExam}.`
+          : `Teach me "${initialTopic}" for ${targetExam} with key formulas, 30-second shortcuts, and a real PYQ example.`,
+      overrideMode: nextMode,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeUserId, initialQuestionId, initialTopic]);
 
@@ -516,8 +434,7 @@ function TutorWorkspaceInner() {
     if (!activeUserId) return;
     setHistoryOpen(false);
     setErrorMsg(null);
-    setActivePlannerFlow(null);
-    setSelectedPlannerMulti([]);
+    setPinnedQuestion(null);
     try {
       const res = await fetch(
         `/api/ai/tutor?conversationId=${encodeURIComponent(
@@ -528,9 +445,7 @@ function TutorWorkspaceInner() {
       const data = await res.json();
       if (data.success && data.conversation) {
         setConversationId(data.conversation.id);
-        if (["TEACH", "EXPLAIN_PYQ", "PRACTICE"].includes(data.conversation.mode)) {
-          setMode(data.conversation.mode as TutorMode);
-        }
+        setMode(data.conversation.mode === "PRACTICE" ? "PRACTICE" : "TEACH");
         if (["English", "Hindi", "Hinglish"].includes(data.conversation.language)) {
           setLanguage(data.conversation.language as TutorLanguage);
         }
@@ -557,18 +472,8 @@ function TutorWorkspaceInner() {
     setMessages([]);
     setErrorMsg(null);
     setHistoryOpen(false);
-    setActivePlannerFlow(null);
-    setSelectedPlannerMulti([]);
+    setPinnedQuestion(null);
   };
-
-  const activePlannerSpec = activePlannerFlow
-    ? getMentorPromptForStep(
-        activePlannerFlow.step,
-        activePlannerFlow.examName,
-        activePlannerFlow.examSubjects,
-        { ...activePlannerFlow.draft, language }
-      )
-    : null;
 
   const handleFeedback = async (messageId: string, feedbackValue: string) => {
     setOpenFlagMenuFor(null);
@@ -596,8 +501,8 @@ function TutorWorkspaceInner() {
       ? [
           {
             badge: "🎯 Quiz",
-            label: "Quiz me with 1 high-weightage PYQ",
-            prompt: `Quiz me with 1 high-weightage official PYQ for ${targetExam}`,
+            label: "Quiz me on my #1 priority topic",
+            prompt: `Inspect my recent attempts and launch a 3-question interactive PYQ quiz on my #1 priority topic for ${targetExam}`,
           },
           {
             badge: "⚡ Speed",
@@ -606,45 +511,55 @@ function TutorWorkspaceInner() {
           },
           {
             badge: "🔥 Sprint",
-            label: "Start a 3-question rapid topic drill",
-            prompt: `Start an interactive 3-question PYQ drill on core topics of ${targetExam}`,
-          },
-        ]
-      : mode === "EXPLAIN_PYQ"
-      ? [
-          {
-            badge: "⚡ 30s Trick",
-            label: "Successive discount PYQ shortcut",
-            prompt: `Show me the fastest 30-second shortcut for Successive Discount PYQs in ${targetExam}`,
-          },
-          {
-            badge: "🛡️ Trap Fix",
-            label: "Avoid negative marks in tricky options",
-            prompt: `How do toppers avoid negative marks and option traps in ${targetExam}?`,
-          },
-          {
-            badge: "📐 Step-by-Step",
-            label: "Solve 1 recent PYQ from scratch",
-            prompt: `Pick 1 recent ${targetExam} PYQ and break it down step by step`,
+            label: "Start a 3-question rapid PYQ drill",
+            prompt: `Start an interactive 3-question PYQ drill on high-weightage chapters of ${targetExam}`,
           },
         ]
       : [
           {
-            badge: "🤖 Agent",
-            label: "Audit mistakes, set 90m plan & 3-Q quiz",
-            prompt: `Audit my mistakes in ${targetExam}, update my 7-day study plan to 90 minutes/day, and launch a 3-question interactive PYQ quiz on my priority topic!`,
-          },
-          {
             badge: "📐 Shortcut",
             label: "Time, Speed & Distance ratio method",
-            prompt: `Explain Time, Speed & Distance ratios with a 30-second exam shortcut and PYQ`,
+            prompt: `Explain Time, Speed & Distance ratios with a 30-second exam shortcut and 1 official ${targetExam} PYQ`,
+          },
+          {
+            badge: "🛡️ Trap Fix",
+            label: "Eliminate option traps & negative marks",
+            prompt: `Show me how toppers spot option traps and avoid negative marks in ${targetExam} PYQs`,
           },
           {
             badge: "🇮🇳 हिंदी",
-            label: "महत्वपूर्ण सूत्र और PYQ ट्रिक समझाओ",
-            prompt: `मुझे ${targetExam} के महत्वपूर्ण सूत्र और PYQ शॉर्टकट ट्रिक सरल हिंदी में समझाओ`,
+            label: "महत्वपूर्ण सूत्र और PYQ शॉर्टकट समझाओ",
+            prompt: `मुझे ${targetExam} के महत्वपूर्ण सूत्र और 30-सेकंड PYQ शॉर्टकट ट्रिक सरल हिंदी में समझाओ`,
           },
         ];
+
+  const pinnedDoubtChips = pinnedQuestion
+    ? [
+        {
+          badge: initialStudentAnswer ? `❌ Option ${initialStudentAnswer}` : "📖 Steps",
+          label: initialStudentAnswer
+            ? `Why is my choice (${initialStudentAnswer}) wrong?`
+            : "Explain this PYQ step-by-step from basics",
+          prompt: initialStudentAnswer
+            ? `Why is Option ${initialStudentAnswer} wrong here, and why is ${pinnedQuestion.correctAnswer} right?`
+            : "Break down this PYQ step-by-step from basics so I never miss this pattern.",
+          overrideMode: "EXPLAIN_PYQ" as TutorMode,
+        },
+        {
+          badge: "⚡ 30s Trick",
+          label: "Show the fastest exam-hall shortcut",
+          prompt:
+            "Show me the fastest 30-second topper shortcut or option-elimination trick to solve this PYQ without long calculation.",
+          overrideMode: "EXPLAIN_PYQ" as TutorMode,
+        },
+        {
+          badge: "🎯 Similar Q",
+          label: `Test me with 2 similar ${pinnedQuestion.chapter} PYQs`,
+          prompt: `Launch a 2-question interactive PYQ quiz on "${pinnedQuestion.chapter}" with similar exam patterns.`,
+          overrideMode: "PRACTICE" as TutorMode,
+        },
+      ]
+    : [];
 
   return (
     <div className="h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.25rem)] w-full max-w-6xl mx-auto flex lg:gap-4 overflow-hidden">
@@ -656,7 +571,7 @@ function TutorWorkspaceInner() {
           className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer active:scale-[0.98]"
         >
           <Plus className="w-4 h-4" />
-          <span>New Chat</span>
+          <span>New Doubt</span>
         </button>
 
         <div className="mt-4 mb-2 px-1 flex items-center justify-between">
@@ -671,7 +586,7 @@ function TutorWorkspaceInner() {
         <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5">
           {conversations.length === 0 ? (
             <div className="text-xs text-zinc-500 dark:text-zinc-400 px-2 py-6 text-center leading-relaxed">
-              Your saved PYQ study sessions will appear here.
+              Your saved PYQ doubt sessions will appear here.
             </div>
           ) : (
             conversations.map((c) => {
@@ -689,7 +604,9 @@ function TutorWorkspaceInner() {
                 >
                   <p className="text-xs font-semibold truncate">{c.title}</p>
                   <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-zinc-400">
-                    <span className="truncate">{c.mode}</span>
+                    <span className="truncate">
+                      {c.mode === "PRACTICE" ? "Quiz" : "Doubt"}
+                    </span>
                     <span>•</span>
                     <span>{c.language}</span>
                   </div>
@@ -711,7 +628,7 @@ function TutorWorkspaceInner() {
 
       {/* ── EDGE-TO-EDGE MOBILE / CLEAN CARD DESKTOP CHAT CANVAS ── */}
       <section className="flex-1 min-h-0 h-full flex flex-col bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] lg:rounded-2xl lg:border lg:border-zinc-200/80 lg:dark:border-white/[0.08] overflow-hidden">
-        {/* 1. Single Slim Top Sub-Bar (Zero Truncation even at 320px–360px) */}
+        {/* 1. Single Slim Top Sub-Bar */}
         <div className="shrink-0 h-11 px-3 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             {initialQuestionId || initialTopic ? (
@@ -745,13 +662,12 @@ function TutorWorkspaceInner() {
               </span>
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                262K PYQ Grounded
+                Doubt Solver &amp; PYQ Coach
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Compact Language Pill */}
             <div className="flex items-center bg-zinc-100 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
               {LANGUAGE_OPTIONS.map((lang) => {
                 const active = language === lang.id;
@@ -777,7 +693,7 @@ function TutorWorkspaceInner() {
               type="button"
               onClick={handleNewChat}
               aria-label="Start new chat"
-              title="New Chat"
+              title="New Doubt"
               className="lg:hidden w-8 h-8 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
@@ -785,43 +701,136 @@ function TutorWorkspaceInner() {
           </div>
         </div>
 
-        {/* 2. Scrollable Conversation / Minimalist Empty State */}
+        {/* Compact Pinned PYQ Context Bar once conversation starts */}
+        {pinnedQuestion && messages.length > 0 && (
+          <div className="shrink-0 px-3 sm:px-5 py-1.5 bg-emerald-500/[0.07] border-b border-emerald-500/20 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Pin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                {pinnedQuestion.exam} ({pinnedQuestion.year}) • {pinnedQuestion.chapter}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPinnedQuestion(null)}
+              className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white shrink-0 cursor-pointer"
+            >
+              Unpin ✕
+            </button>
+          </div>
+        )}
+
+        {/* 2. Scrollable Conversation / ₹0 Preloaded PYQ Doubt Context / Minimalist Empty State */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4">
           {messages.length === 0 && !sending ? (
-            <div className="min-h-full flex flex-col justify-center max-w-md mx-auto py-2 space-y-5">
-              <div className="text-center space-y-1">
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                  What should we solve?
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Official PYQ-grounded tutor for{" "}
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-200">
-                    {targetExam}
-                  </span>
-                </p>
+            loadingPinnedQuestion ? (
+              <div className="min-h-full flex items-center justify-center text-xs text-zinc-500 gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+                <span>Loading official PYQ context...</span>
               </div>
-
-              <div className="space-y-2">
-                {starterChips.map((chip, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => sendTutorQuery({ text: chip.prompt })}
-                    className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
-                        {chip.badge}
+            ) : pinnedQuestion ? (
+              <div className="max-w-xl mx-auto py-2 space-y-4">
+                <div className="p-3.5 sm:p-4 rounded-2xl bg-zinc-50 dark:bg-[#111420] border border-emerald-500/30 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      <Pin className="w-3 h-3" />
+                      <span>
+                        {pinnedQuestion.exam} ({pinnedQuestion.year}) •{" "}
+                        {pinnedQuestion.chapter}
                       </span>
-                      <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                        {chip.label}
-                      </span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {initialStudentAnswer && (
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25">
+                          Your Choice: {initialStudentAnswer}
+                        </span>
+                      )}
+                      {pinnedQuestion.correctAnswer &&
+                        pinnedQuestion.correctAnswer.length <= 12 && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                            Official Key: {pinnedQuestion.correctAnswer}
+                          </span>
+                        )}
                     </div>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
-                  </button>
-                ))}
+                  </div>
+                  <div className="text-xs sm:text-[13.5px] text-zinc-800 dark:text-zinc-200 leading-relaxed line-clamp-5">
+                    <MathText content={pinnedQuestion.text} />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                    Which step or option confused you?
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Tap a focused prompt below or type your exact doubt — zero quota is used until you ask.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  {pinnedDoubtChips.map((chip, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        sendTutorQuery({
+                          text: chip.prompt,
+                          overrideMode: chip.overrideMode,
+                          questionId: pinnedQuestion.id,
+                          studentAnswer: initialStudentAnswer || undefined,
+                        })
+                      }
+                      className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
+                          {chip.badge}
+                        </span>
+                        <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                          {chip.label}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="min-h-full flex flex-col justify-center max-w-md mx-auto py-2 space-y-5">
+                <div className="text-center space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                    What should we solve?
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Official PYQ-grounded doubt solver &amp; quiz coach for{" "}
+                    <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                      {targetExam}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  {starterChips.map((chip, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => sendTutorQuery({ text: chip.prompt })}
+                      className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
+                          {chip.badge}
+                        </span>
+                        <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                          {chip.label}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
           ) : (
             <div className="space-y-6 pb-2">
               {messages.map((msg) => {
@@ -843,7 +852,6 @@ function TutorWorkspaceInner() {
                     key={msg.id}
                     className="w-full space-y-3 pb-4 border-b border-black/[0.05] dark:border-white/[0.06] last:border-b-0"
                   >
-                    {/* Slim Author + PYQ Source Pill */}
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
                         <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
@@ -868,27 +876,47 @@ function TutorWorkspaceInner() {
                             {isSourcesOpen ? "▲" : "▾"}
                           </span>
                         </button>
-                      ) : (
+                      ) : !msg.handoffCta ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25">
                           <AlertTriangle className="w-3 h-3" />
                           <span>Concept Mode</span>
                         </span>
-                      )}
+                      ) : null}
                     </div>
 
-                    {/* Glass-Box Autonomous Agent Tool Trace */}
                     <AgentTraceBadge trace={msg.agentTrace} />
 
-                    {/* Full-Width Borderless Markdown + KaTeX */}
                     <AiMarkdown content={msg.content} />
 
-                    {/* Live Generative UI Widgets (Interactive Quiz / Study Plan / Telemetry / Vault) */}
+                    {msg.handoffCta && (
+                      <Link
+                        href={msg.handoffCta.href}
+                        className="group flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14] border border-emerald-500/30 transition-all"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {msg.handoffCta.kind === "STUDY_PLAN" ? (
+                            <CalendarCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          ) : (
+                            <BarChart2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
+                              {msg.handoffCta.title}
+                            </p>
+                            <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
+                              {msg.handoffCta.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                      </Link>
+                    )}
+
                     <AgentWidgetsList
                       widgets={msg.widgets}
                       activeUserId={activeUserId}
                     />
 
-                    {/* Compact Horizontal Chapter Chips OR Expanded PYQ Cards */}
                     {hasSources && (
                       <div className="pt-1 space-y-2">
                         {!isSourcesOpen ? (
@@ -947,54 +975,55 @@ function TutorWorkspaceInner() {
                       </div>
                     )}
 
-                    {/* Subtle Action Strip */}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleFeedback(msg.id, "HELPFUL")}
-                          aria-label="Helpful"
-                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                            msg.feedback === "HELPFUL"
-                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                              : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-                          }`}
-                        >
-                          <ThumbsUp className="w-3.5 h-3.5" />
-                        </button>
+                    {!msg.handoffCta && (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleFeedback(msg.id, "HELPFUL")}
+                            aria-label="Helpful"
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              msg.feedback === "HELPFUL"
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                            }`}
+                          >
+                            <ThumbsUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenFlagMenuFor((prev) =>
+                                prev === msg.id ? null : msg.id
+                              )
+                            }
+                            aria-label="Report issue"
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              msg.feedback && msg.feedback !== "HELPFUL"
+                                ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                            }`}
+                          >
+                            <ThumbsDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
                         <button
                           type="button"
                           onClick={() =>
-                            setOpenFlagMenuFor((prev) =>
-                              prev === msg.id ? null : msg.id
-                            )
+                            sendTutorQuery({
+                              text: "Give me 2 similar PYQs to solve right now so I can test myself.",
+                              overrideMode: "PRACTICE",
+                            })
                           }
-                          aria-label="Report issue"
-                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                            msg.feedback && msg.feedback !== "HELPFUL"
-                              ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                              : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
-                          }`}
+                          disabled={sending}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
                         >
-                          <ThumbsDown className="w-3.5 h-3.5" />
+                          <Target className="w-3 h-3" />
+                          <span>Quiz me on this →</span>
                         </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          sendTutorQuery({
-                            text: "Give me 1 similar PYQ to solve right now so I can test myself.",
-                            overrideMode: "PRACTICE",
-                          })
-                        }
-                        disabled={sending}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
-                      >
-                        <Target className="w-3 h-3" />
-                        <span>Quiz me on this →</span>
-                      </button>
-                    </div>
+                    )}
 
                     {openFlagMenuFor === msg.id && (
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1014,14 +1043,10 @@ function TutorWorkspaceInner() {
                 );
               })}
 
-              {(sending || plannerTyping) && (
+              {sending && (
                 <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
-                  <span>
-                    {plannerTyping
-                      ? "Mentor is preparing the next step..."
-                      : `Retrieving ${targetExam} PYQs & solving...`}
-                  </span>
+                  <span>Retrieving {targetExam} PYQs &amp; solving...</span>
                 </div>
               )}
 
@@ -1043,131 +1068,44 @@ function TutorWorkspaceInner() {
           )}
         </div>
 
-        {/* 3. Always-Visible Docked Bottom Composer (Thumb-Zone Mode Chips OR 1-by-1 Mentor Quick Chips + ChatGPT Pill) */}
+        {/* 3. Always-Visible Docked Bottom Composer (2 Clean Modes: Learn / Doubt | Quiz Me) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (activePlannerSpec?.multiSelect && !input.trim() && selectedPlannerMulti.length > 0) {
-              advancePlannerInTutor(
-                selectedPlannerMulti.join(", "),
-                selectedPlannerMulti.join("||")
-              );
-              return;
-            }
             sendTutorQuery({});
           }}
           className="shrink-0 px-3 sm:px-5 pt-2 pb-2.5 bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] border-t border-black/[0.06] dark:border-white/[0.06]"
         >
-          {activePlannerSpec ? (
-            <div className="space-y-1.5 mb-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                  <CalendarCheck className="w-3.5 h-3.5" />
-                  <span>
-                    Study Plan Q&amp;A • Step {activePlannerSpec.stepNumber}/
-                    {activePlannerSpec.totalSteps}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePlannerFlow(null);
-                    setSelectedPlannerMulti([]);
-                  }}
-                  className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-800 dark:hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
-                >
-                  <span>Exit Q&amp;A</span>
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-
-              {!plannerTyping && (
-                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto no-scrollbar">
-                  {activePlannerSpec.chips.map((chip: MentorQuickChip) => {
-                    const isSel = selectedPlannerMulti.includes(chip.id);
-                    return (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        onClick={() => {
-                          if (
-                            activePlannerSpec.multiSelect &&
-                            chip.id !== "__BALANCED__" &&
-                            chip.id !== "__NONE__"
-                          ) {
-                            setSelectedPlannerMulti((prev) =>
-                              prev.includes(chip.id)
-                                ? prev.filter((x) => x !== chip.id)
-                                : [...prev, chip.id]
-                            );
-                            return;
-                          }
-                          advancePlannerInTutor(chip.value, chip.id);
-                        }}
-                        className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-1 transition-all cursor-pointer ${
-                          isSel
-                            ? "bg-emerald-600 text-white border-emerald-600 font-bold"
-                            : "bg-white dark:bg-[#171B2A] hover:border-emerald-500/50 text-zinc-800 dark:text-white border-zinc-200/90 dark:border-white/[0.16] font-semibold"
-                        }`}
-                      >
-                        {isSel && <Check className="w-3 h-3 shrink-0" />}
-                        <span>{chip.label}</span>
-                      </button>
-                    );
-                  })}
-
-                  {activePlannerSpec.multiSelect && selectedPlannerMulti.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        advancePlannerInTutor(
-                          selectedPlannerMulti.join(", "),
-                          selectedPlannerMulti.join("||")
-                        )
-                      }
-                      className="px-3 py-1 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Confirm ({selectedPlannerMulti.length})</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              )}
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5">
+              {MODE_OPTIONS.map((m) => {
+                const Icon = m.icon;
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMode(m.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
+                        : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
+                    }`}
+                  >
+                    <Icon className="w-3 h-3 shrink-0" />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            /* Compact Mode Chips Row */
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-1.5">
-                {MODE_OPTIONS.map((m) => {
-                  const Icon = m.icon;
-                  const active = mode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setMode(m.id)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
-                        active
-                          ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
-                          : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
-                      }`}
-                    >
-                      <Icon className="w-3 h-3 shrink-0" />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
 
-              {quota && (
-                <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
-                  {quota.remaining}/{quota.dailyLimit} left
-                </span>
-              )}
-            </div>
-          )}
+            {quota && (
+              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                {quota.remaining}/{quota.dailyLimit} left
+              </span>
+            )}
+          </div>
 
-          {/* Rounded ChatGPT-Style Input Pill */}
           <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-4 pr-1.5 py-1.5 flex items-end gap-2 transition-colors">
             <textarea
               rows={1}
@@ -1176,25 +1114,14 @@ function TutorWorkspaceInner() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  if (
-                    activePlannerSpec?.multiSelect &&
-                    !input.trim() &&
-                    selectedPlannerMulti.length > 0
-                  ) {
-                    advancePlannerInTutor(
-                      selectedPlannerMulti.join(", "),
-                      selectedPlannerMulti.join("||")
-                    );
-                    return;
-                  }
                   sendTutorQuery({});
                 }
               }}
               placeholder={
-                activePlannerSpec
-                  ? activePlannerSpec.inputPlaceholder
+                pinnedQuestion
+                  ? "Ask your specific doubt on this PYQ..."
                   : language === "Hindi"
-                  ? "कोई भी टॉपिक या PYQ पूछें..."
+                  ? "कोई भी टॉपिक या PYQ डाउट पूछें..."
                   : language === "Hinglish"
                   ? "Koi bhi topic ya PYQ doubt pucho..."
                   : "Ask any topic or PYQ doubt..."
@@ -1203,11 +1130,7 @@ function TutorWorkspaceInner() {
             />
             <button
               type="submit"
-              disabled={
-                sending ||
-                plannerTyping ||
-                (!input.trim() && selectedPlannerMulti.length === 0)
-              }
+              disabled={sending || !input.trim()}
               aria-label="Send message"
               className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
             >
@@ -1234,7 +1157,7 @@ function TutorWorkspaceInner() {
               <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-white/10">
                 <span className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
                   <MessageSquare className="w-4 h-4 text-emerald-500" />
-                  <span>Recent Chats</span>
+                  <span>Recent Doubts</span>
                 </span>
                 <button
                   type="button"
@@ -1252,7 +1175,7 @@ function TutorWorkspaceInner() {
                 className="mt-3 w-full py-2.5 px-3 rounded-xl bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>New Chat</span>
+                <span>New Doubt</span>
               </button>
 
               <div className="mt-3 flex-1 min-h-0 overflow-y-auto space-y-1.5">
@@ -1274,7 +1197,7 @@ function TutorWorkspaceInner() {
                     >
                       <p className="text-xs font-semibold truncate">{c.title}</p>
                       <p className="text-[10px] font-mono text-zinc-400 mt-0.5">
-                        {c.mode} • {c.language}
+                        {c.mode === "PRACTICE" ? "Quiz" : "Doubt"} • {c.language}
                       </p>
                     </button>
                   ))

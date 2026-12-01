@@ -55,7 +55,7 @@ interface ChapterQuestionsViewProps {
   onBack: () => void;
 }
 
-type ChapterTab = "ALL" | "OVERVIEW" | "TOPIC" | "BOOKMARKED" | "MISTAKES" | "HISTORY";
+type ChapterTab = "ALL" | "OVERVIEW" | "TOPIC";
 type DifficultyFilter = "ALL" | "EASY" | "MEDIUM" | "HARD";
 
 const FORMAT_LABELS: {
@@ -284,14 +284,12 @@ export default function ChapterQuestionsView({
       const isCorrect = stat?.isCorrect === true;
       const isMistake = isAttempted && !isCorrect;
 
-      if (activeTab === "MISTAKES" && !isMistake) return false;
-      if (activeTab === "BOOKMARKED" && !bookmarkSet.has(q.id)) return false;
-
       if (hideAttempted && isAttempted) return false;
 
       if (selectedAttemptStatus === "UNATTEMPTED" && isAttempted) return false;
       if (selectedAttemptStatus === "CORRECT" && !isCorrect) return false;
       if (selectedAttemptStatus === "MISTAKE" && !isMistake) return false;
+      if (selectedAttemptStatus === "SAVED" && !bookmarkSet.has(q.id)) return false;
 
       if (scopeFilter === "UNIQUE" && !q.isUnique) return false;
       if (difficultyFilter !== "ALL" && q.difficulty !== difficultyFilter) return false;
@@ -521,16 +519,13 @@ export default function ChapterQuestionsView({
     count?: number | null;
     alert?: boolean;
   }[] = [
-    { id: "ALL", label: "All PYQs", shortLabel: "All PYQs", icon: Clock, count: total },
-    { id: "TOPIC", label: "Topic-wise PYQs", shortLabel: "Topic-wise", icon: Layers, count: topicBuckets.length || null },
+    { id: "ALL", label: "Questions", shortLabel: "Questions", icon: Clock, count: total },
+    { id: "TOPIC", label: "Topics & Shifts", shortLabel: "Topics", icon: Layers, count: topicBuckets.length || null },
     { id: "OVERVIEW", label: "Overview", shortLabel: "Overview", icon: LayoutDashboard },
-    { id: "BOOKMARKED", label: "Bookmarked Qs", shortLabel: "Saved", icon: Bookmark, count: bookmarkedCount > 0 ? bookmarkedCount : null },
-    { id: "MISTAKES", label: "My Mistakes", shortLabel: "Mistakes", icon: AlertTriangle, count: mistakeCount > 0 ? mistakeCount : null, alert: mistakeCount > 0 },
-    { id: "HISTORY", label: "Test History", shortLabel: "History", icon: Award, count: workstationData?.testHistory.length ? workstationData.testHistory.length : null },
   ];
 
   const displayedQuestions = filteredQuestions.slice(0, visibleLimit);
-  const showQuestionFeed = activeTab === "BOOKMARKED" || activeTab === "MISTAKES";
+  const showQuestionFeed = activeTab === "ALL";
   const maxYearCount = Math.max(
     1,
     ...(workstationData?.overview.yearBreakdown.map((y) => y.count) || [1])
@@ -565,44 +560,35 @@ export default function ChapterQuestionsView({
             </span>
           </div>
 
-          {/* Underline Sub-Tabs (MARKS Style: All PYQs vs Topic-Wise) */}
+          {/* 3-Tab Underline Sub-Nav (Consistent across Mobile & Desktop) */}
           <div className="flex items-center border-b border-zinc-200/80 dark:border-white/[0.08] -mx-3 px-3">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("ALL");
-              }}
-              className={`flex items-center gap-1.5 py-2.5 px-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-                activeTab === "ALL"
-                  ? "border-blue-600 text-blue-600 dark:text-blue-400 font-bold"
-                  : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>All PYQs</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("TOPIC");
-              }}
-              className={`flex items-center gap-1.5 py-2.5 px-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-                activeTab === "TOPIC"
-                  ? "border-blue-600 text-blue-600 dark:text-blue-400 font-bold"
-                  : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Topic-Wise PYQs</span>
-              {topicBuckets.length > 0 && (
-                <span className="text-[10px] font-mono px-1 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-zinc-500">
-                  {topicBuckets.length}
-                </span>
-              )}
-            </button>
+            {navTabs.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setActiveTab(item.id);
+                  }}
+                  className={`flex items-center gap-1.5 py-2.5 px-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                    isActive
+                      ? "border-blue-600 text-blue-600 dark:text-blue-400 font-bold"
+                      : "border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.shortLabel}</span>
+                  {item.count ? (
+                    <span className="text-[10px] font-mono px-1 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-zinc-500">
+                      {item.count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -693,101 +679,14 @@ export default function ChapterQuestionsView({
 
           {/* ── RIGHT COLUMN: DYNAMIC MARKS WORKSTATION ──────────────────── */}
           <main className="space-y-4 min-w-0">
-            {/* MARKS 4-Pill Instant Filtered Practice Launcher Bar (Mobile & Desktop) */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("medium");
-                  if (solvedCount > 0 && unattemptedCount > 0) {
-                    router.push(
-                      `/exam?type=chapter&chapterId=${encodeURIComponent(
-                        chapterId
-                      )}&exam=${encodeURIComponent(
-                        examName
-                      )}&filter=unattempted&count=all`
-                    );
-                  } else {
-                    handleStartPractice(nextUnattemptedPracticeIdx);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-2xs transition-colors"
-              >
-                <Play className="w-3 h-3 fill-current" />
-                <span>
-                  {solvedCount > 0 && unattemptedCount > 0
-                    ? `Resume Unattempted (${unattemptedCount})`
-                    : `Start Practice (${total})`}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("medium");
-                  router.push(
-                    `/exam?type=chapter&chapterId=${encodeURIComponent(
-                      chapterId
-                    )}&exam=${encodeURIComponent(examName)}&filter=recent&count=all`
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-500/12 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/25 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>Latest Shifts</span>
-              </button>
-
-              {mistakeCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic("medium");
-                    router.push(
-                      `/exam?mode=reattempt&source=chapter&chapterId=${encodeURIComponent(
-                        chapterId
-                      )}&exam=${encodeURIComponent(examName)}&filter=incorrect`
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Re-Test Mistakes ({mistakeCount})</span>
-                </button>
-              )}
-
-              {bookmarkedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic("medium");
-                    router.push(
-                      `/exam?mode=revision&chapterId=${encodeURIComponent(
-                        chapterId
-                      )}&exam=${encodeURIComponent(examName)}`
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/12 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  <Bookmark className="w-3 h-3" />
-                  <span>Saved PYQs ({bookmarkedCount})</span>
-                </button>
-              )}
-            </div>
-
             {/* Desktop Section Header + Collapsible Search Toggle */}
             <div className="hidden lg:flex items-center justify-between gap-3">
               <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
                 {activeTab === "ALL"
-                  ? "All PYQs"
-                  : activeTab === "MISTAKES"
-                  ? "My Mistakes"
-                  : activeTab === "BOOKMARKED"
-                  ? "Bookmarked Questions"
+                  ? "Questions"
                   : activeTab === "TOPIC"
-                  ? "Topic & Pattern Buckets"
-                  : activeTab === "OVERVIEW"
-                  ? "Chapter Overview"
-                  : "Test History"}
+                  ? "Topics & Official Shifts"
+                  : "Chapter Overview"}
               </h1>
 
               {showQuestionFeed && (
@@ -922,7 +821,17 @@ export default function ChapterQuestionsView({
                   </div>
 
                   <div className="p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-2.5">
-                    <h3 className="text-sm font-bold">Quick Start</h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold">Quick Start</h3>
+                      {workstationData?.testHistory.length ? (
+                        <Link
+                          href="/analytics"
+                          className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                        >
+                          {workstationData.testHistory.length} Past Test{workstationData.testHistory.length > 1 ? "s" : ""} →
+                        </Link>
+                      ) : null}
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleStartPractice(nextUnattemptedPracticeIdx)}
@@ -945,153 +854,174 @@ export default function ChapterQuestionsView({
             )}
 
             {/* ───────────────────────────────────────────────────────────── */}
-            {/* VIEW B: TOPIC & PATTERN BUCKETS                              */}
+            {/* VIEW B: TOPICS & OFFICIAL YEAR-WISE SHIFTS                    */}
             {/* ───────────────────────────────────────────────────────────── */}
             {activeTab === "TOPIC" && (
-              <div className="space-y-3">
-                {topicBuckets.map((bucket) => {
-                  const bucketSolved = bucket.items.filter((q) => mergedStatusMap[q.id]).length;
-                  const pct = Math.round((bucketSolved / bucket.items.length) * 100);
-                  const firstTarget = bucket.items[0]?.practiceIndex ?? 0;
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  {topicBuckets.map((bucket) => {
+                    const bucketSolved = bucket.items.filter((q) => mergedStatusMap[q.id]).length;
+                    const pct = Math.round((bucketSolved / bucket.items.length) * 100);
+                    const firstTarget = bucket.items[0]?.practiceIndex ?? 0;
 
-                  return (
-                    <div
-                      key={bucket.id}
-                      className="p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
-                    >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                            {bucket.title}
-                          </h3>
-                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                            {bucket.items.length} Qs
-                          </span>
-                        </div>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">{bucket.subtitle}</p>
-                        <div className="flex items-center gap-2 pt-1 max-w-xs">
-                          <div className="flex-1 h-1.5 rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
-                            <div
-                              className="h-full bg-emerald-500 rounded-full transition-all"
-                              style={{ width: `${pct}%` }}
-                            />
+                    return (
+                      <div
+                        key={bucket.id}
+                        className="p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+                      >
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                              {bucket.title}
+                            </h3>
+                            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                              {bucket.items.length} Qs
+                            </span>
                           </div>
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            {bucketSolved}/{bucket.items.length}
-                          </span>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400">{bucket.subtitle}</p>
+                          <div className="flex items-center gap-2 pt-1 max-w-xs">
+                            <div className="flex-1 h-1.5 rounded-full bg-zinc-200 dark:bg-white/[0.08] overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-500 rounded-full transition-all"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] font-mono text-zinc-500">
+                              {bucketSolved}/{bucket.items.length}
+                            </span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {bucket.filterFormat && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          {bucket.filterFormat && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormatFilter(bucket.filterFormat!);
+                                setActiveTab("ALL");
+                              }}
+                              className="px-3 py-2 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-white/[0.1] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                            >
+                              Browse Feed
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => {
-                              setFormatFilter(bucket.filterFormat!);
-                              setActiveTab("ALL");
-                            }}
-                            className="px-3 py-2 rounded-xl text-xs font-semibold border border-zinc-200 dark:border-white/[0.1] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                            onClick={() => handleStartPractice(firstTarget)}
+                            className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                           >
-                            Browse Feed
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Practice</span>
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleStartPractice(firstTarget)}
-                          className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
-                        >
-                          <Play className="w-3 h-3 fill-current" />
-                          <span>Practice</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* ───────────────────────────────────────────────────────────── */}
-            {/* VIEW C: CHAPTER TEST HISTORY                                 */}
-            {/* ───────────────────────────────────────────────────────────── */}
-            {activeTab === "HISTORY" && (
-              <div className="space-y-3">
-                {!workstationData?.testHistory.length ? (
-                  <div className="text-center py-14 rounded-2xl bg-zinc-50 dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-3">
-                    <Award className="w-9 h-9 text-zinc-400 mx-auto" />
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold">No Chapter Tests Recorded Yet</h3>
-                      <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                        Take a timed chapter test or solve a mock test including {chapterName} to see your historical accuracy and review reports here.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleStartTest}
-                      className="px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Take Timed Chapter Test →
-                    </button>
-                  </div>
-                ) : (
-                  workstationData.testHistory.map((item) => {
-                    const acc =
-                      item.chapterAttempted > 0
-                        ? Math.round((item.chapterCorrect / item.chapterAttempted) * 100)
-                        : 0;
-                    return (
-                      <Link
-                        key={item.id}
-                        href={`/results?attemptId=${item.id}`}
-                        className="block p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 transition-all shadow-2xs"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-bold text-zinc-900 dark:text-white truncate">
-                              {item.examName}
-                            </h3>
-                            <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
-                              {new Date(item.createdAt).toLocaleDateString("en-IN", {
-                                day: "numeric",
-                                month: "short",
-                                year: "numeric",
-                              })}{" "}
-                              • {item.chapterCorrect}/{item.chapterQuestions} Chapter Correct ({acc}%)
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                              {Math.round(item.totalScore)} pts
-                            </span>
-                            <ChevronRight className="w-4 h-4 text-zinc-400" />
-                          </div>
                         </div>
-                      </Link>
+                      </div>
                     );
-                  })
+                  })}
+                </div>
+
+                {/* Year-Wise Official Shifts */}
+                {(workstationData?.overview.yearBreakdown || []).length > 0 && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-blue-500" />
+                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                          Year-Wise Official Shifts
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-mono text-zinc-500">
+                        {(workstationData?.overview.yearBreakdown || []).length} Years Available
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {(workstationData?.overview.yearBreakdown || []).map((row) => {
+                        const yrQuestions = questions.filter((q) => q.year === row.year);
+                        const yrSolved = yrQuestions.filter((q) => mergedStatusMap[q.id]).length;
+                        const yrPct =
+                          yrQuestions.length > 0
+                            ? Math.round((yrSolved / yrQuestions.length) * 100)
+                            : 0;
+                        return (
+                          <div
+                            key={row.year}
+                            className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 shadow-2xs group"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-sm text-zinc-900 dark:text-white">
+                                  {row.year} Shifts
+                                </span>
+                                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold">
+                                  {row.count} Qs
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 mt-2">
+                                <div className="flex-1 max-w-[130px] h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all"
+                                    style={{ width: `${yrPct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-mono text-zinc-500">
+                                  {yrSolved}/{row.count}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleStartPracticeYear(row.year)}
+                              className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
+                            >
+                              <span>Practice</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
 
             {/* ───────────────────────────────────────────────────────────── */}
-            {/* VIEW D: ALL PYQs LAUNCHPAD (MARKS APP CONTROL CENTER)         */}
+            {/* VIEW C: QUESTIONS WORKSTATION (SINGLE 2-CARD HERO + FEED)      */}
             {/* ───────────────────────────────────────────────────────────── */}
-            {activeTab === "ALL" && (
-              <div className="space-y-4">
-                {/* 1. Top 2 Action Cards */}
+            {showQuestionFeed && (
+              <>
+                {/* 1. Clean Single 2-Card Hero (Practice/Resume + Take Chapter Test) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
-                    onClick={() => handleStartPractice(nextUnattemptedPracticeIdx)}
+                    onClick={() => {
+                      if (solvedCount > 0 && unattemptedCount > 0) {
+                        router.push(
+                          `/exam?type=chapter&chapterId=${encodeURIComponent(
+                            chapterId
+                          )}&exam=${encodeURIComponent(
+                            examName
+                          )}&filter=unattempted&count=all`
+                        );
+                      } else {
+                        handleStartPractice(nextUnattemptedPracticeIdx);
+                      }
+                    }}
                     className="p-4 rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d14] hover:border-zinc-300 dark:hover:border-white/[0.16] transition-all cursor-pointer flex items-center justify-between gap-3 text-left shadow-xs group active:scale-[0.99]"
                   >
                     <div>
-                      <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
-                        <span>All PYQs</span>
+                      <h3 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors flex items-center gap-1.5">
+                        <span>
+                          {solvedCount > 0 && unattemptedCount > 0
+                            ? `Resume Unattempted (${unattemptedCount})`
+                            : "Practice All PYQs"}
+                        </span>
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </h3>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                         {solvedCount > 0
-                          ? `Resume from Q#${nextUnattemptedPracticeIdx + 1} (${progressPercent}% Solved)`
+                          ? `${solvedCount}/${total} Solved (${progressPercent}%) • Untimed with hints`
                           : `${total} Questions • Untimed practice with hints`}
                       </p>
                     </div>
@@ -1111,7 +1041,7 @@ export default function ChapterQuestionsView({
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </h3>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        Customizable ({testCountOptions.map((o) => o.count).join(", ")} Qs) • Timed simulation with negative marking
+                        Customizable ({testCountOptions.map((o) => o.count).join(", ")} Qs) • Timed CBT with negative marking
                       </p>
                     </div>
                     <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center justify-center shrink-0 font-bold font-mono text-sm">
@@ -1120,223 +1050,103 @@ export default function ChapterQuestionsView({
                   </button>
                 </div>
 
-                {/* 2. Chapter Mastery & Progress Bar */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-3.5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-500 font-bold">
-                        Chapter Progress
-                      </h3>
-                      <div className="text-lg font-bold text-zinc-900 dark:text-white mt-0.5">
-                        {solvedCount} of {total} Questions Solved
-                      </div>
-                    </div>
-                    <span className="text-sm font-mono font-bold px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                      {progressPercent}% Complete
-                    </span>
-                  </div>
-
-                  <div className="w-full h-2 rounded-full bg-zinc-200 dark:bg-white/[0.06] overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-emerald-500 transition-all duration-500 rounded-full"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center font-mono">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-white/[0.03] border border-zinc-200/60 dark:border-white/[0.06]">
-                      <div className="text-[10px] text-zinc-500 uppercase font-bold">Accuracy</div>
-                      <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        {solvedCount > 0 ? `${Math.round((correctCount / solvedCount) * 100)}%` : "—"}
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-white/[0.03] border border-zinc-200/60 dark:border-white/[0.06]">
-                      <div className="text-[10px] text-zinc-500 uppercase font-bold">Remaining</div>
-                      <div className="text-sm font-bold text-blue-600 dark:text-blue-400 mt-0.5">
-                        {unattemptedCount} Qs
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("MISTAKES")}
-                      className={`p-2.5 rounded-xl bg-white dark:bg-white/[0.03] border transition-all cursor-pointer ${
-                        mistakeCount > 0
-                          ? "border-rose-500/40 hover:bg-rose-500/5 text-rose-600 dark:text-rose-400"
-                          : "border-zinc-200/60 dark:border-white/[0.06] text-zinc-500"
-                      }`}
-                    >
-                      <div className="text-[10px] uppercase font-bold">Mistakes</div>
-                      <div className="text-sm font-bold mt-0.5">{mistakeCount}</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("BOOKMARKED")}
-                      className={`p-2.5 rounded-xl bg-white dark:bg-white/[0.03] border transition-all cursor-pointer ${
-                        bookmarkedCount > 0
-                          ? "border-amber-500/40 hover:bg-amber-500/5 text-amber-600 dark:text-amber-400"
-                          : "border-zinc-200/60 dark:border-white/[0.06] text-zinc-500"
-                      }`}
-                    >
-                      <div className="text-[10px] uppercase font-bold">Saved Qs</div>
-                      <div className="text-sm font-bold mt-0.5">{bookmarkedCount}</div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Year-Wise PYQ Papers (The MARKS App Layout) */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-blue-500" />
-                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                        Year-Wise Official Shifts
-                      </h3>
-                    </div>
-                    <span className="text-[11px] font-mono text-zinc-500">
-                      {(workstationData?.overview.yearBreakdown || []).length} Years Available
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {(workstationData?.overview.yearBreakdown || []).map((row) => {
-                      const yrQuestions = questions.filter((q) => q.year === row.year);
-                      const yrSolved = yrQuestions.filter((q) => mergedStatusMap[q.id]).length;
-                      const yrPct = yrQuestions.length > 0 ? Math.round((yrSolved / yrQuestions.length) * 100) : 0;
-                      return (
-                        <div
-                          key={row.year}
-                          className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/[0.16] transition-all flex items-center justify-between gap-3 shadow-2xs group"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-sm text-zinc-900 dark:text-white">
-                                {row.year} Shifts
-                              </span>
-                              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold">
-                                {row.count} Qs
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-2">
-                              <div className="flex-1 max-w-[130px] h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
-                                <div
-                                  className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all"
-                                  style={{ width: `${yrPct}%` }}
-                                />
-                              </div>
-                              <span className="text-[10px] font-mono text-zinc-500">
-                                {yrSolved}/{row.count}
-                              </span>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleStartPracticeYear(row.year)}
-                            className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-transform active:scale-95 cursor-pointer shadow-xs"
-                          >
-                            <span>Practice</span>
-                            <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 4. Question Formats & Patterns */}
-                {activeFormatChips.length > 0 && (
-                  <div className="space-y-3 pt-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-indigo-500" />
-                        <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                          Question Patterns
-                        </h3>
-                      </div>
+                {/* 2. Contextual Status Chips (All | Unattempted | Wrong | Saved | Correct + Latest Shifts) */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                  {[
+                    { id: "ALL", label: `All (${total})` },
+                    { id: "UNATTEMPTED", label: `Unattempted (${unattemptedCount})` },
+                    { id: "MISTAKE", label: `Wrong (${mistakeCount})`, rose: true },
+                    { id: "SAVED", label: `Saved (${bookmarkedCount})`, amber: true },
+                    { id: "CORRECT", label: `Correct (${correctCount})` },
+                  ].map((chip) => {
+                    const active = selectedAttemptStatus === chip.id;
+                    return (
                       <button
+                        key={chip.id}
                         type="button"
-                        onClick={() => setActiveTab("TOPIC")}
-                        className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        onClick={() => setSelectedAttemptStatus(chip.id)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                          active
+                            ? chip.rose
+                              ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
+                              : chip.amber
+                              ? "bg-amber-500 text-black border-amber-500 font-bold shadow-2xs"
+                              : "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent shadow-2xs"
+                            : "bg-white dark:bg-[#0c0d14] text-zinc-600 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                        }`}
                       >
-                        View All Buckets →
+                        {chip.label}
                       </button>
-                    </div>
+                    );
+                  })}
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {activeFormatChips.map((chip) => {
-                        const ChipIcon = chip.icon;
-                        const target = questions.find((q) => q.formatTag === chip.id)?.practiceIndex ?? 0;
-                        return (
-                          <button
-                            key={chip.id}
-                            type="button"
-                            onClick={() => handleStartPractice(target)}
-                            className="p-3 rounded-xl bg-white dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 text-left transition-all cursor-pointer group shadow-2xs"
-                          >
-                            <div className="flex items-center justify-between">
-                              <ChipIcon className="w-4 h-4 text-zinc-500 group-hover:text-blue-500 transition-colors" />
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 font-bold">
-                                {chip.count}
-                              </span>
-                            </div>
-                            <div className="text-xs font-bold text-zinc-900 dark:text-white mt-2 truncate">
-                              {chip.label}
-                            </div>
-                          </button>
-                        );
-                      })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("medium");
+                      router.push(
+                        `/exam?type=chapter&chapterId=${encodeURIComponent(
+                          chapterId
+                        )}&exam=${encodeURIComponent(examName)}&filter=recent&count=all`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/25 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Latest Shifts →</span>
+                  </button>
+                </div>
+
+                {/* Inline Contextual Sprint Banner when Wrong or Saved chip is active */}
+                {selectedAttemptStatus === "MISTAKE" && mistakeCount > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-between gap-3 flex-wrap">
+                    <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-300">
+                      {mistakeCount} Mistake{mistakeCount > 1 ? "s" : ""} in {chapterName}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/exam?mode=reattempt&source=chapter&chapterId=${encodeURIComponent(
+                          chapterId
+                        )}&exam=${encodeURIComponent(examName)}&filter=incorrect`}
+                        className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Practice &amp; Clear ({mistakeCount})</span>
+                      </Link>
+                      <Link
+                        href={`/exam?mode=reattempt&source=chapter&timed=1&chapterId=${encodeURIComponent(
+                          chapterId
+                        )}&exam=${encodeURIComponent(examName)}&filter=incorrect`}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black text-xs font-bold"
+                      >
+                        Timed Sprint
+                      </Link>
                     </div>
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* ───────────────────────────────────────────────────────────── */}
-            {/* VIEW E: TARGETED QUESTION FEED (BOOKMARKED / MISTAKES ONLY)   */}
-            {/* ───────────────────────────────────────────────────────────── */}
-            {showQuestionFeed && (
-              <>
-
-                {activeTab === "MISTAKES" && mistakeCount > 0 && (
-                  <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-between gap-3 flex-wrap">
-                    <div>
-                      <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300">
-                        {mistakeCount} Incorrect Attempt{mistakeCount > 1 ? "s" : ""} in {chapterName}
-                      </h3>
-                      <p className="text-xs text-rose-700/75 dark:text-rose-300/80">
-                        Launch an isolated mistake drill covering only your errors.
-                      </p>
+                {selectedAttemptStatus === "SAVED" && bookmarkedCount > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 flex-wrap">
+                    <span className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300">
+                      {bookmarkedCount} Saved PYQ{bookmarkedCount > 1 ? "s" : ""} in {chapterName}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/exam?mode=revision&chapterId=${encodeURIComponent(
+                          chapterId
+                        )}&exam=${encodeURIComponent(examName)}`}
+                        className="px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <Bookmark className="w-3 h-3" />
+                        <span>Practice Saved ({bookmarkedCount})</span>
+                      </Link>
+                      <Link
+                        href={`/revision?tab=saved&chapter=${encodeURIComponent(chapterName)}`}
+                        className="text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline px-2"
+                      >
+                        Revision Hub →
+                      </Link>
                     </div>
-                    <Link
-                      href={`/exam?mode=reattempt&exam=${encodeURIComponent(examName)}&chapter=${encodeURIComponent(chapterName)}`}
-                      className="px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Re-Attempt Errors →</span>
-                    </Link>
-                  </div>
-                )}
-
-                {activeTab === "BOOKMARKED" && bookmarkedCount > 0 && (
-                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 flex-wrap">
-                    <div>
-                      <h3 className="text-sm font-bold text-amber-800 dark:text-amber-300">
-                        {bookmarkedCount} Saved Question{bookmarkedCount > 1 ? "s" : ""} in Notebook
-                      </h3>
-                      <p className="text-xs text-amber-700/80 dark:text-amber-300/80">
-                        Manage tags and flashcard decks in Revision Vault.
-                      </p>
-                    </div>
-                    <Link
-                      href="/vault"
-                      className="px-4 py-2 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-                    >
-                      <Bookmark className="w-3.5 h-3.5" />
-                      <span>Open Vault →</span>
-                    </Link>
                   </div>
                 )}
 
@@ -1513,9 +1323,9 @@ export default function ChapterQuestionsView({
                     <div className="text-center py-14 px-4 space-y-2">
                       <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
                       <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                        {activeTab === "BOOKMARKED"
+                        {selectedAttemptStatus === "SAVED"
                           ? "No Saved Questions in This Chapter"
-                          : activeTab === "MISTAKES"
+                          : selectedAttemptStatus === "MISTAKE"
                           ? "Zero Recorded Mistakes Here!"
                           : "No Questions Match Current Filters"}
                       </h3>
@@ -1645,97 +1455,6 @@ export default function ChapterQuestionsView({
             )}
           </main>
         </div>
-
-        {/* ── NATIVE MOBILE CHAPTER BOTTOM NAVIGATION (MARKS APP PARITY) ───── */}
-        <nav
-          aria-label="Chapter Bottom Navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0b0d17]/95 backdrop-blur-2xl border-t border-black/[0.08] dark:border-white/[0.08] shadow-[0_-8px_30px_rgba(0,0,0,0.06)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 px-1.5 ui-chrome"
-        >
-          <div className="grid grid-cols-4 items-center max-w-lg mx-auto">
-            {/* 1. Test History */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("HISTORY");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`relative flex flex-col items-center justify-center py-1 min-h-[46px] w-full active:scale-95 transition-all ${
-                activeTab === "HISTORY" ? "text-blue-600 dark:text-blue-400 font-bold" : "text-zinc-500 dark:text-zinc-400"
-              }`}
-            >
-              <span className="relative">
-                <Award className="w-[19px] h-[19px]" />
-                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[8px] font-extrabold uppercase leading-none">
-                  NEW
-                </span>
-              </span>
-              <span className="text-[10px] mt-1 font-medium tracking-tight">Test History</span>
-            </button>
-
-            {/* 2. Analysis */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("OVERVIEW");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`relative flex flex-col items-center justify-center py-1 min-h-[46px] w-full active:scale-95 transition-all ${
-                activeTab === "OVERVIEW" ? "text-blue-600 dark:text-blue-400 font-bold" : "text-zinc-500 dark:text-zinc-400"
-              }`}
-            >
-              <BarChart2 className="w-[19px] h-[19px]" />
-              <span className="text-[10px] mt-1 font-medium tracking-tight">Analysis</span>
-            </button>
-
-            {/* 3. Bookmarks */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("BOOKMARKED");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`relative flex flex-col items-center justify-center py-1 min-h-[46px] w-full active:scale-95 transition-all ${
-                activeTab === "BOOKMARKED" ? "text-blue-600 dark:text-blue-400 font-bold" : "text-zinc-500 dark:text-zinc-400"
-              }`}
-            >
-              <span className="relative">
-                <Bookmark className="w-[19px] h-[19px]" />
-                {bookmarkedCount > 0 && (
-                  <span className="absolute -top-1 -right-2.5 px-1 rounded-full bg-blue-500 text-white font-mono text-[9px] font-bold leading-tight">
-                    {bookmarkedCount}
-                  </span>
-                )}
-              </span>
-              <span className="text-[10px] mt-1 font-medium tracking-tight">Bookmarks</span>
-            </button>
-
-            {/* 4. My Mistakes */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                setActiveTab("MISTAKES");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className={`relative flex flex-col items-center justify-center py-1 min-h-[46px] w-full active:scale-95 transition-all ${
-                activeTab === "MISTAKES" ? "text-blue-600 dark:text-blue-400 font-bold" : "text-zinc-500 dark:text-zinc-400"
-              }`}
-            >
-              <span className="relative">
-                <AlertTriangle className="w-[19px] h-[19px]" />
-                {mistakeCount > 0 && (
-                  <span className="absolute -top-1 -right-2.5 px-1 rounded-full bg-rose-500 text-white font-mono text-[9px] font-bold leading-tight">
-                    {mistakeCount}
-                  </span>
-                )}
-              </span>
-              <span className="text-[10px] mt-1 font-medium tracking-tight">My Mistakes</span>
-            </button>
-          </div>
-        </nav>
 
         {/* ── SPEED SOLUTION & DERIVATION DRAWER MODAL (GEMINI AI POWERED) ── */}
         {selectedSolutionQuestion && (

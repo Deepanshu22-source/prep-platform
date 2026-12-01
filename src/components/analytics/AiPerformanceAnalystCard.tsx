@@ -27,8 +27,25 @@ export default function AiPerformanceAnalystCard({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const cacheStorageKey = `pp_ai_perf_v2_${activeUserId}_${targetExam}`;
+
   const fetchReport = async (forceRefresh = false) => {
     if (!activeUserId) return;
+
+    if (!forceRefresh) {
+      try {
+        const cachedRaw = sessionStorage.getItem(cacheStorageKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw) as AiAnalystInsightPayload;
+          if (parsed && parsed.resolvedExamName) {
+            setReport(parsed);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {}
+    }
+
     if (forceRefresh) setRefreshing(true);
     else setLoading(true);
 
@@ -48,6 +65,9 @@ export default function AiPerformanceAnalystCard({
       const data = await res.json();
       if (data.success && data.report) {
         setReport(data.report);
+        try {
+          sessionStorage.setItem(cacheStorageKey, JSON.stringify(data.report));
+        } catch {}
       }
     } catch {
       // Fail gracefully without breaking analytics page
