@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
-import { evaluateAnswerCorrectness } from "@/lib/examUtils";
+import { evaluateAnswerCorrectness, sortFullPaperQuestions } from "@/lib/examUtils";
 import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord, cleanBarcodeNoise, cleanTrailingPaperCodes } from "@/lib/questionSanitizer";
@@ -270,20 +270,20 @@ async function fetchQuestionsFromDB(
   const validQuestions = questions.filter(rawQ => !isPseudoQuestion(rawQ.text));
 
   // 2. Sort questions in authentic exam sequence:
-  // For chapter & subject archives: strictly sort by Year Descending (2026, 2025, 2024...)
-  // Within the same year (or full exam mocks): sort by question number ascending (Q1, Q2, Q3...)
-  const sorted = validQuestions.sort((a, b) => {
-    if (isChapterOrSubject) {
-      const yearA = a.year ?? 0;
-      const yearB = b.year ?? 0;
-      if (yearA !== yearB) return yearB - yearA; // 2026 -> 2025 -> 2024 ...
-    }
+  // - For Full Exam Mocks: strictly group continuously by official exam subject sequence (Reasoning -> GA -> Quant -> English, etc.)
+  // - For Chapter & Subject archives: sort by Year Descending (2026 -> 2025 -> 2024...) then qNum/id
+  const sorted = !isChapterOrSubject
+    ? sortFullPaperQuestions(validQuestions, phase?.name || targetExam, isBoard)
+    : validQuestions.sort((a, b) => {
+        const yearA = a.year ?? 0;
+        const yearB = b.year ?? 0;
+        if (yearA !== yearB) return yearB - yearA;
 
-    const qNumA = (a.aiExplanation as any)?.qNum ?? (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
-    const qNumB = (b.aiExplanation as any)?.qNum ?? (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
-    if (qNumA !== qNumB) return qNumA - qNumB;
-    return a.id.localeCompare(b.id);
-  });
+        const qNumA = (a.aiExplanation as any)?.qNum ?? (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
+        const qNumB = (b.aiExplanation as any)?.qNum ?? (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
+        if (qNumA !== qNumB) return qNumA - qNumB;
+        return a.id.localeCompare(b.id);
+      });
 
   // 3. For Chapter and Subject practice archives:
   // If filter === "unique" (explicitly requested by PDF or toggle), deduplicate identical questions across paper sets.

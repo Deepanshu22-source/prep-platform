@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { Difficulty } from "@prisma/client";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
+import { sortFullPaperQuestions } from "@/lib/examUtils";
 
 export interface CustomExamOptions {
   userId?: string;
@@ -289,7 +290,10 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
       }
     }
 
-    const finalQuestions = questions.slice(0, limit);
+    let finalQuestions = questions.slice(0, limit);
+    if (mode === "exam") {
+      finalQuestions = sortFullPaperQuestions(finalQuestions, examPhase.name);
+    }
 
     // Generate Human-friendly title
     let titlePrefix = mode === "drill" ? "Custom Drill" : "Custom Mock";

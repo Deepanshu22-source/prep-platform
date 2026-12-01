@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
-import { evaluateAnswerCorrectness, cleanShiftLabel, formatExamShiftMetadata } from "@/lib/examUtils";
+import { evaluateAnswerCorrectness, cleanShiftLabel, formatExamShiftMetadata, getShortSectionName } from "@/lib/examUtils";
 import { getExamBenchmark, getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
@@ -86,6 +86,47 @@ function ExamEngineContent() {
   const [sessionToken] = useState<string>(() => "bsess_" + Math.random().toString(36).substring(2, 10));
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isMobilePaletteOpen, setIsMobilePaletteOpen] = useState(false);
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [paletteSectionKey, setPaletteSectionKey] = useState<string>("ALL");
+
+  // Contiguous subject sections computed deterministically from sorted questions
+  const examSections = React.useMemo(() => {
+    if (!questions || questions.length === 0) return [];
+    const groups: Array<{
+      key: string;
+      name: string;
+      shortName: string;
+      startIndex: number;
+      endIndex: number;
+      count: number;
+    }> = [];
+    questions.forEach((q, idx) => {
+      const subjName = q?.subject?.name || q?.chapter?.subject?.name || "General Section";
+      const last = groups[groups.length - 1];
+      if (last && last.name === subjName) {
+        last.endIndex = idx;
+        last.count += 1;
+      } else {
+        groups.push({
+          key: `${subjName}-${idx}`,
+          name: subjName,
+          shortName: getShortSectionName(subjName),
+          startIndex: idx,
+          endIndex: idx,
+          count: 1,
+        });
+      }
+    });
+    return groups;
+  }, [questions]);
+
+  const activeSection = React.useMemo(() => {
+    return (
+      examSections.find(
+        (sec) => currentIndex >= sec.startIndex && currentIndex <= sec.endIndex
+      ) || examSections[0] || null
+    );
+  }, [examSections, currentIndex]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -546,12 +587,13 @@ function ExamEngineContent() {
 
   const toggleReview = () => {
     const activeQ = questions[currentIndex];
+    if (!activeQ) return;
     setTelemetry((prev) => ({
       ...prev,
       [activeQ.id]: {
         ...prev[activeQ.id],
         isMarkedReview: !prev[activeQ.id].isMarkedReview,
-        status: prev[activeQ.id].selectedOption ? "REVIEW" : "REVIEW" // You can mark blank questions for review too
+        status: prev[activeQ.id].selectedOption ? "ATTEMPTED" : "UNATTEMPTED"
       }
     }));
   };
@@ -564,6 +606,11 @@ function ExamEngineContent() {
 
     if (isBoardExamActive && hasSubjective) {
       setIsBulkModalOpen(true);
+      return;
+    }
+
+    if (isTcsIonSimulation) {
+      setShowSubmitModal(true);
       return;
     }
 
@@ -1031,6 +1078,48 @@ function ExamEngineContent() {
               paperMode ? "text-zinc-700" : "text-zinc-300"
             }`}
           >
+            {examSections.length > 1 && (
+              <div
+                className={`rounded-2xl border overflow-hidden ${
+                  paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.08]"
+                }`}
+              >
+                <div
+                  className={`px-3.5 py-2 border-b text-[10px] font-mono font-bold uppercase tracking-wider flex items-center justify-between ${
+                    paperMode
+                      ? "bg-zinc-100 border-zinc-200 text-zinc-600"
+                      : "bg-white/[0.03] border-white/[0.08] text-zinc-400"
+                  }`}
+                >
+                  <span>Official Section Order</span>
+                  <span>Range</span>
+                </div>
+                <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                  {examSections.map((sec, idx) => (
+                    <div
+                      key={sec.key}
+                      className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span
+                        className={`font-semibold truncate ${
+                          paperMode ? "text-zinc-900" : "text-zinc-100"
+                        }`}
+                      >
+                        {idx + 1}. {sec.name}
+                      </span>
+                      <span
+                        className={`font-mono text-[11px] shrink-0 ${
+                          paperMode ? "text-zinc-600" : "text-zinc-400"
+                        }`}
+                      >
+                        Q{sec.startIndex + 1}–Q{sec.endIndex + 1} ({sec.count} Qs)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <p>
               1. Total duration of this examination is{" "}
               <strong className={`font-mono ${paperMode ? "text-zinc-950" : "text-white"}`}>
@@ -1310,6 +1399,63 @@ function ExamEngineContent() {
           </button>
         </div>
       </header>
+
+      {/* 1B. AUTHENTIC EXAM HALL SECTION SWITCHER BAR */}
+      {examSections.length > 1 && (
+        <div
+          className={`shrink-0 border-b px-3 sm:px-6 h-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
+            paperMode
+              ? "bg-[#F8F6F0] border-zinc-200/90 text-zinc-800"
+              : "bg-[#090C17] border-white/[0.08] text-zinc-200"
+          }`}
+        >
+          <span
+            className={`hidden sm:inline text-[10px] font-mono uppercase tracking-wider font-bold mr-1 shrink-0 ${
+              paperMode ? "text-zinc-500" : "text-zinc-400"
+            }`}
+          >
+            Sections:
+          </span>
+          {examSections.map((sec) => {
+            const isActiveSec = activeSection?.key === sec.key;
+            const answeredInSec = questions
+              .slice(sec.startIndex, sec.endIndex + 1)
+              .filter((q) => telemetry[q.id]?.status === "ATTEMPTED").length;
+            return (
+              <button
+                key={sec.key}
+                type="button"
+                title={`${sec.name} (Q${sec.startIndex + 1}–Q${sec.endIndex + 1})`}
+                onClick={() => navigateTo(sec.startIndex)}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer shrink-0 ${
+                  isActiveSec
+                    ? paperMode
+                      ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
+                      : "bg-emerald-500 text-zinc-950 border-emerald-400 font-bold shadow-xs"
+                    : paperMode
+                    ? "bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200"
+                    : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08]"
+                }`}
+              >
+                <span>{sec.shortName}</span>
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                    isActiveSec
+                      ? paperMode
+                        ? "bg-white/20 text-white"
+                        : "bg-black/20 text-zinc-950"
+                      : paperMode
+                      ? "bg-zinc-100 text-zinc-500"
+                      : "bg-white/[0.06] text-zinc-400"
+                  }`}
+                >
+                  {answeredInSec}/{sec.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* 2. LEFT MAIN SCREEN */}
@@ -1848,56 +1994,127 @@ function ExamEngineContent() {
             </div>
           </div>
 
-          {/* Grid */}
-          <div className="p-5 flex-1 overflow-y-auto custom-scrollbar">
-            <div className="grid grid-cols-5 gap-2.5">
-              {questions.map((q, idx) => {
-                const stat = telemetry[q.id];
-
-                let colorClass = paperMode
-                  ? "bg-zinc-100 border-zinc-300 text-zinc-700 hover:border-zinc-400"
-                  : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:border-white/20";
-                let indicator = null;
-
-                if (stat?.status === "ATTEMPTED") {
-                  colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm";
-                } else if (stat?.status === "UNATTEMPTED") {
-                  colorClass = paperMode
-                    ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
-                    : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
-                }
-
-                if (stat?.isMarkedReview) {
-                  colorClass = paperMode
-                    ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
-                    : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
-                  if (stat?.status === "ATTEMPTED") {
-                    indicator = (
-                      <div className="w-2.5 h-2.5 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />
-                    );
-                  }
-                }
-
-                const isCurrent = idx === currentIndex;
-
-                return (
-                  <button
-                    key={q.id}
-                    onClick={() => navigateTo(idx)}
-                    className={`relative w-10 h-10 flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all cursor-pointer border ${colorClass} ${
-                      isCurrent
-                        ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 z-10 ${
-                            paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
-                          }`
-                        : "hover:scale-105"
-                    }`}
-                  >
-                    {idx + 1}
-                    {indicator}
-                  </button>
-                );
-              })}
+          {/* Section Filter Tabs inside Desktop Palette */}
+          {examSections.length > 1 && (
+            <div
+              className={`px-3 py-2 border-b flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setPaletteSectionKey("ALL")}
+                className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold shrink-0 cursor-pointer ${
+                  paletteSectionKey === "ALL"
+                    ? paperMode
+                      ? "bg-zinc-900 text-white"
+                      : "bg-white text-zinc-950"
+                    : paperMode
+                    ? "text-zinc-600 hover:bg-zinc-200/60"
+                    : "text-zinc-400 hover:bg-white/[0.06]"
+                }`}
+              >
+                All ({questions.length})
+              </button>
+              {examSections.map((sec) => (
+                <button
+                  key={`desk-tab-${sec.key}`}
+                  type="button"
+                  onClick={() => setPaletteSectionKey(sec.key)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold shrink-0 cursor-pointer ${
+                    paletteSectionKey === sec.key
+                      ? paperMode
+                        ? "bg-zinc-900 text-white"
+                        : "bg-white text-zinc-950 font-bold"
+                      : paperMode
+                      ? "text-zinc-600 hover:bg-zinc-200/60"
+                      : "text-zinc-400 hover:bg-white/[0.06]"
+                  }`}
+                >
+                  {sec.shortName}
+                </button>
+              ))}
             </div>
+          )}
+
+          {/* Section-Grouped Question Grid */}
+          <div className="p-4 flex-1 overflow-y-auto custom-scrollbar space-y-4">
+            {(paletteSectionKey === "ALL"
+              ? examSections
+              : examSections.filter((s) => s.key === paletteSectionKey)
+            ).map((sec) => {
+              const secQuestions = questions.slice(sec.startIndex, sec.endIndex + 1);
+              const answeredInSec = secQuestions.filter(
+                (q) => telemetry[q.id]?.status === "ATTEMPTED"
+              ).length;
+              return (
+                <div key={`desk-grp-${sec.key}`} className="space-y-2">
+                  {examSections.length > 1 && (
+                    <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider">
+                      <span
+                        className={`font-bold truncate ${
+                          paperMode ? "text-zinc-700" : "text-zinc-300"
+                        }`}
+                      >
+                        {sec.shortName} (Q{sec.startIndex + 1}–{sec.endIndex + 1})
+                      </span>
+                      <span className={paperMode ? "text-zinc-500" : "text-zinc-400"}>
+                        {answeredInSec}/{sec.count}
+                      </span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-5 gap-2">
+                    {secQuestions.map((q, localIdx) => {
+                      const idx = sec.startIndex + localIdx;
+                      const stat = telemetry[q.id];
+
+                      let colorClass = paperMode
+                        ? "bg-zinc-100 border-zinc-300 text-zinc-700 hover:border-zinc-400"
+                        : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:border-white/20";
+                      let indicator = null;
+
+                      if (stat?.status === "ATTEMPTED") {
+                        colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm";
+                      } else if (stat?.status === "UNATTEMPTED") {
+                        colorClass = paperMode
+                          ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
+                          : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+                      }
+
+                      if (stat?.isMarkedReview) {
+                        colorClass = paperMode
+                          ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
+                          : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                        if (stat?.status === "ATTEMPTED") {
+                          indicator = (
+                            <div className="w-2.5 h-2.5 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />
+                          );
+                        }
+                      }
+
+                      const isCurrent = idx === currentIndex;
+
+                      return (
+                        <button
+                          key={q.id}
+                          onClick={() => navigateTo(idx)}
+                          className={`relative w-10 h-10 flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all cursor-pointer border ${colorClass} ${
+                            isCurrent
+                              ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 z-10 ${
+                                  paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
+                                }`
+                              : "hover:scale-105"
+                          }`}
+                        >
+                          {idx + 1}
+                          {indicator}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Legend */}
@@ -2026,59 +2243,130 @@ function ExamEngineContent() {
               </div>
             </div>
 
-            {/* Question Buttons Grid */}
-            <div className="p-4 overflow-y-auto max-h-[45vh] flex-1">
-              <div className="grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 gap-2.5">
-                {questions.map((q, idx) => {
-                  const stat = telemetry[q.id];
-                  let colorClass = paperMode
-                    ? "bg-zinc-100 border-zinc-300 text-zinc-700"
-                    : "bg-white/[0.04] border-white/[0.08] text-zinc-400";
-                  let indicator = null;
-
-                  if (stat?.status === "ATTEMPTED") {
-                    colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm";
-                  } else if (stat?.status === "UNATTEMPTED") {
-                    colorClass = paperMode
-                      ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
-                      : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
-                  }
-
-                  if (stat?.isMarkedReview) {
-                    colorClass = paperMode
-                      ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
-                      : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
-                    if (stat?.status === "ATTEMPTED") {
-                      indicator = (
-                        <div className="w-2 h-2 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />
-                      );
-                    }
-                  }
-
-                  const isCurrent = idx === currentIndex;
-
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => {
-                        navigateTo(idx);
-                        setIsMobilePaletteOpen(false);
-                      }}
-                      className={`relative h-11 flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all border ${colorClass} ${
-                        isCurrent
-                          ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 ${
-                              paperMode ? "ring-offset-white" : "ring-offset-[#0e101a]"
-                            }`
-                          : ""
-                      }`}
-                    >
-                      {idx + 1}
-                      {indicator}
-                    </button>
-                  );
-                })}
+            {/* Section Filter Strip inside Mobile Palette */}
+            {examSections.length > 1 && (
+              <div
+                className={`px-3 py-2 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 ${
+                  paperMode ? "bg-white border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPaletteSectionKey("ALL")}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold shrink-0 cursor-pointer ${
+                    paletteSectionKey === "ALL"
+                      ? paperMode
+                        ? "bg-zinc-900 text-white"
+                        : "bg-white text-zinc-950"
+                      : paperMode
+                      ? "bg-zinc-100 text-zinc-600"
+                      : "bg-white/[0.05] text-zinc-400"
+                  }`}
+                >
+                  All ({questions.length})
+                </button>
+                {examSections.map((sec) => (
+                  <button
+                    key={`mob-tab-${sec.key}`}
+                    type="button"
+                    onClick={() => setPaletteSectionKey(sec.key)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer ${
+                      paletteSectionKey === sec.key
+                        ? paperMode
+                          ? "bg-zinc-900 text-white"
+                          : "bg-white text-zinc-950 font-bold"
+                        : paperMode
+                        ? "bg-zinc-100 text-zinc-600"
+                        : "bg-white/[0.05] text-zinc-400"
+                    }`}
+                  >
+                    {sec.shortName}
+                  </button>
+                ))}
               </div>
+            )}
+
+            {/* Question Buttons Grid (Section-Grouped) */}
+            <div className="p-4 overflow-y-auto max-h-[45vh] flex-1 space-y-4">
+              {(paletteSectionKey === "ALL"
+                ? examSections
+                : examSections.filter((s) => s.key === paletteSectionKey)
+              ).map((sec) => {
+                const secQuestions = questions.slice(sec.startIndex, sec.endIndex + 1);
+                const answeredInSec = secQuestions.filter(
+                  (q) => telemetry[q.id]?.status === "ATTEMPTED"
+                ).length;
+                return (
+                  <div key={`mob-grp-${sec.key}`} className="space-y-2">
+                    {examSections.length > 1 && (
+                      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider">
+                        <span
+                          className={`font-bold truncate ${
+                            paperMode ? "text-zinc-700" : "text-zinc-300"
+                          }`}
+                        >
+                          {sec.name} (Q{sec.startIndex + 1}–{sec.endIndex + 1})
+                        </span>
+                        <span className={paperMode ? "text-zinc-500" : "text-zinc-400"}>
+                          {answeredInSec}/{sec.count}
+                        </span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 gap-2.5">
+                      {secQuestions.map((q, localIdx) => {
+                        const idx = sec.startIndex + localIdx;
+                        const stat = telemetry[q.id];
+                        let colorClass = paperMode
+                          ? "bg-zinc-100 border-zinc-300 text-zinc-700"
+                          : "bg-white/[0.04] border-white/[0.08] text-zinc-400";
+                        let indicator = null;
+
+                        if (stat?.status === "ATTEMPTED") {
+                          colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm";
+                        } else if (stat?.status === "UNATTEMPTED") {
+                          colorClass = paperMode
+                            ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
+                            : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+                        }
+
+                        if (stat?.isMarkedReview) {
+                          colorClass = paperMode
+                            ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
+                            : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                          if (stat?.status === "ATTEMPTED") {
+                            indicator = (
+                              <div className="w-2 h-2 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />
+                            );
+                          }
+                        }
+
+                        const isCurrent = idx === currentIndex;
+
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => {
+                              navigateTo(idx);
+                              setIsMobilePaletteOpen(false);
+                            }}
+                            className={`relative h-11 flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all border ${colorClass} ${
+                              isCurrent
+                                ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 ${
+                                    paperMode ? "ring-offset-white" : "ring-offset-[#0e101a]"
+                                  }`
+                                : ""
+                            }`}
+                          >
+                            {idx + 1}
+                            {indicator}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Submit Action */}
@@ -2107,6 +2395,126 @@ function ExamEngineContent() {
                 className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl shadow-lg shadow-emerald-500/20 text-xs tracking-wider uppercase transition-all"
               >
                 Submit Test
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. OFFICIAL CBT PRE-SUBMIT SECTION SUMMARY MODAL */}
+      {showSubmitModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150">
+          <div
+            className={`max-w-lg w-full rounded-3xl border shadow-2xl overflow-hidden ${
+              paperMode
+                ? "bg-white border-zinc-200 text-zinc-900"
+                : "bg-[#11131D] border-white/[0.12] text-zinc-100"
+            }`}
+          >
+            <div
+              className={`px-5 py-4 border-b flex items-center justify-between gap-3 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.03] border-white/[0.08]"
+              }`}
+            >
+              <div>
+                <h3 className={`text-base font-bold ${paperMode ? "text-zinc-950" : "text-white"}`}>
+                  Exam Submission Summary
+                </h3>
+                <p className={`text-[11px] font-mono ${paperMode ? "text-zinc-500" : "text-zinc-400"}`}>
+                  Time Remaining: {formatCountdown(remainingSeconds)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className={`p-1.5 rounded-full cursor-pointer ${
+                  paperMode ? "text-zinc-500 hover:bg-zinc-200" : "text-zinc-400 hover:bg-white/[0.08]"
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
+              <div
+                className={`rounded-2xl border overflow-hidden ${
+                  paperMode ? "border-zinc-200" : "border-white/[0.08]"
+                }`}
+              >
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr
+                      className={`text-[10px] font-mono uppercase border-b ${
+                        paperMode
+                          ? "bg-zinc-100 border-zinc-200 text-zinc-600"
+                          : "bg-white/[0.04] border-white/[0.08] text-zinc-400"
+                      }`}
+                    >
+                      <th className="py-2 px-3">Section</th>
+                      <th className="py-2 px-2 text-center">Qs</th>
+                      <th className="py-2 px-2 text-center text-emerald-500">Ans</th>
+                      <th className="py-2 px-2 text-center text-rose-500">Skip</th>
+                      <th className="py-2 px-2 text-center text-amber-500">Rev</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                    {examSections.map((sec) => {
+                      const secQs = questions.slice(sec.startIndex, sec.endIndex + 1);
+                      const ans = secQs.filter((q) => telemetry[q.id]?.status === "ATTEMPTED").length;
+                      const rev = secQs.filter((q) => telemetry[q.id]?.isMarkedReview).length;
+                      const unans = sec.count - ans;
+                      return (
+                        <tr key={`sum-${sec.key}`}>
+                          <td className="py-2.5 px-3 font-semibold truncate max-w-[150px]">
+                            {sec.shortName}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono">{sec.count}</td>
+                          <td className="py-2.5 px-2 text-center font-mono font-bold text-emerald-500">
+                            {ans}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono text-zinc-400">
+                            {unans}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono text-amber-500">
+                            {rev}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className={`text-xs leading-relaxed ${paperMode ? "text-zinc-600" : "text-zinc-400"}`}>
+                Once submitted, your responses will be locked and evaluated with official negative marking and All-India pacing diagnostics.
+              </p>
+            </div>
+
+            <div
+              className={`px-5 py-4 border-t flex items-center gap-3 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-black/40 border-white/[0.08]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setShowSubmitModal(false)}
+                className={`flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  paperMode
+                    ? "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+                    : "border-white/15 text-zinc-300 hover:text-white"
+                }`}
+              >
+                Back to Exam
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSubmitModal(false);
+                  executeFinalSubmit();
+                }}
+                className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-2.5 rounded-xl shadow-lg shadow-emerald-500/20 text-xs uppercase tracking-wider cursor-pointer"
+              >
+                Confirm Submit →
               </button>
             </div>
           </div>

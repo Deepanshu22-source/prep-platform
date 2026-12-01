@@ -299,3 +299,214 @@ export function formatExamShiftMetadata(
   if (y && exam) return `${exam} ${y}`;
   return exam || y || "";
 }
+
+/**
+ * Returns the authentic section sequence index for a subject in a given exam
+ * so Full Mock questions are always grouped continuously subject-by-subject in official order.
+ */
+export function getOfficialSubjectOrderRank(
+  examName: string = "",
+  subjectName: string = ""
+): number {
+  const e = examName.toLowerCase();
+  const s = subjectName.toLowerCase();
+
+  // 1. JEE Main: Physics -> Chemistry -> Mathematics
+  if (e.includes("jee")) {
+    if (s.includes("phys")) return 1;
+    if (s.includes("chem")) return 2;
+    if (s.includes("math")) return 3;
+    return 99;
+  }
+
+  // 2. NEET UG: Physics -> Chemistry -> Botany -> Zoology (or Biology)
+  if (e.includes("neet")) {
+    if (s.includes("phys")) return 1;
+    if (s.includes("chem")) return 2;
+    if (s.includes("botan")) return 3;
+    if (s.includes("zool")) return 4;
+    if (s.includes("bio")) return 5;
+    return 99;
+  }
+
+  // 3. BITSAT: Physics -> Chemistry -> English -> Logical Reasoning -> Mathematics
+  if (e.includes("bitsat")) {
+    if (s.includes("phys")) return 1;
+    if (s.includes("chem")) return 2;
+    if (s.includes("eng")) return 3;
+    if (s.includes("reason") || s.includes("logic")) return 4;
+    if (s.includes("math")) return 5;
+    return 99;
+  }
+
+  // 4. SSC Tier 2: Maths -> Reasoning -> English -> General Awareness -> Computer -> Stats/Finance
+  if (e.includes("ssc") && (e.includes("tier 2") || e.includes("tier-2"))) {
+    if (s.includes("math") || s.includes("quant")) return 1;
+    if (s.includes("reason") || s.includes("intelligence")) return 2;
+    if (s.includes("eng")) return 3;
+    if (s.includes("aware") || s.includes("general knowledge")) return 4;
+    if (s.includes("computer")) return 5;
+    if (s.includes("stat")) return 6;
+    if (s.includes("financ") || s.includes("econ")) return 7;
+    return 99;
+  }
+
+  // 5. SSC Tier 1 / CPO / MTS / GD / Stenographer: Reasoning -> General Awareness -> Quant -> English -> Hindi
+  if (
+    e.includes("ssc") ||
+    e.includes("mts") ||
+    e.includes("gd") ||
+    e.includes("chsl") ||
+    e.includes("cpo") ||
+    e.includes("stenographer")
+  ) {
+    if (s.includes("reason") || s.includes("intelligence")) return 1;
+    if (s.includes("aware") || s.includes("knowledge") || s.includes("gs")) return 2;
+    if (s.includes("quant") || s.includes("math") || s.includes("numerical") || s.includes("arith")) return 3;
+    if (s.includes("eng")) return 4;
+    if (s.includes("hindi") || s.includes("हिंदी")) return 5;
+    return 99;
+  }
+
+  // 6. RRB PO / RRB Clerk Prelims: Reasoning -> Numerical/Quant
+  if ((e.includes("rrb po") || e.includes("rrb clerk")) && e.includes("prelim")) {
+    if (s.includes("reason")) return 1;
+    if (s.includes("quant") || s.includes("numerical")) return 2;
+    if (s.includes("eng")) return 3;
+    return 99;
+  }
+
+  // 7. Banking Mains (IBPS/SBI/RBI/RRB PO/Clerk): Reasoning -> Quant/DI -> General/Banking Awareness -> English -> Computer
+  if (
+    (e.includes("ibps") || e.includes("sbi") || e.includes("rbi") || e.includes("rrb po") || e.includes("rrb clerk")) &&
+    e.includes("main")
+  ) {
+    if (s.includes("reason")) return 1;
+    if (s.includes("quant") || s.includes("numerical") || s.includes("data analysis")) return 2;
+    if (s.includes("aware") || s.includes("economy") || s.includes("banking") || s.includes("knowledge")) return 3;
+    if (s.includes("eng")) return 4;
+    if (s.includes("computer")) return 5;
+    return 99;
+  }
+
+  // 8. Banking Prelims (IBPS/SBI/RBI): English -> Quant/Numerical -> Reasoning
+  if (
+    e.includes("ibps") ||
+    e.includes("sbi") ||
+    e.includes("rbi") ||
+    e.includes("clerk") ||
+    /\bpo\b/.test(e)
+  ) {
+    if (s.includes("eng")) return 1;
+    if (s.includes("quant") || s.includes("numerical")) return 2;
+    if (s.includes("reason")) return 3;
+    return 99;
+  }
+
+  // 9. Railway (RRB NTPC / Group D / ALP): Mathematics -> Reasoning -> General Science -> General Awareness
+  if (e.includes("rrb") || e.includes("railway") || e.includes("ntpc") || e.includes("group d") || e.includes("alp")) {
+    if (s.includes("math") || s.includes("quant") || s.includes("arith")) return 1;
+    if (s.includes("reason") || s.includes("intelligence")) return 2;
+    if (s.includes("science")) return 3;
+    if (s.includes("aware") || s.includes("current")) return 4;
+    return 99;
+  }
+
+  // 10. NDA GAT
+  if (e.includes("nda")) {
+    if (s.includes("eng")) return 1;
+    if (s.includes("phys")) return 2;
+    if (s.includes("chem")) return 3;
+    if (s.includes("science")) return 4;
+    if (s.includes("hist")) return 5;
+    if (s.includes("geo")) return 6;
+    if (s.includes("current")) return 7;
+    return 99;
+  }
+
+  return 50;
+}
+
+/**
+ * Compact mobile-friendly display label for official exam section tabs.
+ */
+export function getShortSectionName(subjectName: string = ""): string {
+  const s = subjectName.trim();
+  const l = s.toLowerCase();
+  if (!s) return "Section";
+  if (l.includes("intelligence") || l.includes("reasoning")) return "Reasoning";
+  if (l.includes("quantitative") || l.includes("mathematical") || l.includes("numerical") || l.includes("data analysis")) return "Quant";
+  if (l.includes("general science") || l === "science") return "Science";
+  if (l.includes("financial") || l.includes("banking") || l.includes("aware") || l.includes("knowledge") || l.includes("current")) return "GK / GA";
+  if (l.includes("english")) return "English";
+  if (l.includes("hindi") || l.includes("हिंदी")) return "Hindi";
+  if (l.includes("computer")) return "Computer";
+  if (l.includes("statistic")) return "Statistics";
+  if (l.includes("financ") || l.includes("econ")) return "Finance & Eco";
+  return s.length > 18 ? `${s.slice(0, 16)}…` : s;
+}
+
+/**
+ * Groups and sorts Full Mock / Custom Mock questions strictly into contiguous official subject sections:
+ * 1) Official subject sequence per exam (e.g. Reasoning -> GA -> Quant -> English for SSC CGL; Physics -> Chem -> Maths for JEE)
+ * 2) Section A MCQ before Section B Numerical / Subjective (or marks ascending for CBSE Boards)
+ * 3) Shared reading comprehension / DI passages kept together sequentially
+ * 4) Question number (if available) -> chapter -> deterministic id
+ */
+export function sortFullPaperQuestions<T extends Record<string, any>>(
+  questions: T[],
+  examName: string,
+  isBoard: boolean = false
+): T[] {
+  if (!questions || questions.length <= 1) return questions;
+
+  // Map each unique non-empty passage within a subject to its first-seen index so RC sets stay contiguous
+  const passageGroupKey = (q: T) => {
+    const subj = q.subject?.name || q.chapter?.subject?.name || "General";
+    const p = typeof q.passage === "string" ? q.passage.trim().slice(0, 120) : "";
+    return p ? `${subj}::${p}` : "";
+  };
+
+  return [...questions].sort((a, b) => {
+    const subjA = a.subject?.name || a.chapter?.subject?.name || "General";
+    const subjB = b.subject?.name || b.chapter?.subject?.name || "General";
+
+    const rankA = getOfficialSubjectOrderRank(examName, subjA);
+    const rankB = getOfficialSubjectOrderRank(examName, subjB);
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (subjA !== subjB) return subjA.localeCompare(subjB);
+
+    // Within same subject: keep board sections (1m -> 2m -> 3m -> 4m -> 5m) or JEE/Exam MCQ -> NUMERICAL
+    const typeRank = (q: T) => (q.type === "MCQ" ? 0 : q.type === "NUMERICAL" ? 1 : 2);
+    const tA = typeRank(a);
+    const tB = typeRank(b);
+    if (tA !== tB) return tA - tB;
+
+    if (isBoard) {
+      const mA = Number((a.aiExplanation as any)?.marks ?? a.marks ?? 99);
+      const mB = Number((b.aiExplanation as any)?.marks ?? b.marks ?? 99);
+      if (mA !== mB) return mA - mB;
+    }
+
+    const qNumA = (a.aiExplanation as any)?.qNum ?? (a.id?.match?.(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 99999);
+    const qNumB = (b.aiExplanation as any)?.qNum ?? (b.id?.match?.(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 99999);
+    if (qNumA !== qNumB) return qNumA - qNumB;
+
+    // Keep passage-based questions adjacent inside the subject
+    const pKeyA = passageGroupKey(a);
+    const pKeyB = passageGroupKey(b);
+    if (pKeyA !== pKeyB) {
+      if (!pKeyA) return -1;
+      if (!pKeyB) return 1;
+      return pKeyA.localeCompare(pKeyB);
+    }
+
+    // Group neatly by chapter within subject so topics stay coherent, fallback deterministic id
+    const chA = a.chapter?.name || "";
+    const chB = b.chapter?.name || "";
+    if (chA !== chB) return chA.localeCompare(chB);
+
+    return String(a.id || "").localeCompare(String(b.id || ""));
+  });
+}
