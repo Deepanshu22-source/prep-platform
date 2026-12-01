@@ -1,11 +1,13 @@
 "use client";
 
 import React, { Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Sparkles,
-  Send,
+  ArrowUp,
+  ArrowUpRight,
   BookOpen,
   HelpCircle,
   Target,
@@ -18,7 +20,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   MessageSquare,
-  Globe,
   Loader2,
   X,
 } from "lucide-react";
@@ -63,37 +64,21 @@ interface ConversationSummary {
 const MODE_OPTIONS: Array<{
   id: TutorMode;
   label: string;
-  mobileLabel: string;
-  shortDesc: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  {
-    id: "TEACH",
-    label: "Teach Topic",
-    mobileLabel: "Teach",
-    shortDesc: "Concept + Formula + Solved PYQ",
-    icon: BookOpen,
-  },
-  {
-    id: "EXPLAIN_PYQ",
-    label: "Explain PYQ",
-    mobileLabel: "Explain PYQ",
-    shortDesc: "30s Shortcut + Mistake Diagnosis",
-    icon: HelpCircle,
-  },
-  {
-    id: "PRACTICE",
-    label: "Practice Coach",
-    mobileLabel: "Practice",
-    shortDesc: "Interactive Socratic PYQ Drill",
-    icon: Target,
-  },
+  { id: "TEACH", label: "Teach", icon: BookOpen },
+  { id: "EXPLAIN_PYQ", label: "Explain", icon: HelpCircle },
+  { id: "PRACTICE", label: "Quiz Me", icon: Target },
 ];
 
-const LANGUAGE_OPTIONS: Array<{ id: TutorLanguage; label: string; mobileLabel: string }> = [
-  { id: "English", label: "English", mobileLabel: "EN" },
-  { id: "Hindi", label: "हिंदी", mobileLabel: "हिं" },
-  { id: "Hinglish", label: "Hinglish", mobileLabel: "Hinglish" },
+const LANGUAGE_OPTIONS: Array<{
+  id: TutorLanguage;
+  shortLabel: string;
+  fullLabel: string;
+}> = [
+  { id: "English", shortLabel: "EN", fullLabel: "English" },
+  { id: "Hindi", shortLabel: "हिं", fullLabel: "हिंदी" },
+  { id: "Hinglish", shortLabel: "Hinglish", fullLabel: "Hinglish" },
 ];
 
 const ISSUE_REASONS = [
@@ -125,6 +110,7 @@ function TutorWorkspaceInner() {
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -141,8 +127,8 @@ function TutorWorkspaceInner() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const autoTriggeredKeyRef = useRef<string>("");
 
-  // Load saved language preference
   useEffect(() => {
+    setMounted(true);
     try {
       const savedLang = localStorage.getItem("pp_ai_lang") as TutorLanguage | null;
       if (savedLang && ["English", "Hindi", "Hinglish"].includes(savedLang)) {
@@ -158,7 +144,6 @@ function TutorWorkspaceInner() {
     } catch {}
   };
 
-  // Load conversation list & quota
   useEffect(() => {
     if (!activeUserId) return;
     let cancelled = false;
@@ -181,9 +166,10 @@ function TutorWorkspaceInner() {
     };
   }, [activeUserId]);
 
-  // Scroll to newest turn
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (messages.length > 0 || sending) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
   }, [messages.length, sending]);
 
   const sendTutorQuery = async (opts: {
@@ -267,7 +253,6 @@ function TutorWorkspaceInner() {
         ];
       });
 
-      // Refresh recent conversation list silently
       if (activeUserId) {
         fetch(`/api/ai/tutor?guestId=${encodeURIComponent(activeUserId)}`, {
           headers: { "x-guest-uid": activeUserId },
@@ -288,7 +273,6 @@ function TutorWorkspaceInner() {
     }
   };
 
-  // Auto-run deep links from Results ("Ask AI Tutor") or Study Plan / Analyst ("Learn Topic")
   useEffect(() => {
     if (!activeUserId) return;
     const key = `${initialQuestionId}::${initialTopic}`;
@@ -383,250 +367,237 @@ function TutorWorkspaceInner() {
     } catch {}
   };
 
-  const starterPrompts =
+  const starterChips =
     mode === "PRACTICE"
       ? [
-          `Quiz me with 1 high-weightage PYQ for ${targetExam}`,
-          `Give me a tricky Quantitative / Maths PYQ and test my speed`,
-          `Start an interactive 3-question drill on my exam's core topics`,
+          {
+            badge: "🎯 Quiz",
+            label: "Quiz me with 1 high-weightage PYQ",
+            prompt: `Quiz me with 1 high-weightage official PYQ for ${targetExam}`,
+          },
+          {
+            badge: "⚡ Speed",
+            label: "Give me a tricky Quant / Maths PYQ",
+            prompt: `Give me a tricky Quantitative / Maths PYQ for ${targetExam} and test my speed`,
+          },
+          {
+            badge: "🔥 Sprint",
+            label: "Start a 3-question rapid topic drill",
+            prompt: `Start an interactive 3-question PYQ drill on core topics of ${targetExam}`,
+          },
         ]
       : mode === "EXPLAIN_PYQ"
       ? [
-          `Show me the fastest 30-second shortcut for Successive Discount PYQs`,
-          `How do toppers avoid negative marks in Assertion-Reason questions?`,
-          `Break down a recent ${targetExam} PYQ step by step`,
+          {
+            badge: "⚡ 30s Trick",
+            label: "Successive discount PYQ shortcut",
+            prompt: `Show me the fastest 30-second shortcut for Successive Discount PYQs in ${targetExam}`,
+          },
+          {
+            badge: "🛡️ Trap Fix",
+            label: "Avoid negative marks in tricky options",
+            prompt: `How do toppers avoid negative marks and option traps in ${targetExam}?`,
+          },
+          {
+            badge: "📐 Step-by-Step",
+            label: "Solve 1 recent PYQ from scratch",
+            prompt: `Pick 1 recent ${targetExam} PYQ and break it down step by step`,
+          },
         ]
       : [
-          `Teach me the highest-scoring concept in ${targetExam} with a real PYQ`,
-          `Explain Time, Speed & Distance ratios with a 30-sec exam shortcut`,
-          `मुझे ${targetExam} के महत्वपूर्ण सूत्र और PYQ ट्रिक समझाओ`,
+          {
+            badge: "⚡ High-Yield",
+            label: "Teach #1 scoring topic with a real PYQ",
+            prompt: `Teach me a high-scoring concept in ${targetExam} with key formulas and a real PYQ`,
+          },
+          {
+            badge: "📐 Shortcut",
+            label: "Time, Speed & Distance ratio method",
+            prompt: `Explain Time, Speed & Distance ratios with a 30-second exam shortcut and PYQ`,
+          },
+          {
+            badge: "🇮🇳 हिंदी",
+            label: "महत्वपूर्ण सूत्र और PYQ ट्रिक समझाओ",
+            prompt: `मुझे ${targetExam} के महत्वपूर्ण सूत्र और PYQ शॉर्टकट ट्रिक सरल हिंदी में समझाओ`,
+          },
         ];
 
   return (
-    <div className="w-full max-w-6xl mx-auto pb-4">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* ── DESKTOP CONVERSATION HISTORY RAIL (lg+) ── */}
-        <aside className="hidden lg:flex lg:col-span-3 flex-col rounded-2xl bg-white dark:bg-[#10121C] border border-zinc-200/80 dark:border-white/[0.08] p-3.5 h-[calc(100vh-7.5rem)] sticky top-20">
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-[0.98]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Doubt / Topic</span>
-          </button>
+    <div className="flex-1 min-h-0 h-full w-full max-w-6xl mx-auto flex lg:gap-4 overflow-hidden">
+      {/* ── DESKTOP HISTORY SIDEBAR (lg+) ── */}
+      <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col rounded-2xl bg-zinc-50/90 dark:bg-[#10121C] border border-zinc-200/80 dark:border-white/[0.08] p-3.5 h-full">
+        <button
+          type="button"
+          onClick={handleNewChat}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer active:scale-[0.98]"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Chat</span>
+        </button>
 
-          <div className="mt-4 mb-2 px-1 flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-              Recent Sessions
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400">
-              {conversations.length}
-            </span>
-          </div>
+        <div className="mt-4 mb-2 px-1 flex items-center justify-between">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+            Recent Threads
+          </span>
+          <span className="text-[10px] font-mono text-zinc-400">
+            {conversations.length}
+          </span>
+        </div>
 
-          <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
-            {conversations.length === 0 ? (
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 px-2 py-6 text-center leading-relaxed">
-                Your grounded PYQ study threads will appear here.
-              </div>
-            ) : (
-              conversations.map((c) => {
-                const active = c.id === conversationId;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleLoadConversation(c.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
-                      active
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
-                        : "bg-transparent border-transparent hover:bg-zinc-100 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300"
-                    }`}
-                  >
-                    <p className="text-xs font-semibold truncate">{c.title}</p>
-                    <div className="flex items-center gap-1.5 mt-1 text-[10px] font-mono text-zinc-400">
-                      <span className="truncate">{c.mode}</span>
-                      <span>•</span>
-                      <span>{c.language}</span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {quota && (
-            <div className="pt-3 mt-2 border-t border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-              <span>Daily AI Quota</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                {quota.remaining}/{quota.dailyLimit} left
-              </span>
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5">
+          {conversations.length === 0 ? (
+            <div className="text-xs text-zinc-500 dark:text-zinc-400 px-2 py-6 text-center leading-relaxed">
+              Your saved PYQ study sessions will appear here.
             </div>
-          )}
-        </aside>
-
-        {/* ── MAIN AI TUTOR CHAT WORKSPACE ── */}
-        <section className="lg:col-span-9 flex flex-col rounded-2xl bg-white dark:bg-[#10121C] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs min-h-[calc(100vh-9.5rem)] lg:h-[calc(100vh-7.5rem)] overflow-hidden">
-          {/* Top Bar */}
-          <div className="px-3.5 sm:px-5 py-3 border-b border-zinc-200/80 dark:border-white/[0.08] flex flex-col gap-2.5 bg-zinc-50/70 dark:bg-white/[0.02]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {(initialQuestionId || initialTopic) && (
-                  <button
-                    type="button"
-                    onClick={() => router.back()}
-                    className="p-1.5 rounded-lg bg-zinc-200/70 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-300/70 transition-colors cursor-pointer shrink-0"
-                    title="Go Back"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                )}
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white truncate">
-                      AI Exam Tutor
-                    </h1>
-                    <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                      262K PYQ Grounded
-                    </span>
+          ) : (
+            conversations.map((c) => {
+              const active = c.id === conversationId;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleLoadConversation(c.id)}
+                  className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                    active
+                      ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
+                      : "bg-transparent border-transparent hover:bg-zinc-200/60 dark:hover:bg-white/[0.05] text-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  <p className="text-xs font-semibold truncate">{c.title}</p>
+                  <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-zinc-400">
+                    <span className="truncate">{c.mode}</span>
+                    <span>•</span>
+                    <span>{c.language}</span>
                   </div>
-                  <p className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                    Target: <strong className="text-zinc-700 dark:text-zinc-200">{targetExam}</strong>
-                  </p>
-                </div>
-              </div>
-
-              {/* Mobile History + New Chat + Language */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                {/* Language Segmented Selector */}
-                <div className="flex items-center bg-zinc-200/70 dark:bg-white/[0.06] p-0.5 rounded-lg border border-zinc-300/60 dark:border-white/[0.08]">
-                  {LANGUAGE_OPTIONS.map((lang) => (
-                    <button
-                      key={lang.id}
-                      type="button"
-                      onClick={() => handleSelectLanguage(lang.id)}
-                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                        language === lang.id
-                          ? "bg-white dark:bg-emerald-500 text-zinc-950 dark:text-zinc-950 shadow-2xs font-bold"
-                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                      }`}
-                    >
-                      <span className="sm:hidden">{lang.mobileLabel}</span>
-                      <span className="hidden sm:inline">{lang.label}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleNewChat}
-                  aria-label="Start new chat"
-                  className="lg:hidden p-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
                 </button>
+              );
+            })
+          )}
+        </div>
 
-                <button
-                  type="button"
-                  onClick={() => setHistoryOpen(true)}
-                  aria-label="Open chat history"
-                  className="lg:hidden p-2 rounded-lg bg-zinc-200/70 dark:bg-white/[0.08] text-zinc-700 dark:text-zinc-200 cursor-pointer"
-                >
-                  <History className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+        {quota && (
+          <div className="pt-3 mt-2 border-t border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+            <span>Daily Quota</span>
+            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+              {quota.remaining}/{quota.dailyLimit} left
+            </span>
+          </div>
+        )}
+      </aside>
 
-            {/* 3 Pedagogical Mode Pills */}
-            <div className="grid grid-cols-3 gap-1.5">
-              {MODE_OPTIONS.map((m) => {
-                const Icon = m.icon;
-                const active = mode === m.id;
+      {/* ── EDGE-TO-EDGE MOBILE / CLEAN CARD DESKTOP CHAT CANVAS ── */}
+      <section className="flex-1 min-h-0 h-full flex flex-col bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] lg:rounded-2xl lg:border lg:border-zinc-200/80 lg:dark:border-white/[0.08] overflow-hidden">
+        {/* 1. Single Slim Top Sub-Bar (Zero Truncation even at 320px–360px) */}
+        <div className="shrink-0 h-11 px-3 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {initialQuestionId || initialTopic ? (
+              <button
+                type="button"
+                onClick={() => router.back()}
+                aria-label="Go back"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                aria-label="Open chat history"
+                className="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+              >
+                <History className="w-4 h-4" />
+              </button>
+            )}
+
+            <h1 className="text-[15px] font-bold tracking-tight text-zinc-900 dark:text-white whitespace-nowrap">
+              AI Tutor
+            </h1>
+
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+              262K PYQ Grounded
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Compact Language Pill */}
+            <div className="flex items-center bg-zinc-100 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
+              {LANGUAGE_OPTIONS.map((lang) => {
+                const active = language === lang.id;
                 return (
                   <button
-                    key={m.id}
+                    key={lang.id}
                     type="button"
-                    onClick={() => setMode(m.id)}
-                    className={`flex items-center justify-center sm:justify-start gap-1.5 px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    onClick={() => handleSelectLanguage(lang.id)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] transition-all cursor-pointer ${
                       active
-                        ? "bg-emerald-500/12 dark:bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
-                        : "bg-white dark:bg-[#141724] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                        ? "bg-white dark:bg-emerald-500 text-zinc-950 dark:text-zinc-950 font-bold shadow-2xs"
+                        : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <div className="min-w-0">
-                      <span className="sm:hidden text-[11px] block truncate leading-tight">
-                        {m.mobileLabel}
-                      </span>
-                      <span className="hidden sm:block text-xs truncate leading-tight">
-                        {m.label}
-                      </span>
-                      <span className="hidden md:block text-[10px] font-normal text-zinc-500 dark:text-zinc-400 truncate">
-                        {m.shortDesc}
-                      </span>
-                    </div>
+                    <span className="sm:hidden">{lang.shortLabel}</span>
+                    <span className="hidden sm:inline">{lang.fullLabel}</span>
                   </button>
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              onClick={handleNewChat}
+              aria-label="Start new chat"
+              title="New Chat"
+              className="lg:hidden w-8 h-8 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
           </div>
+        </div>
 
-          {/* Messages Scroll Viewport */}
-          <div className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4">
-            {messages.length === 0 && !sending ? (
-              <div className="h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto py-8 space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                  <Sparkles className="w-6 h-6" />
-                </div>
-                <div className="space-y-1.5">
-                  <h2 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-white">
-                    Personal PYQ-Grounded AI Tutor
-                  </h2>
-                  <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                    Every concept, shortcut, and example is anchored to verified Previous Year Questions from{" "}
-                    <strong className="text-zinc-900 dark:text-zinc-200">{targetExam}</strong>{" "}
-                    in <strong>{language}</strong>.
-                  </p>
-                </div>
-
-                <div className="w-full space-y-2">
-                  <p className="text-[10px] font-mono uppercase tracking-wider font-bold text-zinc-400">
-                    Try a 1-tap starter prompt
-                  </p>
-                  <div className="grid grid-cols-1 gap-2">
-                    {starterPrompts.map((prompt, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => sendTutorQuery({ text: prompt })}
-                        className="w-full text-left px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-[#151826] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/35 text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 font-medium transition-all flex items-center justify-between gap-2 cursor-pointer"
-                      >
-                        <span className="line-clamp-2">{prompt}</span>
-                        <Send className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Official Answer Key Locked
+        {/* 2. Scrollable Conversation / Minimalist Empty State */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4">
+          {messages.length === 0 && !sending ? (
+            <div className="min-h-full flex flex-col justify-center max-w-md mx-auto py-2 space-y-5">
+              <div className="text-center space-y-1">
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                  What should we solve?
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Official PYQ-grounded tutor for{" "}
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                    {targetExam}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Globe className="w-3.5 h-3.5 text-sky-500" /> English • हिंदी • Hinglish
-                  </span>
-                </div>
+                </p>
               </div>
-            ) : (
-              messages.map((msg) => {
+
+              <div className="space-y-2">
+                {starterChips.map((chip, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => sendTutorQuery({ text: chip.prompt })}
+                    className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
+                        {chip.badge}
+                      </span>
+                      <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                        {chip.label}
+                      </span>
+                    </div>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6 pb-2">
+              {messages.map((msg) => {
                 if (msg.role === "user") {
                   return (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[86%] sm:max-w-[75%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-sm leading-relaxed shadow-2xs">
+                      <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-[14.5px] leading-relaxed">
                         {msg.content}
                       </div>
                     </div>
@@ -637,333 +608,336 @@ function TutorWorkspaceInner() {
                 const isSourcesOpen = Boolean(expandedSources[msg.id]);
 
                 return (
-                  <div key={msg.id} className="flex justify-start">
-                    <div className="w-full max-w-[96%] sm:max-w-[90%] rounded-2xl rounded-tl-sm p-4 bg-zinc-50/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.08] space-y-3.5">
-                      {/* Grounding Indicator */}
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-200/70 dark:border-white/[0.06]">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          <Sparkles className="w-3.5 h-3.5" />
-                          AI Tutor
-                        </span>
-                        {hasSources ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedSources((prev) => ({
-                                ...prev,
-                                [msg.id]: !prev[msg.id],
-                              }))
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>
-                              {msg.sources!.length} Verified PYQ{msg.sources!.length > 1 ? "s" : ""}{" "}
-                              {isSourcesOpen ? "▲" : "▼"}
-                            </span>
-                          </button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25">
-                            <AlertTriangle className="w-3 h-3" />
-                            Standard Concept Mode
-                          </span>
-                        )}
-                      </div>
+                  <div
+                    key={msg.id}
+                    className="w-full space-y-3 pb-4 border-b border-black/[0.05] dark:border-white/[0.06] last:border-b-0"
+                  >
+                    {/* Slim Author + PYQ Source Pill */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>AI Tutor</span>
+                      </span>
 
-                      {/* Markdown + KaTeX Answer */}
-                      <AiMarkdown content={msg.content} />
-
-                      {/* Verified PYQ Source Cards (Expandable + Top Pill Preview) */}
-                      {hasSources && (
-                        <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.06] space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-zinc-500 dark:text-zinc-400">
-                              Grounded PYQ Citations
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedSources((prev) => ({
-                                  ...prev,
-                                  [msg.id]: !prev[msg.id],
-                                }))
-                              }
-                              className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                            >
-                              {isSourcesOpen ? "Hide full PYQs" : "Inspect PYQs"}
-                            </button>
-                          </div>
-
-                          {/* Compact clickable chapter chips when collapsed */}
-                          {!isSourcesOpen ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {msg.sources!.slice(0, 3).map((src) => (
-                                <Link
-                                  key={src.id}
-                                  href={`/exam?type=chapter&chapterId=${encodeURIComponent(
-                                    src.chapterId
-                                  )}&exam=${encodeURIComponent(src.exam)}`}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#10121C] border border-zinc-200 dark:border-white/[0.08] hover:border-emerald-500/40 text-[11px] text-zinc-700 dark:text-zinc-300 font-medium transition-colors"
-                                >
-                                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                                    {src.year}
-                                  </span>
-                                  <span className="truncate max-w-[180px]">{src.chapter}</span>
-                                  <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
-                                </Link>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              {msg.sources!.map((src, sIdx) => (
-                                <div
-                                  key={src.id}
-                                  className="p-3 rounded-xl bg-white dark:bg-[#10121C] border border-zinc-200 dark:border-white/[0.08] space-y-2"
-                                >
-                                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                                      PYQ #{sIdx + 1} • {src.exam} ({src.year}) • {src.chapter}
-                                    </span>
-                                    {src.correctAnswer && src.correctAnswer.length <= 12 && (
-                                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                                        Key: {src.correctAnswer}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-xs text-zinc-700 dark:text-zinc-300 line-clamp-3">
-                                    <MathText content={src.text} />
-                                  </div>
-                                  <div className="flex items-center justify-end">
-                                    <Link
-                                      href={`/exam?type=chapter&chapterId=${encodeURIComponent(
-                                        src.chapterId
-                                      )}&exam=${encodeURIComponent(src.exam)}`}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
-                                    >
-                                      <span>Practice {src.chapter} PYQs</span>
-                                      <ExternalLink className="w-3 h-3" />
-                                    </Link>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Feedback & Follow-up Row */}
-                      <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleFeedback(msg.id, "HELPFUL")}
-                            aria-label="Mark response helpful"
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                              msg.feedback === "HELPFUL"
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-bold"
-                                : "bg-white dark:bg-[#10121C] border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                            }`}
-                          >
-                            <ThumbsUp className="w-3 h-3" />
-                            <span>Helpful</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOpenFlagMenuFor((prev) =>
-                                prev === msg.id ? null : msg.id
-                              )
-                            }
-                            aria-label="Report issue with response"
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                              msg.feedback && msg.feedback !== "HELPFUL"
-                                ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-bold"
-                                : "bg-white dark:bg-[#10121C] border-zinc-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                            }`}
-                          >
-                            <ThumbsDown className="w-3 h-3" />
-                            <span>
-                              {msg.feedback && msg.feedback !== "HELPFUL"
-                                ? "Reported"
-                                : "Report"}
-                            </span>
-                          </button>
-                        </div>
-
+                      {hasSources ? (
                         <button
                           type="button"
                           onClick={() =>
-                            sendTutorQuery({
-                              text: "Give me 1 similar PYQ to solve right now so I can test myself.",
-                              overrideMode: "PRACTICE",
-                            })
+                            setExpandedSources((prev) => ({
+                              ...prev,
+                              [msg.id]: !prev[msg.id],
+                            }))
                           }
-                          disabled={sending}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors cursor-pointer"
                         >
-                          <Target className="w-3 h-3" />
-                          <span>Test me with a PYQ →</span>
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>
+                            {msg.sources!.length} Official PYQ
+                            {msg.sources!.length > 1 ? "s" : ""}{" "}
+                            {isSourcesOpen ? "▲" : "▾"}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25">
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>Concept Mode</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Full-Width Borderless Markdown + KaTeX */}
+                    <AiMarkdown content={msg.content} />
+
+                    {/* Compact Horizontal Chapter Chips OR Expanded PYQ Cards */}
+                    {hasSources && (
+                      <div className="pt-1 space-y-2">
+                        {!isSourcesOpen ? (
+                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                            {msg.sources!.slice(0, 3).map((src) => (
+                              <Link
+                                key={src.id}
+                                href={`/exam?type=chapter&chapterId=${encodeURIComponent(
+                                  src.chapterId
+                                )}&exam=${encodeURIComponent(src.exam)}`}
+                                className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.05] hover:bg-emerald-500/10 border border-black/[0.06] dark:border-white/[0.08] text-[11px] text-zinc-700 dark:text-zinc-300 font-medium transition-colors"
+                              >
+                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                  {src.year}
+                                </span>
+                                <span className="truncate max-w-[160px]">{src.chapter}</span>
+                                <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
+                              </Link>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="space-y-2 pt-1">
+                            {msg.sources!.map((src, sIdx) => (
+                              <div
+                                key={src.id}
+                                className="p-3 rounded-xl bg-zinc-50 dark:bg-[#111420] border border-zinc-200/80 dark:border-white/[0.08] space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                    PYQ #{sIdx + 1} • {src.year} • {src.chapter}
+                                  </span>
+                                  {src.correctAnswer && src.correctAnswer.length <= 12 && (
+                                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                      Key: {src.correctAnswer}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-zinc-700 dark:text-zinc-300 line-clamp-3">
+                                  <MathText content={src.text} />
+                                </div>
+                                <div className="flex justify-end">
+                                  <Link
+                                    href={`/exam?type=chapter&chapterId=${encodeURIComponent(
+                                      src.chapterId
+                                    )}&exam=${encodeURIComponent(src.exam)}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                                  >
+                                    <span>Practice Chapter</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </Link>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Subtle Action Strip */}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleFeedback(msg.id, "HELPFUL")}
+                          aria-label="Helpful"
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                            msg.feedback === "HELPFUL"
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <ThumbsUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenFlagMenuFor((prev) =>
+                              prev === msg.id ? null : msg.id
+                            )
+                          }
+                          aria-label="Report issue"
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                            msg.feedback && msg.feedback !== "HELPFUL"
+                              ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                              : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <ThumbsDown className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      {openFlagMenuFor === msg.id && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            What went wrong?
-                          </span>
-                          {ISSUE_REASONS.map((r) => (
-                            <button
-                              key={r.id}
-                              type="button"
-                              onClick={() => handleFeedback(msg.id, r.id)}
-                              className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 hover:bg-rose-500/20 cursor-pointer"
-                            >
-                              {r.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTutorQuery({
+                            text: "Give me 1 similar PYQ to solve right now so I can test myself.",
+                            overrideMode: "PRACTICE",
+                          })
+                        }
+                        disabled={sending}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        <Target className="w-3 h-3" />
+                        <span>Quiz me on this →</span>
+                      </button>
                     </div>
+
+                    {openFlagMenuFor === msg.id && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ISSUE_REASONS.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => handleFeedback(msg.id, r.id)}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 cursor-pointer"
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
-              })
-            )}
+              })}
 
-            {sending && (
-              <div className="flex justify-start">
-                <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-zinc-50 dark:bg-[#151826] border border-zinc-200 dark:border-white/[0.08] inline-flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-300">
+              {sending && (
+                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
-                  <span>Searching verified {targetExam} PYQs & crafting solution...</span>
+                  <span>Retrieving {targetExam} PYQs & solving...</span>
                 </div>
-              </div>
-            )}
+              )}
 
-            {errorMsg && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
-                <span>{errorMsg}</span>
-                <button
-                  type="button"
-                  onClick={() => setErrorMsg(null)}
-                  className="text-rose-600 dark:text-rose-300 font-bold px-1.5 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            <div ref={bottomRef} />
-          </div>
-
-          {/* Sticky Composer Input */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendTutorQuery({});
-            }}
-            className="p-3 sm:p-4 border-t border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/80 dark:bg-[#0d0f18]"
-          >
-            <div className="flex items-end gap-2">
-              <textarea
-                rows={1}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    sendTutorQuery({});
-                  }
-                }}
-                placeholder={
-                  language === "Hindi"
-                    ? "कोई भी टॉपिक या PYQ डाउट पूछें..."
-                    : language === "Hinglish"
-                    ? "Koi bhi topic ya PYQ doubt pucho..."
-                    : "Ask any topic, shortcut, or PYQ doubt..."
-                }
-                className="flex-1 resize-none max-h-32 rounded-xl px-3.5 py-2.5 bg-white dark:bg-[#151826] border border-zinc-300/90 dark:border-white/[0.12] text-sm text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send message to AI Tutor"
-                className="h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
-              >
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Ask</span>
-              </button>
-            </div>
-            {quota && (
-              <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono text-zinc-500 dark:text-zinc-400 px-1">
-                <span>Grounded strictly in official PYQs • Verify critical dates on Exam Pulse</span>
-                <span className="lg:hidden font-semibold text-emerald-600 dark:text-emerald-400">
-                  {quota.remaining}/{quota.dailyLimit} left
-                </span>
-              </div>
-            )}
-          </form>
-        </section>
-      </div>
-
-      {/* ── MOBILE HISTORY DRAWER ── */}
-      {historyOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex justify-end">
-          <div
-            onClick={() => setHistoryOpen(false)}
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-          />
-          <div className="relative w-[290px] max-w-[85vw] h-full bg-white dark:bg-[#10121C] border-l border-zinc-200 dark:border-white/10 p-4 flex flex-col z-10">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-white/10">
-              <span className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4 text-emerald-500" />
-                Recent Doubt Sessions
-              </span>
-              <button
-                type="button"
-                onClick={() => setHistoryOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className="mt-3 w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Start Fresh Doubt</span>
-            </button>
-
-            <div className="mt-3 flex-1 overflow-y-auto space-y-1.5">
-              {conversations.length === 0 ? (
-                <p className="text-xs text-zinc-500 text-center py-8">
-                  No saved doubt threads yet.
-                </p>
-              ) : (
-                conversations.map((c) => (
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+                  <span>{errorMsg}</span>
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => handleLoadConversation(c.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
-                      c.id === conversationId
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
-                        : "border-zinc-200/70 dark:border-white/[0.06] text-zinc-700 dark:text-zinc-300"
+                    onClick={() => setErrorMsg(null)}
+                    className="font-bold px-1 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              <div ref={bottomRef} />
+            </div>
+          )}
+        </div>
+
+        {/* 3. Always-Visible Docked Bottom Composer (Thumb-Zone Mode Chips + ChatGPT Pill) */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendTutorQuery({});
+          }}
+          className="shrink-0 px-3 sm:px-5 pt-2 pb-2.5 bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] border-t border-black/[0.06] dark:border-white/[0.06]"
+        >
+          {/* Compact Mode Chips Row */}
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5">
+              {MODE_OPTIONS.map((m) => {
+                const Icon = m.icon;
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMode(m.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
+                        : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
                     }`}
                   >
-                    <p className="text-xs font-semibold truncate">{c.title}</p>
-                    <p className="text-[10px] font-mono text-zinc-400 mt-0.5">
-                      {c.mode} • {c.language}
-                    </p>
+                    <Icon className="w-3 h-3 shrink-0" />
+                    <span>{m.label}</span>
                   </button>
-                ))
-              )}
+                );
+              })}
             </div>
+
+            {quota && (
+              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                {quota.remaining}/{quota.dailyLimit} left
+              </span>
+            )}
           </div>
-        </div>
-      )}
+
+          {/* Rounded ChatGPT-Style Input Pill */}
+          <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-4 pr-1.5 py-1.5 flex items-end gap-2 transition-colors">
+            <textarea
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendTutorQuery({});
+                }
+              }}
+              placeholder={
+                language === "Hindi"
+                  ? "कोई भी टॉपिक या PYQ पूछें..."
+                  : language === "Hinglish"
+                  ? "Koi bhi topic ya PYQ doubt pucho..."
+                  : "Ask any topic or PYQ doubt..."
+              }
+              className="flex-1 bg-transparent resize-none max-h-28 py-1 text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              aria-label="Send message"
+              className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+            >
+              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* ── PORTALED FULL-HEIGHT MOBILE HISTORY DRAWER ── */}
+      {mounted &&
+        historyOpen &&
+        createPortal(
+          <div className="lg:hidden fixed inset-0 z-[100] flex">
+            <div
+              onClick={() => setHistoryOpen(false)}
+              className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+              aria-hidden="true"
+            />
+            <aside
+              aria-label="Chat History Drawer"
+              className="relative w-72 max-w-[84vw] h-[100dvh] bg-white dark:bg-[#0d101b] border-r border-zinc-200 dark:border-white/10 p-4 flex flex-col z-10 shadow-2xl"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-white/10">
+                <span className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-emerald-500" />
+                  <span>Recent Chats</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen(false)}
+                  aria-label="Close history"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="mt-3 w-full py-2.5 px-3 rounded-xl bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Chat</span>
+              </button>
+
+              <div className="mt-3 flex-1 min-h-0 overflow-y-auto space-y-1.5">
+                {conversations.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-8">
+                    No saved doubt threads yet.
+                  </p>
+                ) : (
+                  conversations.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleLoadConversation(c.id)}
+                      className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                        c.id === conversationId
+                          ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
+                          : "border-zinc-200/70 dark:border-white/[0.06] text-zinc-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      <p className="text-xs font-semibold truncate">{c.title}</p>
+                      <p className="text-[10px] font-mono text-zinc-400 mt-0.5">
+                        {c.mode} • {c.language}
+                      </p>
+                    </button>
+                  ))
+                )}
+              </div>
+            </aside>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -972,8 +946,8 @@ export default function AiTutorPage() {
   return (
     <Suspense
       fallback={
-        <div className="w-full py-20 flex items-center justify-center text-sm text-zinc-500">
-          Loading AI Exam Tutor...
+        <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
+          Loading AI Tutor...
         </div>
       }
     >

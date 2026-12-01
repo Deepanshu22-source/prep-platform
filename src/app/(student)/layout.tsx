@@ -17,6 +17,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const { targetExam, setTargetExam } = useUser();
 
   const isExamPage = pathname === "/exam" || pathname?.startsWith("/exam");
+  const isTutorPage = pathname === "/tutor" || pathname?.startsWith("/tutor/");
   const isResultsPage = pathname === "/results" || pathname?.startsWith("/results");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inChapterDepth, setInChapterDepth] = useState(false);
@@ -98,8 +99,12 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`min-h-screen text-zinc-900 dark:text-zinc-100 selection:bg-[#30D158]/20 selection:text-[#30D158] font-sans flex flex-col lg:flex-row relative overflow-x-clip transition-colors duration-150 ${
-        isExamPage ? "bg-white dark:bg-[#060813]" : "bg-[#F2F2F7] dark:bg-[#060813]"
+      className={`text-zinc-900 dark:text-zinc-100 selection:bg-[#30D158]/20 selection:text-[#30D158] font-sans flex flex-col lg:flex-row relative overflow-x-clip transition-colors duration-150 ${
+        isTutorPage
+          ? "h-[100dvh] overflow-hidden bg-white dark:bg-[#060813]"
+          : isExamPage
+          ? "min-h-screen bg-white dark:bg-[#060813]"
+          : "min-h-screen bg-[#F2F2F7] dark:bg-[#060813]"
       }`}
     >
       {/* Subtle Ambient Glow Mesh */}
@@ -121,7 +126,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       )}
 
       {/* ── RIGHT WORKSPACE SHELL (HEADER + SCROLLABLE CONTENT) ─────────────── */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className={`flex-1 flex flex-col min-w-0 ${isTutorPage ? "min-h-0 h-full overflow-hidden" : ""}`}>
         {!isExamPage && (
           <header
             className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-[#060813]/92 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors ui-chrome ${
@@ -176,6 +181,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         {/* ── MAIN CONTENT CANVAS (UNOBSTRUCTED FULL HEIGHT ON MOBILE) ──────── */}
         {isExamPage ? (
           <div className="flex-1 w-full">{children}</div>
+        ) : isTutorPage ? (
+          <main className="flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto px-0 lg:px-8 pt-0 lg:pt-4 pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-5 overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col w-full">{children}</div>
+          </main>
         ) : (
           <main
             className={`flex-1 w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-6 ${
