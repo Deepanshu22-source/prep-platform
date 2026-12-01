@@ -210,7 +210,7 @@ export function cleanTrailingPaperCodes(text: string): string {
  * Clean option text: strips barcode noise, leaked next questions, leaked OR clauses, and page header artifacts
  * strictly preserving legitimate words, numbers (16, 23, 32), and math.
  */
-export function cleanBarcodeNoise(str: string | null | undefined): string {
+export function cleanBarcodeNoise(str: string | null | undefined, isOption: boolean = false): string {
   if (!str || typeof str !== "string") return "";
   let res = str
     .replace(/\s*0?1{8,}\d*\s*$/g, "")
@@ -220,10 +220,15 @@ export function cleanBarcodeNoise(str: string | null | undefined): string {
     .replace(/\s*Page\s*\d+\s*$/i, "")
     .replace(/\.\s*(?:OR|\*\*OR\*\*)\s+[A-Z].*$/i, "");
 
-  // If the whole option is simply a numbered choice (e.g. "1. In a depressed state"), do not strip!
-  if (!/^\d{1,2}\.\s+/.test(res.trim())) {
-    res = res.replace(/(?:\s+\.?\d{1,2}\/\S+)?\s+\d{1,2}\.\s+(?:[A-Z][a-z]+|[A-Z]{2,}|Out\s+of|In\s+|On\s+|If\s+|Transition\s+|Which\s+|What\s+|The\s+|About\s+|Select\s+|Identify\s+).*$/, (match) => {
-      if (match.length >= 15 && !match.includes(" = ")) {
+  // Always strip paper-code-prefixed leaked next questions (e.g. ".57/3/2 14. In which...")
+  res = res.replace(/\s+\.?\d{2}\/[A-Za-z0-9\/\-]+\s+\d{1,2}\.\s+[A-Z].*$/, "");
+
+  // Only strip bare leaked question numbers inside MCQ option strings (never on main question stems where "ratio 5 : 3 : 2. If..." is valid math!)
+  if (isOption && !/^\d{1,2}\.\s+/.test(res.trim())) {
+    res = res.replace(/\s+\d{1,2}\.\s+(?:Out\s+of|Transition\s+|Which\s+of\s+the\s+following|Identify\s+the|Select\s+the).*$/, (match, offset, full) => {
+      const before = full.slice(0, offset);
+      if (/:\s*$/.test(before)) return match;
+      if (match.length >= 18 && !match.includes(" = ")) {
         return "";
       }
       return match;
@@ -410,11 +415,11 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
   text = cleanOcrTypos(text);
   text = formatMatchColumns(text);
 
-  let optA = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA))) || null;
-  let optB = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB))) || null;
-  let optC = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC))) || null;
-  let optD = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD))) || null;
-  let optE = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE))) || null;
+  let optA = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA), true)) || null;
+  let optB = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB), true)) || null;
+  let optC = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC), true)) || null;
+  let optD = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD), true)) || null;
+  let optE = cleanOcrTypos(cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE), true)) || null;
 
   // Extract trapped multiple-choice options from question body ONLY for non-subjective questions if optA/optB are empty
   if (q.type !== "SUBJECTIVE" && !optA && !optB) {
@@ -447,10 +452,10 @@ export function sanitizeQuestionRecord<T extends Record<string, any>>(q: T): T {
     imageUrls: sanitizedImageUrls,
     solution: typeof q.solution === "string" ? stripDeadLocalDiagrams(q.solution) : q.solution,
     solutionHtml: typeof q.solutionHtml === "string" ? stripDeadLocalDiagrams(q.solutionHtml) : q.solutionHtml,
-    optA_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA_hi)) || null,
-    optB_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB_hi)) || null,
-    optC_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC_hi)) || null,
-    optD_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD_hi)) || null,
-    optE_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE_hi)) || null,
+    optA_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optA_hi), true) || null,
+    optB_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optB_hi), true) || null,
+    optC_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optC_hi), true) || null,
+    optD_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optD_hi), true) || null,
+    optE_hi: cleanBarcodeNoise(stripDeadLocalDiagrams(q.optE_hi), true) || null,
   };
 }
