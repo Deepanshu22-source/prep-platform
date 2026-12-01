@@ -1051,7 +1051,7 @@ function TutorWorkspaceInner() {
               </div>
 
               {!plannerTyping && (
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto no-scrollbar">
+                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto no-scrollbar">
                   {activePlannerSpec.chips.map((chip: MentorQuickChip) => {
                     const isSel = selectedPlannerMulti.includes(chip.id);
                     return (
@@ -1073,10 +1073,10 @@ function TutorWorkspaceInner() {
                           }
                           advancePlannerInTutor(chip.value, chip.id);
                         }}
-                        className={`px-3 py-1 rounded-full border text-[11.5px] inline-flex items-center gap-1 transition-all cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full border text-xs inline-flex items-center gap-1 transition-all cursor-pointer ${
                           isSel
                             ? "bg-emerald-600 text-white border-emerald-600 font-bold"
-                            : "bg-zinc-50 dark:bg-[#161928] hover:border-emerald-500/50 text-zinc-800 dark:text-zinc-200 border-zinc-200/90 dark:border-white/[0.1] font-semibold"
+                            : "bg-white dark:bg-[#171B2A] hover:border-emerald-500/50 text-zinc-800 dark:text-white border-zinc-200/90 dark:border-white/[0.16] font-semibold"
                         }`}
                       >
                         {isSel && <Check className="w-3 h-3 shrink-0" />}

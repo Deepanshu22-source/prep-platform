@@ -542,25 +542,24 @@ export default function StudyPlanPage() {
       <div className="max-w-3xl mx-auto h-[calc(100dvh-9rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7.5rem)] flex flex-col rounded-2xl bg-white dark:bg-[#0D101A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs overflow-hidden font-sans">
         {/* ── Pinned Top Mentor Bar ── */}
         <div className="shrink-0 px-3 sm:px-4 h-12 border-b border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between gap-2 bg-zinc-50/80 dark:bg-[#111422]">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs sm:text-sm font-extrabold text-zinc-900 dark:text-white truncate">
-                  Study Mentor
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-extrabold text-zinc-900 dark:text-white whitespace-nowrap">
+                <span className="sm:hidden">Mentor</span>
+                <span className="hidden sm:inline">Study Mentor</span>
+              </span>
+              {activePromptSpec && activePromptSpec.stepNumber > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 shrink-0">
+                  {activePromptSpec.stepNumber}/{activePromptSpec.totalSteps}
                 </span>
-                {activePromptSpec && activePromptSpec.stepNumber > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 shrink-0">
-                    {activePromptSpec.stepNumber}/{activePromptSpec.totalSteps}
-                  </span>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {/* Language Switcher */}
             <div className="flex items-center p-0.5 rounded-lg bg-zinc-200/70 dark:bg-white/[0.06] border border-black/[0.05] dark:border-white/[0.07]">
               {LANG_OPTIONS.map((l) => (
@@ -568,7 +567,7 @@ export default function StudyPlanPage() {
                   key={l.id}
                   type="button"
                   onClick={() => handleSwitchLanguage(l.id)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
                     language === l.id
                       ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
                       : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
@@ -713,7 +712,7 @@ export default function StudyPlanPage() {
           {/* Contextual Quick-Reply Pills for the Current Question */}
           {activePromptSpec && !mentorTyping && !generatingPlan && (
             <div className="space-y-1.5">
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto no-scrollbar">
+              <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto no-scrollbar">
                 {activePromptSpec.chips.map((chip) => {
                   const isSelected = selectedMulti.includes(chip.id);
                   const cls = isSelected
@@ -722,7 +721,7 @@ export default function StudyPlanPage() {
                       : "bg-emerald-600 text-white border-emerald-600 font-bold"
                     : chip.tone === "primary"
                     ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600 font-bold"
-                    : "bg-white dark:bg-[#171B2A] hover:border-emerald-500/50 text-zinc-800 dark:text-zinc-200 border-zinc-200/90 dark:border-white/[0.1] font-semibold";
+                    : "bg-white dark:bg-[#171B2A] hover:border-emerald-500/50 text-zinc-800 dark:text-white border-zinc-200/90 dark:border-white/[0.14] font-semibold";
 
                   return (
                     <button
