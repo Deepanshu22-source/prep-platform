@@ -381,11 +381,11 @@ export function getOfficialSubjectOrderRank(
     (e.includes("ibps") || e.includes("sbi") || e.includes("rbi") || e.includes("rrb po") || e.includes("rrb clerk")) &&
     e.includes("main")
   ) {
+    if (s.includes("computer")) return 5;
     if (s.includes("reason")) return 1;
     if (s.includes("quant") || s.includes("numerical") || s.includes("data analysis")) return 2;
     if (s.includes("aware") || s.includes("economy") || s.includes("banking") || s.includes("knowledge")) return 3;
     if (s.includes("eng")) return 4;
-    if (s.includes("computer")) return 5;
     return 99;
   }
 
