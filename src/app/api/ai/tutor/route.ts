@@ -261,6 +261,7 @@ ${buildModeInstruction(mode, studentAnswer)}
 
 FORMATTING & CLARITY RULES:
 - Use clean Markdown headings, bold key terms, and short scannable bullet points (never write giant walls of text).
+- Put each algebraic step or equation on its own separate line (or inside $$...$$ display blocks for fractions) so two equations never sit side-by-side on the same line.
 - Enclose ALL mathematical expressions cleanly in $...$ (inline) or $$...$$ (display math).`;
 
     const fullPrompt = `${formatPyqContextBlock(rag.sources)}

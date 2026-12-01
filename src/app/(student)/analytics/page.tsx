@@ -132,27 +132,54 @@ export default function AnalyticsPage() {
   const mockBundle = deepData?.scopes?.MOCK || deepData?.scopes?.ALL;
   const drillBundle = deepData?.scopes?.DRILL || deepData?.scopes?.ALL;
 
+  const isFullPaper = pillar === "FULL_PAPER";
+
   if (loading || !deepData || !mockBundle || !drillBundle) {
     return (
-      <div className="min-h-full pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 font-sans space-y-6 animate-pulse">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.08] pb-5">
-          <div className="space-y-2">
-            <div className="w-40 h-4 bg-zinc-200 dark:bg-white/[0.06] rounded" />
-            <div className="w-64 h-8 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
+      <div className="min-h-full pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 font-sans space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.08] pb-5">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+              <Link href="/dashboard" className="hover:text-zinc-900 dark:hover:text-white transition-colors">
+                Dashboard
+              </Link>
+              <span>/</span>
+              <span className="text-zinc-900 dark:text-white font-semibold">Performance Analytics</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                Performance Analytics
+              </h1>
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {resolvedExam}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 max-w-2xl">
+              {isFullPaper
+                ? "Official TCS iON full mock diagnostics, aggregate UR cutoff benchmarks, and shift score progression."
+                : "Chapter-wise mastery breakdown, high-yield leak detection, and cognitive speed mistake coaching."}
+            </p>
           </div>
-          <div className="w-56 h-10 bg-zinc-200 dark:bg-white/[0.06] rounded-xl" />
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 rounded-2xl bg-zinc-100 dark:bg-white/[0.04]" />
-          ))}
+
+        {/* Render AI Performance Analyst immediately without waiting on full syllabus tree */}
+        {activeUserId && (
+          <AiPerformanceAnalystCard activeUserId={activeUserId} targetExam={resolvedExam} />
+        )}
+
+        <div className="space-y-4 animate-pulse">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-24 rounded-2xl bg-zinc-200/60 dark:bg-white/[0.04]" />
+            ))}
+          </div>
+          <div className="h-72 rounded-2xl bg-zinc-200/60 dark:bg-white/[0.04]" />
         </div>
-        <div className="h-96 rounded-2xl bg-zinc-100 dark:bg-white/[0.04]" />
       </div>
     );
   }
 
-  const isFullPaper = pillar === "FULL_PAPER";
   const activeBundle = isFullPaper ? mockBundle : drillBundle;
 
   const weakChaptersCount = drillBundle.chapterRoi?.filter(

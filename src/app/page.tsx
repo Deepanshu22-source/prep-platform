@@ -16,6 +16,8 @@ import {
   FlaskConical,
   ScanSearch,
   Target,
+  Sparkles,
+  CalendarCheck,
 } from "lucide-react";
 
 export default function Home() {
@@ -82,17 +84,21 @@ export default function Home() {
 
           {/* Desktop Navigation — breathable, uncluttered */}
           <nav className="hidden md:flex items-center gap-6 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+            <a href="#ai-copilot" className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold hover:opacity-80 transition-opacity">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Copilot</span>
+            </a>
             <a href="#features" className="hover:text-black dark:hover:text-white transition-colors">
               Product
             </a>
             <a href="#exams" className="hover:text-black dark:hover:text-white transition-colors">
-              52+ Exams
+              Exams
             </a>
             <Link
-              href="/library?category=School+Boards"
-              className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors font-semibold"
+              href="/tutor"
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors font-semibold"
             >
-              Board Exams
+              AI Tutor
             </Link>
             <a href="#pricing" className="hover:text-black dark:hover:text-white transition-colors">
               Pricing
@@ -140,6 +146,102 @@ export default function Home() {
 
       {/* 2. PERSONALISED HERO — exam-first, not platform-first */}
       <PersonalisedHero />
+
+      {/* 2B. CONNECTED 3-SYSTEM AI COPILOT BENTO */}
+      <section id="ai-copilot" className="px-4 sm:px-6 max-w-6xl mx-auto mb-20 sm:mb-24 scroll-mt-24">
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-bold mb-3">
+            <Sparkles className="w-3.5 h-3.5" />
+            CONNECTED 3-SYSTEM AI ENGINE
+          </div>
+          <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-white">
+            Not a generic chatbot — grounded in 262,559 official PYQs
+          </h2>
+          <p className="mt-2.5 text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+            Every mock test, mistake, doubt, and daily study block feeds one continuous loop. Try all three live right now with zero signup wall.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Link
+            href="/tutor"
+            className="group rounded-2xl p-6 bg-white dark:bg-[#12131A] border border-emerald-500/25 hover:border-emerald-500/50 shadow-xs transition-all flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                  EN • हिंदी • Hinglish
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                1. PYQ-Grounded AI Tutor
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Retrieves real shift PYQs from your exam before teaching concepts, 30-second topper shortcuts, and step-by-step math derivations.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
+              <span>Open AI Tutor</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+
+          <Link
+            href="/analytics"
+            className="group rounded-2xl p-6 bg-white dark:bg-[#12131A] border border-black/[0.08] dark:border-white/[0.08] hover:border-sky-500/45 shadow-xs transition-all flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="w-10 h-10 rounded-xl bg-sky-500/12 border border-sky-500/25 flex items-center justify-center text-sky-600 dark:text-sky-400">
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
+                  Exact Telemetry Math
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                2. AI Performance Analyst
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Detects negative-mark leaks, rushed guesses (&le;10s), overtime traps, and verified weak chapters using a strict 3-question sample floor.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform">
+              <span>Inspect Analytics</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+
+          <Link
+            href="/study-plan"
+            className="group rounded-2xl p-6 bg-white dark:bg-[#12131A] border border-black/[0.08] dark:border-white/[0.08] hover:border-violet-500/45 shadow-xs transition-all flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="w-10 h-10 rounded-xl bg-violet-500/12 border border-violet-500/25 flex items-center justify-center text-violet-600 dark:text-violet-400">
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                  1h – 4h Daily Budget
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                3. Adaptive 7-Day Study Plan
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Scores every chapter by your accuracy, historical PYQ weightage, and spaced-repetition recency to build an actionable daily schedule.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-700 dark:text-violet-400 group-hover:translate-x-0.5 transition-transform">
+              <span>Build 7-Day Plan</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+        </div>
+      </section>
 
       {/* 3. HOW IT WORKS — 4-step user journey */}
       <section className="px-4 sm:px-6 max-w-6xl mx-auto mb-20 sm:mb-24">

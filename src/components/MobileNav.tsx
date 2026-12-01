@@ -2,14 +2,15 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Menu, X, ChevronRight, LayoutDashboard, BookOpen, Tag, Zap } from "lucide-react";
+import { Menu, X, ChevronRight, LayoutDashboard, BookOpen, Tag, Zap, Sparkles, CalendarCheck } from "lucide-react";
 
 const links = [
-  { href: "/updates", label: "Live Updates", icon: Zap, color: "text-red-400", badge: "LIVE" },
-  { href: "#features", label: "Product Architecture", icon: BookOpen, color: "text-zinc-300" },
-  { href: "#exams", label: "52+ Exams", icon: BookOpen, color: "text-zinc-300" },
-  { href: "#pricing", label: "Pricing & Merit", icon: Tag, color: "text-zinc-300" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, color: "text-emerald-400", highlight: true },
+  { href: "/tutor", label: "AI Exam Tutor", icon: Sparkles, color: "text-emerald-500", badge: "NEW" },
+  { href: "/study-plan", label: "7-Day AI Study Plan", icon: CalendarCheck, color: "text-violet-400" },
+  { href: "/updates", label: "Live Updates", icon: Zap, color: "text-red-400", badge: "LIVE" },
+  { href: "#exams", label: "All Exams", icon: BookOpen, color: "text-zinc-400" },
+  { href: "#pricing", label: "Pricing & Early Access", icon: Tag, color: "text-zinc-400" },
 ];
 
 export default function MobileNav() {
@@ -99,7 +100,13 @@ export default function MobileNav() {
                   <Icon className={`w-4 h-4 ${color}`} />
                   <span>{label}</span>
                   {badge && (
-                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30">
+                    <span
+                      className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                        badge === "NEW"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                          : "bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/30"
+                      }`}
+                    >
                       {badge}
                     </span>
                   )}

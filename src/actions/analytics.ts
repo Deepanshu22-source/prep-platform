@@ -2,6 +2,7 @@
 
 import fs from "fs";
 import path from "path";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 
 export interface SubjectMasteryStat {
@@ -442,51 +443,74 @@ async function loadCachedPhaseMetadata(rawTarget: string) {
     console.warn("Analytics phase disk cache read warning:", err);
   }
 
-  // 3. Database fetch (sequential to protect PgBouncer connection pool)
-  const phase = await prisma.examPhase.findFirst({
-    where: {
-      OR: [
-        { name: { equals: normalizedTarget, mode: "insensitive" } },
-        { name: { contains: normalizedTarget, mode: "insensitive" } },
-        { name: { contains: safeRaw, mode: "insensitive" } }
-      ]
-    },
-    include: {
-      subjects: {
+  // 3. Database fetch (cached across serverless instances via Next.js Data Cache + parallelized)
+  const fetchFromDb = unstable_cache(
+    async (norm: string, raw: string) => {
+      const foundPhase = await prisma.examPhase.findFirst({
+        where: {
+          OR: [
+            { name: { equals: norm, mode: "insensitive" } },
+            { name: { contains: norm, mode: "insensitive" } },
+            { name: { contains: raw, mode: "insensitive" } },
+          ],
+        },
         include: {
-          _count: { select: { questions: true, chapters: true } }
-        }
-      }
-    }
-  });
-
-  let questionYearCounts: any[] = [];
-  let distinctShifts: any[] = [];
-  let chapters: any[] = [];
-
-  if (phase) {
-    const subjectIds = phase.subjects.map((s: any) => s.id);
-    questionYearCounts = await (prisma.question as any).groupBy({
-      by: ["year", "subjectId"],
-      where: { examPhaseId: phase.id },
-      _count: { id: true }
-    });
-    distinctShifts = await (prisma.question as any).groupBy({
-      by: ["year", "shift"],
-      where: { examPhaseId: phase.id }
-    });
-    if (subjectIds.length > 0) {
-      chapters = await prisma.chapter.findMany({
-        where: { subjectId: { in: subjectIds } },
-        select: {
-          id: true,
-          name: true,
-          subjectId: true,
-          _count: { select: { questions: true } }
-        }
+          subjects: {
+            include: {
+              _count: { select: { questions: true, chapters: true } },
+            },
+          },
+        },
       });
-    }
-  }
+
+      if (!foundPhase) {
+        return {
+          phase: null,
+          chapters: [] as any[],
+          questionYearCounts: [] as any[],
+          distinctShifts: [] as any[],
+        };
+      }
+
+      const subjectIds = foundPhase.subjects.map((s: any) => s.id);
+      const [qYearCounts, dShifts, chList] = await Promise.all([
+        (prisma.question as any).groupBy({
+          by: ["year", "subjectId"],
+          where: { examPhaseId: foundPhase.id },
+          _count: { id: true },
+        }),
+        (prisma.question as any).groupBy({
+          by: ["year", "shift"],
+          where: { examPhaseId: foundPhase.id },
+        }),
+        subjectIds.length > 0
+          ? prisma.chapter.findMany({
+              where: { subjectId: { in: subjectIds } },
+              select: {
+                id: true,
+                name: true,
+                subjectId: true,
+                _count: { select: { questions: true } },
+              },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      return {
+        phase: foundPhase,
+        chapters: chList,
+        questionYearCounts: qYearCounts,
+        distinctShifts: dShifts,
+      };
+    },
+    ["prep-phase-analytics-meta-v2", normalizedTarget],
+    { revalidate: 3600 }
+  );
+
+  const { phase, chapters, questionYearCounts, distinctShifts } = await fetchFromDb(
+    normalizedTarget,
+    safeRaw
+  );
 
   phaseData = {
     timestamp: Date.now(),

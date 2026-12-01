@@ -198,20 +198,38 @@ export default function PersonalisedHero() {
         {/* ── STEP 2: Personalised content ────────────────────────────── */}
         {!data && (
           /* Default state — before any selection */
-          <div className="text-center py-8">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/[0.08] border border-amber-500/[0.22] text-amber-600 dark:text-amber-300 text-xs font-mono font-bold mb-6">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              2026 Rationalized Syllabus Active · 263,617 Official PYQs
+          <div className="text-center py-6 sm:py-8">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/[0.08] border border-emerald-500/[0.25] text-emerald-700 dark:text-emerald-300 text-xs font-mono font-bold mb-6">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              262,559 Official PYQs · TCS iON CBT · AI Exam Copilot
             </div>
             <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-zinc-900 dark:text-white max-w-4xl mx-auto leading-[1.12] mb-5">
-              Pick your exam above —<br className="hidden sm:inline" />
+              Master Official PYQs with<br className="hidden sm:inline" />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 dark:from-emerald-400 dark:via-teal-300 dark:to-cyan-400">
-                {" "}we'll personalise the rest.
+                {" "}Your Personal AI Tutor.
               </span>
             </h1>
-            <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-500 max-w-xl mx-auto">
-              CBSE Boards · NEET · JEE · Railways · SSC · Banking — authentic mocks and AI diagnostics, tailored to your exam.
+            <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed mb-8">
+              Authentic section-ordered TCS iON &amp; NTA mocks, PYQ-grounded AI Tutor in English, हिंदी &amp; Hinglish, and an adaptive 7-day study planner — pick your exam above or jump straight in.
             </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md sm:max-w-none mx-auto">
+              <Link
+                href="/dashboard"
+                className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-extrabold text-sm transition-all flex items-center justify-center gap-2 shadow-[0_0_28px_rgba(5,150,105,0.38)] hover:scale-[1.02]"
+              >
+                <span>Start Free — No Login Needed</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                href="/tutor"
+                className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-white dark:bg-white/[0.06] hover:bg-zinc-100 dark:hover:bg-white/[0.1] border border-black/[0.1] dark:border-white/[0.12] text-zinc-800 dark:text-zinc-100 font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-2xs"
+              >
+                <Sparkles className="w-4 h-4 text-emerald-500" />
+                <span>Try AI Exam Tutor</span>
+              </Link>
+            </div>
           </div>
         )}
 

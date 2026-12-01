@@ -494,7 +494,7 @@ function TutorWorkspaceInner() {
                       262K PYQ Grounded
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  <p className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                     Target: <strong className="text-zinc-700 dark:text-zinc-200">{targetExam}</strong>
                   </p>
                 </div>

@@ -189,15 +189,15 @@ export default function AiPerformanceAnalystCard({
                 <Link
                   key={idx}
                   href={act.actionUrl}
-                  className="group flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all"
+                  className="group flex items-center justify-between gap-2.5 p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all min-h-[52px]"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <Icon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-bold text-zinc-900 dark:text-white line-clamp-2 leading-snug">
                         {act.title}
                       </p>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-snug">
                         {act.reason}
                       </p>
                     </div>

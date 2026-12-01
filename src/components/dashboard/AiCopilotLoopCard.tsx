@@ -111,18 +111,18 @@ export default function AiCopilotLoopCard({
 
         <Link
           href={nextTask ? nextTask.actionUrl : "/study-plan"}
-          className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2"
+          className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2 min-h-[56px]"
         >
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1">
-              <CalendarCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="truncate">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-bold text-zinc-900 dark:text-white flex items-start gap-1.5">
+              <CalendarCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+              <span className="line-clamp-2 leading-snug">
                 {nextTask ? nextTask.title : "Generate 7-Day Study Plan"}
               </span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               {nextTask
-                ? `${nextTask.allocatedMinutes}m scheduled block • View /study-plan`
+                ? `${nextTask.allocatedMinutes}m scheduled • /study-plan`
                 : `Daily adaptive schedule for ${targetExam}`}
             </p>
           </div>

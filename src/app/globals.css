@@ -426,6 +426,9 @@ html.light .btn-apple-secondary:hover {
   max-width: 100%;
 }
 /* KaTeX Metric & Glyph Alignment Protection (Fixes split \neq, \notin, \nmid, and accents) */
+.katex {
+  line-height: 1.2 !important;
+}
 .katex,
 .katex * {
   letter-spacing: normal !important;
@@ -485,11 +488,20 @@ html.light .btn-apple-secondary:hover {
   position: relative;
 }
 .katex .hline,
+.katex .mfrac .frac-line,
 .katex .overline .overline-line,
 .katex .underline .underline-line {
   border-bottom-style: solid;
+  border-bottom-width: 0.045em;
+  border-bottom-color: currentColor;
   display: inline-block;
   width: 100%;
+}
+.katex .mfrac {
+  padding: 0.08em 0.1em;
+}
+.katex .vlist-t {
+  border-collapse: collapse;
 }
 .katex .hdashline {
   border-bottom-style: dashed;

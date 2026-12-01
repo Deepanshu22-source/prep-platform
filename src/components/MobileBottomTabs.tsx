@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   Library,
   BarChart2,
-  FileWarning,
+  Sparkles,
   LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
@@ -25,12 +25,12 @@ interface TabDef {
 const PRIMARY_TABS: TabDef[] = [
   { id: "home", label: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
   { id: "pyqs", label: "PYQs", href: "/library", icon: Library, accent: "emerald" },
+  { id: "tutor", label: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald" },
   { id: "analysis", label: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
-  { id: "mistakes", label: "Mistakes", href: "/error-log", icon: FileWarning, accent: "rose" },
   { id: "more", label: "More", icon: LayoutGrid, accent: "emerald" },
 ];
 
-const MORE_PATHS = ["/tutor", "/study-plan", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
+const MORE_PATHS = ["/study-plan", "/error-log", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
 
 function isTabActive(pathname: string, tab: TabDef): boolean {
   if (tab.id === "more") {
@@ -55,7 +55,7 @@ export default function MobileBottomTabs({ onOpenMore, moreOpen }: MobileBottomT
   const router = useRouter();
 
   useEffect(() => {
-    const routes = ["/dashboard", "/library", "/analytics", "/error-log", "/vault"];
+    const routes = ["/dashboard", "/library", "/tutor", "/analytics", "/study-plan"];
     routes.forEach((route) => {
       try {
         router.prefetch(route);
