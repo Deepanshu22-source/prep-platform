@@ -29,7 +29,11 @@ import {
   Compass
 } from "lucide-react";
 import { generateCognitivePacingReport } from "@/lib/analytics/pacing";
-import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
+import {
+  getExamBenchmark,
+  getQuestionMarkingScheme,
+  getScaledOfficialCutoffs,
+} from "@/lib/analytics/examBenchmarks";
 import PacingQuadrantChart from "@/components/PacingQuadrantChart";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
@@ -48,6 +52,7 @@ export default function ResultsPage() {
   const { user, activeUserId } = useUser();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState<any>(null);
+  const [planTaskJustCompleted, setPlanTaskJustCompleted] = useState(false);
 
   // Navigation & View Tabs
   const [activeTab, setActiveTab] = useState<string>("REVIEW");
@@ -80,6 +85,9 @@ export default function ResultsPage() {
     async function loadResults() {
       const searchParams = new URLSearchParams(window.location.search);
       const attemptId = searchParams.get("attemptId") || undefined;
+      if (searchParams.get("planTaskCompleted") === "1") {
+        setPlanTaskJustCompleted(true);
+      }
       if (!attemptId && !activeUserId) return;
       try {
         const res = await getLatestAttempt(activeUserId || user?.id, attemptId);
@@ -225,38 +233,89 @@ export default function ResultsPage() {
   const attemptedCount = totalQs - unattemptedCount;
   const avgPacePerQ = attemptedCount > 0 ? Math.round((attempt?.totalTime || 0) / attemptedCount) : 0;
   
-  // Dynamic Exam Marking Scheme
-  const benchmark = getExamBenchmark(attempt?.examName || attempt?.examTitle || "");
-  const posMarks = benchmark.posMarks;
-  const negMarks = benchmark.negMarks;
-  const maxPossibleScore = Number((totalQs * posMarks).toFixed(1));
-  const earnedMarks = Number((correctQs * posMarks).toFixed(1));
-  const lostMarks = Number((incorrectOnlyCount * negMarks).toFixed(1));
+  // Authoritative Per-Question Exam Marking Scheme & Official Category Cutoffs
+  const attemptExamLabel = attempt?.examName || attempt?.examTitle || "";
+  const isReattemptRun = attemptExamLabel.toLowerCase().includes("re-attempt");
+  const benchmark = getExamBenchmark(attemptExamLabel);
 
-  // Full Mock Percentile & Cutoff Projection (Competition Lens)
-  const estimatedPercentile = useMemo(() => {
-    if (!attempt || maxPossibleScore === 0) return 0;
-    const scoreRatio = Math.max(0, attempt.totalScore / maxPossibleScore);
-    if (scoreRatio >= 0.85) return Number((99.0 + (scoreRatio - 0.85) * 6.5).toFixed(2));
-    if (scoreRatio >= 0.70) return Number((96.0 + (scoreRatio - 0.70) * 20.0).toFixed(2));
-    if (scoreRatio >= 0.50) return Number((88.0 + (scoreRatio - 0.50) * 40.0).toFixed(2));
-    if (scoreRatio >= 0.35) return Number((72.0 + (scoreRatio - 0.35) * 106.0).toFixed(2));
-    return Number(Math.max(12, scoreRatio * 200).toFixed(1));
-  }, [attempt, maxPossibleScore]);
+  const { maxPossibleScore, earnedMarks, lostMarks, subjectTimes } = useMemo(() => {
+    let maxM = 0;
+    let earnedM = 0;
+    let lostM = 0;
+    const subjMap: Record<
+      string,
+      {
+        time: number;
+        total: number;
+        correct: number;
+        wrong: number;
+        skipped: number;
+        netScore: number;
+        maxScore: number;
+      }
+    > = {};
 
-  const cutoffBenchmark = useMemo(() => {
-    const generalCutoff = Math.round(maxPossibleScore * 0.42);
-    const obcCutoff = Math.round(maxPossibleScore * 0.36);
-    const scCutoff = Math.round(maxPossibleScore * 0.25);
+    telemetryList.forEach((t: any) => {
+      const q = t.question;
+      const subjName = q?.chapter?.subject?.name || q?.subject?.name || "General";
+      const { posMarks: qPos, negMarks: qNeg } = getQuestionMarkingScheme(
+        attemptExamLabel,
+        q
+      );
+
+      maxM += qPos;
+      if (!subjMap[subjName]) {
+        subjMap[subjName] = {
+          time: 0,
+          total: 0,
+          correct: 0,
+          wrong: 0,
+          skipped: 0,
+          netScore: 0,
+          maxScore: 0,
+        };
+      }
+      const entry = subjMap[subjName];
+      entry.time += t.timeSpent || 0;
+      entry.total += 1;
+      entry.maxScore += qPos;
+
+      const isUnans =
+        t.studentAnswer === null ||
+        t.studentAnswer === undefined ||
+        String(t.studentAnswer).trim() === "";
+
+      if (t.isCorrect) {
+        earnedM += qPos;
+        entry.correct += 1;
+        entry.netScore += qPos;
+      } else if (!isUnans) {
+        lostM += qNeg;
+        entry.wrong += 1;
+        entry.netScore -= qNeg;
+      } else {
+        entry.skipped += 1;
+      }
+    });
+
     return {
-      general: generalCutoff,
-      obc: obcCutoff,
-      sc: scCutoff,
-      clearedGeneral: (attempt?.totalScore ?? 0) >= generalCutoff,
-      clearedOBC: (attempt?.totalScore ?? 0) >= obcCutoff,
-      clearedSC: (attempt?.totalScore ?? 0) >= scCutoff
+      maxPossibleScore: Number(maxM.toFixed(2)),
+      earnedMarks: Number(earnedM.toFixed(2)),
+      lostMarks: Number(lostM.toFixed(2)),
+      subjectTimes: subjMap,
     };
-  }, [attempt?.totalScore, maxPossibleScore]);
+  }, [telemetryList, attemptExamLabel]);
+
+  const cutoffBenchmark = useMemo(
+    () =>
+      getScaledOfficialCutoffs(
+        attemptExamLabel,
+        maxPossibleScore,
+        attempt?.totalScore ?? 0
+      ),
+    [attemptExamLabel, maxPossibleScore, attempt?.totalScore]
+  );
+  const estimatedPercentile = cutoffBenchmark.estimatedPercentile;
 
   // Question Format Breakdown (MCQ vs Numerical) for Chapter Drill Lens
   const typeBreakdown = useMemo(() => {
@@ -283,19 +342,7 @@ export default function ResultsPage() {
   const gaugeOffset = gaugeCircumference - (accuracy / 100) * gaugeCircumference;
   const gaugeColor = accuracy >= 75 ? "#10b981" : accuracy >= 50 ? "#f59e0b" : "#f43f5e";
 
-  // Subject distribution
-  const subjectTimes: Record<string, { time: number; total: number; correct: number }> = {};
-  telemetryList.forEach((t: any) => {
-    const subjName = t.question?.chapter?.subject?.name || "Mixed";
-    if (!subjectTimes[subjName]) {
-      subjectTimes[subjName] = { time: 0, total: 0, correct: 0 };
-    }
-    subjectTimes[subjName].time += t.timeSpent || 0;
-    subjectTimes[subjName].total += 1;
-    if (t.isCorrect) subjectTimes[subjName].correct += 1;
-  });
-
-  const subjects = ["All", ...Array.from(new Set(telemetryList.map((t: any) => t.question?.chapter?.subject?.name || "Mixed")))] as string[];
+  const subjects = ["All", ...Array.from(new Set(telemetryList.map((t: any) => t.question?.chapter?.subject?.name || t.question?.subject?.name || "General")))] as string[];
 
   // Primary navigation segments (Dynamically adapted for Chapter Practice vs Full Mock)
   const mainTabs = useMemo(() => {
@@ -646,7 +693,99 @@ export default function ResultsPage() {
 
       </div>
 
-      {/* 2B. AI POST-TEST LEARNING LOOP BANNER */}
+      {/* 2A. CLOSED-LOOP CELEBRATION BANNER (STUDY PLAN AUTO-DONE OR MISTAKES CONQUERED) */}
+      {(planTaskJustCompleted || (isReattemptRun && correctQs > 0)) && (
+        <div className="mb-4 p-3 sm:p-3.5 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 flex items-center justify-between gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">
+              {planTaskJustCompleted && isReattemptRun && correctQs > 0
+                ? `Study Plan Block Completed ✓ • ${correctQs} Mistake${
+                    correctQs > 1 ? "s" : ""
+                  } Conquered & Cleared from Error Log!`
+                : planTaskJustCompleted
+                ? "Today's Study Plan Block Automatically Marked Completed ✓"
+                : `🏆 ${correctQs} Mistake${
+                    correctQs > 1 ? "s" : ""
+                  } Conquered & Graduated Out of Active Error Log!`}
+            </span>
+          </div>
+          <Link
+            href={planTaskJustCompleted ? "/study-plan" : "/error-log"}
+            className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+          >
+            {planTaskJustCompleted ? "View 7-Day Plan →" : "Check Error Log →"}
+          </Link>
+        </div>
+      )}
+
+      {/* 2B. OFFICIAL CATEGORY CUTOFF & MARKING BENCHMARK CARD (FOR MOCK / SECTIONAL PAPERS) */}
+      {!isChapterPractice && (
+        <div className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
+                {cutoffBenchmark.conductingBody} Official Cutoff Benchmark
+              </span>
+              {!cutoffBenchmark.isFullScale && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] text-zinc-500">
+                  Scaled to {maxPossibleScore}m
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20">
+              {cutoffBenchmark.schemeLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {[
+              { label: "UR (Gen)", val: cutoffBenchmark.general, ok: cutoffBenchmark.clearedGeneral },
+              { label: "OBC", val: cutoffBenchmark.obc, ok: cutoffBenchmark.clearedOBC },
+              { label: "EWS", val: cutoffBenchmark.ews, ok: cutoffBenchmark.clearedEWS },
+              { label: "SC", val: cutoffBenchmark.sc, ok: cutoffBenchmark.clearedSC },
+              { label: "ST", val: cutoffBenchmark.st, ok: cutoffBenchmark.clearedST },
+            ].map((cat) => {
+              const diff = Number((attempt.totalScore - cat.val).toFixed(1));
+              return (
+                <div
+                  key={cat.label}
+                  className={`px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-1.5 ${
+                    cat.ok
+                      ? "bg-emerald-500/[0.07] border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+                      : "bg-zinc-50 dark:bg-white/[0.03] border-zinc-200/70 dark:border-white/[0.07] text-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400 block">
+                      {cat.label}
+                    </span>
+                    <span className="font-mono font-extrabold text-sm">
+                      {cat.val}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-mono font-bold ${
+                      cat.ok
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {cat.ok ? `+${diff}` : `${diff}`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+            {cutoffBenchmark.cutoffBasisNote}
+          </p>
+        </div>
+      )}
+
+      {/* 2C. AI POST-TEST LEARNING LOOP BANNER */}
       <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -1220,30 +1359,84 @@ export default function ResultsPage() {
       {/* ============================================================== */}
       {activeTab === "SUBJECTS" && (
         <AppleCard variant="default" padding="lg" className="space-y-6">
-          <div>
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Subject Time & Accuracy Allocation</h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">Section-wise pace and accuracy distribution.</p>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Section-Wise Score, Accuracy &amp; Pacing
+              </h2>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                Official {benchmark.conductingBody} section breakdown ({benchmark.schemeLabel}).
+              </p>
+            </div>
           </div>
 
           <div className="space-y-3.5">
             {Object.entries(subjectTimes).map(([subj, data]) => {
-              const widthPct = Math.max(5, Math.round((data.time / Math.max(1, attempt.totalTime)) * 100));
-              const subjAcc = Math.round((data.correct / Math.max(1, data.total)) * 100);
+              const attemptedInSubj = data.correct + data.wrong;
+              const subjAcc =
+                attemptedInSubj > 0
+                  ? Math.round((data.correct / attemptedInSubj) * 100)
+                  : 0;
+              const scorePct = Math.max(
+                4,
+                Math.min(
+                  100,
+                  Math.round((Math.max(0, data.netScore) / Math.max(1, data.maxScore)) * 100)
+                )
+              );
+              const avgSec =
+                attemptedInSubj > 0 ? Math.round(data.time / attemptedInSubj) : 0;
 
               return (
-                <div key={subj} className="p-4 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/50 dark:bg-white/[0.02]">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs mb-2.5 gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-zinc-900 dark:text-white text-sm">{subj}</span>
+                <div
+                  key={subj}
+                  className="p-4 rounded-xl border border-zinc-200/80 dark:border-white/[0.08] bg-zinc-50/50 dark:bg-white/[0.02] space-y-2.5"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-zinc-900 dark:text-white text-sm">
+                        {subj}
+                      </span>
                       <AppleBadge variant="neutral">{data.total} Qs</AppleBadge>
+                      <span className="font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                        {Number(data.netScore.toFixed(2))} / {Number(data.maxScore.toFixed(1))} Marks
+                      </span>
                     </div>
-                    <div className="flex items-center gap-3 font-mono text-xs">
-                      <span>Accuracy: <strong className={subjAcc >= 60 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>{subjAcc}%</strong></span>
-                      <span>Time: <strong className="text-zinc-900 dark:text-white">{Math.floor(data.time / 60)}m {data.time % 60}s</strong> ({widthPct}%)</span>
+
+                    <div className="flex items-center gap-3 font-mono text-xs flex-wrap">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                        {data.correct}✓
+                      </span>
+                      <span className="text-rose-600 dark:text-rose-400 font-bold">
+                        {data.wrong}✗
+                      </span>
+                      <span className="text-zinc-500">{data.skipped} skip</span>
+                      <span>
+                        Acc:{" "}
+                        <strong
+                          className={
+                            subjAcc >= 70
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }
+                        >
+                          {subjAcc}%
+                        </strong>
+                      </span>
+                      <span>
+                        Time:{" "}
+                        <strong className="text-zinc-900 dark:text-white">
+                          {Math.floor(data.time / 60)}m {data.time % 60}s
+                        </strong>{" "}
+                        ({avgSec}s/Q)
+                      </span>
                     </div>
                   </div>
                   <div className="w-full bg-zinc-200 dark:bg-white/10 rounded-full h-2 overflow-hidden">
-                    <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${widthPct}%` }} />
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${scorePct}%` }}
+                    />
                   </div>
                 </div>
               );

@@ -113,6 +113,9 @@ function TutorWorkspaceInner() {
   const initialQuestionId = searchParams.get("questionId") || "";
   const initialStudentAnswer = searchParams.get("studentAnswer") || "";
   const initialTopic = searchParams.get("topic") || "";
+  const initialPlanTaskId = searchParams.get("planTaskId") || "";
+  const planTaskMarkedRef = useRef(false);
+  const [planTaskCompleted, setPlanTaskCompleted] = useState(false);
 
   const [mode, setMode] = useState<TutorMode>(
     initialModeParam === "EXPLAIN_PYQ" || initialQuestionId
@@ -393,6 +396,27 @@ function TutorWorkspaceInner() {
       }
       if (data.quota) {
         setQuota(data.quota);
+      }
+
+      // Closed-Loop Study Plan Auto-Completion when finishing an AI Tutor lesson from /study-plan
+      if (initialPlanTaskId && activeUserId && !planTaskMarkedRef.current) {
+        planTaskMarkedRef.current = true;
+        fetch("/api/ai/study-plan", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-guest-uid": activeUserId,
+          },
+          body: JSON.stringify({
+            taskId: initialPlanTaskId,
+            completed: true,
+            guestId: activeUserId,
+          }),
+        })
+          .then((r) => {
+            if (r.ok) setPlanTaskCompleted(true);
+          })
+          .catch(() => {});
       }
 
       const rawWidgets: AgentWidgetPayload[] = Array.isArray(data.widgets)
@@ -714,9 +738,16 @@ function TutorWorkspaceInner() {
               AI Tutor
             </h1>
 
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-              262K PYQ Grounded
-            </span>
+            {planTaskCompleted ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                <span>Plan Block ✓</span>
+              </span>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                262K PYQ Grounded
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

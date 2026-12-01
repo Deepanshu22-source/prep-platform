@@ -90,6 +90,16 @@ export default function ErrorLogPage() {
 
   // Language Toggle State
   const [language, setLanguage] = useState<"en" | "hi">("en");
+  const [incomingPlanTaskId, setIncomingPlanTaskId] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const pid = new URLSearchParams(window.location.search).get("planTaskId") || "";
+        if (pid) setIncomingPlanTaskId(pid);
+      } catch {}
+    }
+  }, []);
 
   // Reset filters when the user switches exams
   useEffect(() => {
@@ -371,31 +381,57 @@ export default function ErrorLogPage() {
             </div>
           )}
 
-          {/* Re-Attempt Mistakes Action */}
+          {/* Playable Mistake Elimination Actions (Instant Drill + Timed CBT Sprint) */}
           {filteredErrors.length > 0 && (
-            <Link
-              href={`/exam?mode=reattempt&source=error-log&filter=incorrect&exam=${encodeURIComponent(
-                targetExam
-              )}${
-                activeSubject !== "All" && activeSubject !== "Bookmarked"
-                  ? `&subject=${encodeURIComponent(activeSubject)}`
-                  : ""
-              }${
-                activeChapter !== "All"
-                  ? `&chapter=${encodeURIComponent(activeChapter)}`
-                  : ""
-              }`}
-            >
-              <AppleButton
-                variant="danger"
-                size="md"
-                icon={<RotateCcw className="w-3.5 h-3.5" />}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Link
+                href={`/exam?mode=reattempt&source=error-log&filter=incorrect&exam=${encodeURIComponent(
+                  targetExam
+                )}${
+                  activeSubject !== "All" && activeSubject !== "Bookmarked"
+                    ? `&subject=${encodeURIComponent(activeSubject)}`
+                    : ""
+                }${
+                  activeChapter !== "All"
+                    ? `&chapter=${encodeURIComponent(activeChapter)}`
+                    : ""
+                }${
+                  incomingPlanTaskId
+                    ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                    : ""
+                }`}
               >
-                <span>
-                  Re-Attempt ({filteredErrors.length})
-                </span>
-              </AppleButton>
-            </Link>
+                <AppleButton
+                  variant="danger"
+                  size="md"
+                  icon={<RotateCcw className="w-3.5 h-3.5" />}
+                >
+                  <span>Practice &amp; Clear ({filteredErrors.length})</span>
+                </AppleButton>
+              </Link>
+
+              <Link
+                href={`/exam?mode=reattempt&source=error-log&timed=1&filter=incorrect&exam=${encodeURIComponent(
+                  targetExam
+                )}${
+                  activeSubject !== "All" && activeSubject !== "Bookmarked"
+                    ? `&subject=${encodeURIComponent(activeSubject)}`
+                    : ""
+                }${
+                  activeChapter !== "All"
+                    ? `&chapter=${encodeURIComponent(activeChapter)}`
+                    : ""
+                }${
+                  incomingPlanTaskId
+                    ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                    : ""
+                }`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 text-xs font-bold transition-all shadow-2xs"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 dark:text-amber-600" />
+                <span>Timed CBT Sprint</span>
+              </Link>
+            </div>
           )}
         </div>
       </div>

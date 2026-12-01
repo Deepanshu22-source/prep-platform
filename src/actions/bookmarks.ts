@@ -213,10 +213,12 @@ export async function getQuestionBookmarkStatusAction(userId: string, questionId
 export async function generateRevisionSessionAction(options: {
   userId: string;
   tagFilter?: BookmarkTag | "ALL";
+  chapterId?: string;
+  chapterName?: string;
   limit?: number;
 }) {
   try {
-    const { userId, tagFilter = "ALL", limit = 50 } = options;
+    const { userId, tagFilter = "ALL", chapterId, chapterName, limit = 50 } = options;
 
     if (!userId) {
       return { success: false, error: "userId is required", questions: [], examName: "" };
@@ -225,6 +227,11 @@ export async function generateRevisionSessionAction(options: {
     const whereClause: any = { userId };
     if (tagFilter !== "ALL") {
       whereClause.tag = tagFilter;
+    }
+    if (chapterId) {
+      whereClause.question = { chapterId };
+    } else if (chapterName && chapterName !== "ALL") {
+      whereClause.question = { chapter: { name: chapterName } };
     }
 
     const bookmarks = await prisma.bookmark.findMany({

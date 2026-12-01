@@ -41,6 +41,16 @@ export default function RevisionVaultPage() {
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [flashcardMode, setFlashcardMode] = useState<boolean>(false);
   const [flashcardIndex, setFlashcardIndex] = useState<number>(0);
+  const [incomingPlanTaskId, setIncomingPlanTaskId] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const pid = new URLSearchParams(window.location.search).get("planTaskId") || "";
+        if (pid) setIncomingPlanTaskId(pid);
+      } catch {}
+    }
+  }, []);
 
   // MARKS Notebooks: group saved questions by Chapter
   const chapterNotebooks = useMemo(() => {
@@ -123,8 +133,8 @@ export default function RevisionVaultPage() {
           </p>
         </div>
 
-        {/* Primary Action Button */}
-        <div className="flex items-center gap-3">
+        {/* Primary Action Buttons (Flashcard + Practice Drill + Timed CBT Sprint) */}
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
           {filteredBookmarks.length > 0 && (
             <button
               onClick={() => {
@@ -134,22 +144,47 @@ export default function RevisionVaultPage() {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:text-black dark:hover:text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>{flashcardMode ? "List View" : "Flashcard Mode"}</span>
+              <span>{flashcardMode ? "List View" : "Flashcards"}</span>
             </button>
           )}
 
           <Link
-            href={`/exam?mode=revision&tag=${activeTag}`}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+            href={`/exam?mode=revision&tag=${activeTag}${
+              selectedChapter !== "ALL"
+                ? `&chapter=${encodeURIComponent(selectedChapter)}`
+                : ""
+            }${
+              incomingPlanTaskId
+                ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                : ""
+            }`}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
               filteredBookmarks.length > 0
                 ? "bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-950/40 active:scale-95 cursor-pointer"
                 : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-400 dark:text-zinc-600 cursor-not-allowed pointer-events-none border border-black/[0.05] dark:border-white/[0.05]"
             }`}
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
-            <span>Launch Revision Drill ({filteredBookmarks.length} Qs)</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Practice Drill ({filteredBookmarks.length})</span>
           </Link>
+
+          {filteredBookmarks.length > 0 && (
+            <Link
+              href={`/exam?mode=revision&timed=1&tag=${activeTag}${
+                selectedChapter !== "ALL"
+                  ? `&chapter=${encodeURIComponent(selectedChapter)}`
+                  : ""
+              }${
+                incomingPlanTaskId
+                  ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                  : ""
+              }`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              <span>Timed Sprint</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
         </div>
       </div>
 

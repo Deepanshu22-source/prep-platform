@@ -1043,7 +1043,11 @@ export default function StudyPlanPage() {
 
               <div className="flex items-center justify-end gap-2 shrink-0 pl-8 sm:pl-0">
                 <Link
-                  href={task.actionUrl}
+                  href={`${task.actionUrl}${
+                    task.actionUrl.includes("?") ? "&" : "?"
+                  }planTaskId=${encodeURIComponent(task.id)}&targetCount=${
+                    task.questionCount || 10
+                  }`}
                   className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
                 >
                   <span>

@@ -9,7 +9,7 @@ import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import { evaluateAnswerCorrectness, cleanShiftLabel, formatExamShiftMetadata, getShortSectionName } from "@/lib/examUtils";
-import { getExamBenchmark, getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
+import { getExamBenchmark, getOfficialExamDurationMinutes, getQuestionMarkingScheme } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
 import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal";
@@ -49,9 +49,18 @@ function ExamEngineContent() {
   const effectiveExam = rawExamParam
     ? decodeURIComponent(rawExamParam).replace(/_/g, " ")
     : targetExam;
+  const planTaskIdParam = searchParams.get("planTaskId") || "";
+  const targetCountParam = Math.max(
+    3,
+    parseInt(searchParams.get("targetCount") || "10", 10) || 10
+  );
+  const isTimedSprint = searchParams.get("timed") === "1";
+  const planTaskAutoMarkedRef = useRef(false);
 
-  // Distinguish authentic TCS iON simulation (Full Mocks / Shifts) vs Apple Focus Mode (Chapter & Section Practice)
-  const isTcsIonSimulation = type === "full" && submode !== "drill";
+  // Distinguish authentic TCS iON simulation (Full Mocks / Shifts & Timed Sprints) vs Apple Focus Mode
+  const isTcsIonSimulation =
+    (type === "full" && submode !== "drill") ||
+    ((mode === "reattempt" || mode === "revision") && isTimedSprint);
 
   // Sync user context targetExam if explicitly passed in URL
   useEffect(() => {
@@ -159,17 +168,41 @@ function ExamEngineContent() {
   // Active Question Timer Reference (for tracking time specifically on the current question)
   const questionTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const markPlanTaskDoneIfNeeded = (actorId?: string | null) => {
+    if (!planTaskIdParam || !actorId || planTaskAutoMarkedRef.current) return;
+    planTaskAutoMarkedRef.current = true;
+    fetch("/api/ai/study-plan", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "x-guest-uid": actorId,
+      },
+      body: JSON.stringify({
+        taskId: planTaskIdParam,
+        completed: true,
+        guestId: actorId,
+      }),
+    }).catch(() => {});
+  };
+
   // 1. Fetch Questions on Load
   useEffect(() => {
     async function fetchQuestions() {
+      const resolvedUserId =
+        user?.id ||
+        activeUserId ||
+        (typeof window !== "undefined" ? localStorage.getItem("pp_guest_uid") || "" : "");
+
       // Re-Attempt Mode: Fetch only failed/skipped questions from the specified attempt or error log
       if (mode === "reattempt") {
+        if (!attemptId && !resolvedUserId) return;
         const reattemptRes = await getReattemptQuestionsAction({
           attemptId: attemptId || undefined,
-          userId: user?.id,
+          userId: resolvedUserId || undefined,
           targetExam: effectiveExam,
           subject: searchParams.get("subject") || undefined,
           chapter: searchParams.get("chapter") || undefined,
+          chapterId: chapterId || undefined,
           scope: (searchParams.get("scope") as "current" | "all") || "current",
           filter: filter || "incorrect"
         });
@@ -200,12 +233,15 @@ function ExamEngineContent() {
         }
       }
 
-      // Smart Revision Vault Mode: Fetch questions bookmarked by the user
-      if (mode === "revision" && user?.id) {
+      // Smart Revision Vault Mode: Fetch questions bookmarked by the user (guest or signed-in)
+      if (mode === "revision") {
+        if (!resolvedUserId) return;
         const tag = (searchParams.get("tag") || "ALL") as any;
         const revRes = await generateRevisionSessionAction({
-          userId: user.id,
-          tagFilter: tag
+          userId: resolvedUserId,
+          tagFilter: tag,
+          chapterId: chapterId || undefined,
+          chapterName: searchParams.get("chapter") || undefined,
         });
         if (revRes.success && revRes.questions && revRes.questions.length > 0) {
           setQuestions(revRes.questions);
@@ -419,7 +455,8 @@ function ExamEngineContent() {
           shift,
           countParam,
           isCountAll ? undefined : offsetParam,
-          filterParam
+          filterParam,
+          resolvedUserId || undefined
         );
         if (res.questions && res.questions.length > 0) {
           // Seamlessly hydrate fresh server questions so typo fixes, answer key corrections,
@@ -446,7 +483,7 @@ function ExamEngineContent() {
       setLoading(false);
     }
     fetchQuestions();
-  }, [effectiveExam, targetExam, type, chapterId, subjectId, sectionId, year, shift, mode, attemptId, filter, user?.id]);
+  }, [effectiveExam, targetExam, type, chapterId, subjectId, sectionId, year, shift, mode, attemptId, filter, user?.id, activeUserId]);
 
 
   // 2A. Global Test Timer (ticks strictly once user has agreed to rules)
@@ -561,6 +598,19 @@ function ExamEngineContent() {
         } catch {}
       }
 
+      // Auto-complete Study Plan block once the student solves >= min(5, targetCount) questions in practice
+      if (planTaskIdParam && !planTaskAutoMarkedRef.current) {
+        const answeredCountNow = Object.values(nextTelemetry).filter(
+          (item: any) =>
+            item?.selectedOption !== null &&
+            item?.selectedOption !== undefined &&
+            item?.selectedOption !== ""
+        ).length;
+        if (answeredCountNow >= Math.min(5, targetCountParam)) {
+          markPlanTaskDoneIfNeeded(user?.id || activeUserId);
+        }
+      }
+
       return nextTelemetry;
     });
   };
@@ -621,11 +671,8 @@ function ExamEngineContent() {
   const executeFinalSubmit = async (bulkImages?: string[]) => {
     const activeExamName = examTitleOverride || effectiveExam;
     const isBoard = isBoardExam(activeExamName);
-    const benchmark = getExamBenchmark(activeExamName);
-    const posMarks = isBoard ? 1.0 : benchmark.posMarks;
-    const negMarks = isBoard ? 0.0 : benchmark.negMarks;
 
-    // Calculate final metrics
+    // Calculate final metrics using verified per-question official marking rules
     const questionsMap = new Map(questions.map(q => [q.id, q]));
     let score = 0;
     const payload = Object.values(telemetry).map(t => {
@@ -642,17 +689,15 @@ function ExamEngineContent() {
       }
 
       const verifiedCorrect = q ? evaluateAnswerCorrectness(q, t.selectedOption) : t.isCorrect;
-
-      const qPosMarks = Number(
-        q?.marks ??
-        (q?.aiExplanation as any)?.marks ??
-        posMarks
+      const { posMarks: qPosMarks, negMarks: qNegMarks } = getQuestionMarkingScheme(
+        activeExamName,
+        q
       );
 
       if (verifiedCorrect) {
         score += qPosMarks;
       } else if (t.selectedOption !== null && t.selectedOption !== "") {
-        score -= (isBoard ? 0.0 : negMarks);
+        score -= qNegMarks;
       }
       return {
         ...t,
@@ -668,6 +713,19 @@ function ExamEngineContent() {
     }
 
     setLoading(true);
+    markPlanTaskDoneIfNeeded(submitUserId);
+
+    // Clear stale localStorage Error Log cache so newly conquered mistakes immediately vanish
+    if (typeof window !== "undefined") {
+      try {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("prepplatform_errlog_v1_")) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch {}
+    }
+
     const submitRes = await submitExamAttempt(
       submitUserId,
       examTitleOverride || targetExam,
@@ -676,11 +734,12 @@ function ExamEngineContent() {
       score
     );
 
+    const planSuffix = planTaskIdParam ? "&planTaskCompleted=1" : "";
     // Redirect to results with explicit attemptId so both guests and signed-in users see results immediately
     if (submitRes?.attemptId) {
-      router.push(`/results?attemptId=${submitRes.attemptId}`);
+      router.push(`/results?attemptId=${submitRes.attemptId}${planSuffix}`);
     } else {
-      router.push("/results");
+      router.push(`/results${planSuffix ? `?${planSuffix.slice(1)}` : ""}`);
     }
   };
 
@@ -878,6 +937,18 @@ function ExamEngineContent() {
 
             const exitUserId = user?.id || activeUserId;
             if (exitUserId && answeredTelemetry.length > 0) {
+              if (answeredTelemetry.length >= Math.min(5, targetCountParam)) {
+                markPlanTaskDoneIfNeeded(exitUserId);
+              }
+              if (typeof window !== "undefined") {
+                try {
+                  Object.keys(localStorage).forEach((k) => {
+                    if (k.startsWith("prepplatform_errlog_v1_")) {
+                      localStorage.removeItem(k);
+                    }
+                  });
+                } catch {}
+              }
               try {
                 await submitExamAttempt(
                   exitUserId,
@@ -890,7 +961,15 @@ function ExamEngineContent() {
                 console.error("Auto-save practice telemetry on exit error:", e);
               }
             }
-            router.push(mode === "reattempt" ? "/results" : mode === "revision" ? "/vault" : "/library");
+            router.push(
+              planTaskIdParam
+                ? "/study-plan"
+                : mode === "reattempt"
+                ? "/error-log"
+                : mode === "revision"
+                ? "/vault"
+                : "/library"
+            );
           }
         }}
         examTitle={examTitleOverride || targetExam}

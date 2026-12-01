@@ -81,7 +81,8 @@ export default function ChapterQuestionsView({
   onBack,
 }: ChapterQuestionsViewProps) {
   const router = useRouter();
-  const { user } = useUser();
+  const { user, activeUserId } = useUser();
+  const resolvedUserId = activeUserId || user?.id;
 
   const [workstationData, setWorkstationData] = useState<ChapterWorkstationResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -126,7 +127,7 @@ export default function ChapterQuestionsView({
   // Fetch 100% chapter workstation payload (Stale-While-Revalidate IndexedDB + Server)
   useEffect(() => {
     let isCancelled = false;
-    const cacheKey = `ws::${chapterId}::${user?.id || "anon"}`;
+    const cacheKey = `ws::${chapterId}::${resolvedUserId || "anon"}`;
 
     async function load() {
       const cached = await readOfflinePack<ChapterWorkstationResult>(cacheKey);
@@ -140,7 +141,7 @@ export default function ChapterQuestionsView({
       try {
         const res = await getChapterWorkstationDataAction({
           chapterId,
-          userId: user?.id,
+          userId: resolvedUserId,
         });
         if (!isCancelled && res.success) {
           setWorkstationData(res);
@@ -193,7 +194,7 @@ export default function ChapterQuestionsView({
     return () => {
       isCancelled = true;
     };
-  }, [chapterId, user?.id, examName, chapterName, subjectName, totalQuestionCount]);
+  }, [chapterId, resolvedUserId, examName, chapterName, subjectName, totalQuestionCount]);
 
   // Reset pagination when filters/tab change
   useEffect(() => {
@@ -692,6 +693,87 @@ export default function ChapterQuestionsView({
 
           {/* ── RIGHT COLUMN: DYNAMIC MARKS WORKSTATION ──────────────────── */}
           <main className="space-y-4 min-w-0">
+            {/* MARKS 4-Pill Instant Filtered Practice Launcher Bar (Mobile & Desktop) */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("medium");
+                  if (solvedCount > 0 && unattemptedCount > 0) {
+                    router.push(
+                      `/exam?type=chapter&chapterId=${encodeURIComponent(
+                        chapterId
+                      )}&exam=${encodeURIComponent(
+                        examName
+                      )}&filter=unattempted&count=all`
+                    );
+                  } else {
+                    handleStartPractice(nextUnattemptedPracticeIdx);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-2xs transition-colors"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>
+                  {solvedCount > 0 && unattemptedCount > 0
+                    ? `Resume Unattempted (${unattemptedCount})`
+                    : `Start Practice (${total})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("medium");
+                  router.push(
+                    `/exam?type=chapter&chapterId=${encodeURIComponent(
+                      chapterId
+                    )}&exam=${encodeURIComponent(examName)}&filter=recent&count=all`
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-500/12 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/25 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Latest Shifts</span>
+              </button>
+
+              {mistakeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("medium");
+                    router.push(
+                      `/exam?mode=reattempt&source=chapter&chapterId=${encodeURIComponent(
+                        chapterId
+                      )}&exam=${encodeURIComponent(examName)}&filter=incorrect`
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Re-Test Mistakes ({mistakeCount})</span>
+                </button>
+              )}
+
+              {bookmarkedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("medium");
+                    router.push(
+                      `/exam?mode=revision&chapterId=${encodeURIComponent(
+                        chapterId
+                      )}&exam=${encodeURIComponent(examName)}`
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/12 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <Bookmark className="w-3 h-3" />
+                  <span>Saved PYQs ({bookmarkedCount})</span>
+                </button>
+              )}
+            </div>
+
             {/* Desktop Section Header + Collapsible Search Toggle */}
             <div className="hidden lg:flex items-center justify-between gap-3">
               <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">

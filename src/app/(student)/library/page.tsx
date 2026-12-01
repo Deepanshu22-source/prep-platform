@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import { getLibraryData, getUserChapterProgressAction } from "@/actions/library";
+import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import { hasClassLevelCurriculum } from "@/lib/ncertTaxonomy";
 import { 
@@ -88,26 +89,12 @@ function getSubjectColor(name: string) {
 }
 
 function getExamDuration(examName: string, qCount: number): string {
-  const lower = (examName || "").toLowerCase();
-  if (lower.includes("jee")) return "180 Mins (3 Hrs)";
-  if (lower.includes("neet")) return "200 Mins (3h 20m)";
-  if (lower.includes("cgl") || lower.includes("chsl") || lower.includes("cpo")) {
-    if (lower.includes("tier 2") || lower.includes("tier-2")) return "135 Mins";
-    return "60 Mins (1 Hr)";
-  }
-  if (lower.includes("alp")) {
-    if (lower.includes("cbt 2") || lower.includes("cbt-2")) return "150 Mins";
-    return "60 Mins (1 Hr)";
-  }
-  if (lower.includes("ntpc")) {
-    return "90 Mins (1.5 Hrs)";
-  }
-  if (lower.includes("board") || lower.includes("cbse") || lower.includes("icse")) {
-    return "180 Mins (3 Hrs)";
-  }
-  if (qCount <= 50) return `${Math.round(qCount * 1.2)} Mins`;
-  if (qCount <= 100) return "60 Mins (1 Hr)";
-  return "180 Mins (3 Hrs)";
+  const mins = getOfficialExamDurationMinutes(examName || "", qCount);
+  if (mins === 60) return "60 Mins (1 Hr)";
+  if (mins === 90) return "90 Mins (1.5 Hrs)";
+  if (mins === 120) return "120 Mins (2 Hrs)";
+  if (mins === 180) return "180 Mins (3 Hrs)";
+  return `${mins} Mins`;
 }
 
 function formatPaperDisplay(paper: { name: string; shift?: string; year?: number; isBoard?: boolean; subjectName?: string }, currentExam: string) {
@@ -227,7 +214,7 @@ export default function LibraryPage() {
 
   // High-Yield MARKS Filters
   const [classFilter, setClassFilter] = useState<"ALL" | 11 | 12>("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS" | "REDUCED" | "REMOVED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "NOT_STARTED" | "IN_PROGRESS" | "MASTERED" | "REDUCED" | "REMOVED">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchExpanded, setSearchExpanded] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<"DEFAULT" | "WEIGHTAGE" | "ALPHA">("DEFAULT");
@@ -683,7 +670,13 @@ export default function LibraryPage() {
         }
         if (statusFilter === "IN_PROGRESS") {
           const p = savedProgressMap[item.id]?.solved || 0;
-          return p > 0;
+          const tot = item.questionCount || 50;
+          return p > 0 && p < tot;
+        }
+        if (statusFilter === "MASTERED") {
+          const p = savedProgressMap[item.id]?.solved || 0;
+          const tot = item.questionCount || 50;
+          return p >= tot && tot > 0;
         }
         if (statusFilter === "REDUCED") {
           return item.status === "REDUCED";
@@ -1620,6 +1613,17 @@ export default function LibraryPage() {
                     >
                       In Progress
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter(prev => prev === "MASTERED" ? "ALL" : "MASTERED")}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all cursor-pointer whitespace-nowrap ${
+                        statusFilter === "MASTERED"
+                          ? "bg-blue-500/12 border-blue-500/35 text-blue-700 dark:text-blue-300 font-semibold"
+                          : "border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50"
+                      }`}
+                    >
+                      Mastered ✓
+                    </button>
                     {hasReducedChapters && (
                       <button
                         type="button"
@@ -1816,17 +1820,51 @@ export default function LibraryPage() {
                               )}
                             </div>
 
-                            {showWeightage && (w.y2026 > 0 || w.y2025 > 0) && (
-                              <div className="flex md:hidden items-center gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
-                                {w.y2026 > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-600 dark:text-zinc-300">
-                                    <span>2026: {w.y2026} Qs</span>
-                                    {w.trend === "UP" && <TrendingUp className="w-2.5 h-2.5 text-emerald-500" />}
-                                    {w.trend === "DOWN" && <TrendingDown className="w-2.5 h-2.5 text-rose-500" />}
+                            {/* MARKS-Style Chapter Mastery Bar + Accuracy Pill (Mobile & Desktop) */}
+                            {solvedCount > 0 ? (
+                              <div className="flex items-center gap-2 mt-1.5 max-w-[230px] sm:max-w-[280px]">
+                                <div className="flex-1 h-1.5 rounded-full bg-zinc-200/80 dark:bg-white/[0.08] overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-500 ${
+                                      isCompleted ? "bg-emerald-500" : "bg-blue-500"
+                                    }`}
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.max(5, Math.round((solvedCount / Math.max(1, totalQ)) * 100))
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                                {savedProgressMap[chap.id]?.correct !== undefined && (
+                                  <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                    {Math.round(
+                                      ((savedProgressMap[chap.id]?.correct || 0) /
+                                        Math.max(1, solvedCount)) *
+                                        100
+                                    )}
+                                    % Acc
                                   </span>
                                 )}
-                                {w.y2025 > 0 && <span>2025: {w.y2025} Qs</span>}
                               </div>
+                            ) : (
+                              showWeightage &&
+                              (w.y2026 > 0 || w.y2025 > 0) && (
+                                <div className="flex md:hidden items-center gap-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
+                                  {w.y2026 > 0 && (
+                                    <span className="inline-flex items-center gap-0.5 font-semibold text-zinc-600 dark:text-zinc-300">
+                                      <span>2026: {w.y2026} Qs</span>
+                                      {w.trend === "UP" && (
+                                        <TrendingUp className="w-2.5 h-2.5 text-emerald-500" />
+                                      )}
+                                      {w.trend === "DOWN" && (
+                                        <TrendingDown className="w-2.5 h-2.5 text-rose-500" />
+                                      )}
+                                    </span>
+                                  )}
+                                  {w.y2025 > 0 && <span>2025: {w.y2025} Qs</span>}
+                                </div>
+                              )
                             )}
                           </div>
                         </div>
@@ -1902,10 +1940,24 @@ export default function LibraryPage() {
                               <span className="hidden sm:inline">Mastered</span>
                             </span>
                           ) : solvedCount > 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 shadow-xs group-hover:scale-[1.02] transition-all">
-                              <span className="hidden xs:inline">Q{solvedCount + 1}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(
+                                  `/exam?type=chapter&chapterId=${encodeURIComponent(
+                                    chap.id
+                                  )}&exam=${encodeURIComponent(
+                                    targetExam || ""
+                                  )}&filter=unattempted&count=all`
+                                );
+                              }}
+                              title="Resume Unattempted Questions"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 shadow-xs group-hover:scale-[1.02] transition-all cursor-pointer"
+                            >
+                              <span>Resume</span>
                               <ArrowRight className="w-3 h-3" />
-                            </span>
+                            </button>
                           ) : (
                             <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all" />
                           )}

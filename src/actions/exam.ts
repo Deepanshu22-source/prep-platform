@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { evaluateAnswerCorrectness, sortFullPaperQuestions } from "@/lib/examUtils";
-import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
+import { getExamBenchmark, getQuestionMarkingScheme } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord, cleanBarcodeNoise, cleanTrailingPaperCodes } from "@/lib/questionSanitizer";
 import { invalidateUserAnalyticsCache } from "@/actions/analytics";
@@ -87,7 +87,8 @@ async function fetchQuestionsFromDB(
   shift?: string,
   count?: number | string,
   offset?: number,
-  filter?: string
+  filter?: string,
+  userId?: string
 ) {
   // 1. Find the Exam Phase (with clean URL normalization and comprehensive aliases)
   const rawExam = targetExam || "";
@@ -216,9 +217,34 @@ async function fetchQuestionsFromDB(
     }
   }
 
-  // Support Year Range filter (e.g. recent shifts only)
+  // Support Smart MARKS Filters: "recent" (latest 3 exam years) & "unattempted" (exclude solved Qs)
   if (filter === "recent") {
-    whereClause.year = { gte: 2021 };
+    const newestQ = await prisma.question.findFirst({
+      where: whereClause,
+      orderBy: { year: "desc" },
+      select: { year: true },
+    });
+    const cutoffYear = newestQ?.year ? Math.max(2019, newestQ.year - 2) : 2022;
+    whereClause.year = { gte: cutoffYear };
+  } else if (filter === "unattempted" && userId) {
+    const solvedLogs = await prisma.telemetry.findMany({
+      where: {
+        attempt: { userId },
+        studentAnswer: { not: null },
+        ...(chapterId ? { question: { chapterId } } : {}),
+      },
+      select: { questionId: true },
+      distinct: ["questionId"],
+    });
+    const solvedIds = solvedLogs.map((l) => l.questionId).filter(Boolean);
+    if (solvedIds.length > 0) {
+      const remainingCount = await prisma.question.count({
+        where: { ...whereClause, id: { notIn: solvedIds } },
+      });
+      if (remainingCount > 0) {
+        whereClause.id = { notIn: solvedIds };
+      }
+    }
   }
 
   // Count total questions available in this chapter/module for mastery tracking
@@ -349,10 +375,11 @@ export async function getExamQuestions(
   shift?: string,
   count?: number | string,
   offset?: number,
-  filter?: string
+  filter?: string,
+  userId?: string
 ) {
   try {
-    const res = await fetchQuestionsFromDB(targetExam, type, chapterId, subjectId, sectionId, year, shift, count, offset, filter);
+    const res = await fetchQuestionsFromDB(targetExam, type, chapterId, subjectId, sectionId, year, shift, count, offset, filter, userId);
 
     if (!res || !res.questions || res.questions.length === 0) {
       console.log("No questions found in cache/DB.");
@@ -387,16 +414,12 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
         optC_hi: true,
         optD_hi: true,
         optE_hi: true,
-        aiExplanation: true
+        aiExplanation: true,
+        subject: { select: { name: true } },
+        chapter: { select: { subject: { select: { name: true } } } },
       }
     });
     const qMap = new Map(dbQuestions.map(q => [q.id, q]));
-
-    // Determine exam marking scheme from centralized benchmark rules
-    const isBoard = isBoardExam(targetExam);
-    const benchmark = getExamBenchmark(targetExam);
-    const defaultPosMarks = benchmark.posMarks;
-    const defaultNegMarks = isBoard ? 0.0 : benchmark.negMarks;
 
     let recalculatedScore = 0;
     const verifiedTelemetry = telemetryPayload.map(t => {
@@ -404,11 +427,10 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
       const studentAns = t.selectedOption ?? t.studentAnswer ?? null;
       const isCorrect = dbQ ? evaluateAnswerCorrectness(dbQ, studentAns) : Boolean(t.isCorrect);
 
-      const qPosMarks = Number(
-        (dbQ?.aiExplanation as any)?.marks ??
-        defaultPosMarks
+      const { posMarks: qPosMarks, negMarks: qNegMarks } = getQuestionMarkingScheme(
+        targetExam,
+        dbQ
       );
-      const qNegMarks = isBoard ? 0.0 : defaultNegMarks;
 
       if (isCorrect) {
         recalculatedScore += qPosMarks;
@@ -476,6 +498,7 @@ export interface ReattemptOptions {
   targetExam?: string;
   subject?: string;
   chapter?: string;
+  chapterId?: string;
   scope?: "current" | "all";
   filter?: "incorrect" | "unattempted" | "all_failed";
   limit?: number;
@@ -487,7 +510,7 @@ export interface ReattemptOptions {
  */
 export async function getReattemptQuestionsAction(options: ReattemptOptions) {
   try {
-    const { attemptId, userId, targetExam, subject, chapter, scope = "current", filter = "incorrect", limit = 50 } = options;
+    const { attemptId, userId, targetExam, subject, chapter, chapterId, scope = "current", filter = "incorrect", limit = 50 } = options;
 
     if (!attemptId && !userId) {
       return { success: false, error: "Either attemptId or userId must be provided.", questions: [], examName: "" };
@@ -580,7 +603,9 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
             examTitle = `${subject} Re-attempt (${matchedPhases[0].name})`;
           }
 
-          if (chapter && chapter !== "All") {
+          if (chapterId) {
+            whereClause.question.chapterId = chapterId;
+          } else if (chapter && chapter !== "All") {
             whereClause.question.chapter = {
               ...(whereClause.question.chapter || {}),
               name: chapter
@@ -590,12 +615,14 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
         } else {
           whereClause.question = { examPhaseId: "__none__" };
         }
+      } else if (chapterId) {
+        whereClause.question = { chapterId };
       }
 
       const telemetryLogs = await prisma.telemetry.findMany({
         where: whereClause,
         orderBy: { attempt: { createdAt: "desc" } },
-        take: limit * 2, // Account for duplicate mistakes across multiple attempts
+        take: limit * 3,
         include: {
           question: {
             include: {
@@ -606,9 +633,39 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
         }
       });
 
+      // Exclude questions that the student has ALREADY conquered on their most recent attempt!
+      const candidateIds = Array.from(
+        new Set(telemetryLogs.map((l) => l.questionId).filter(Boolean))
+      );
+      const conqueredIds = new Set<string>();
+      if (candidateIds.length > 0) {
+        const latestStatusLogs = await prisma.telemetry.findMany({
+          where: {
+            attempt: { userId },
+            questionId: { in: candidateIds },
+            studentAnswer: { not: null },
+          },
+          orderBy: { attempt: { createdAt: "desc" } },
+          select: { questionId: true, isCorrect: true, isMarkedReview: true },
+        });
+        const seenLatest = new Set<string>();
+        for (const row of latestStatusLogs) {
+          if (!seenLatest.has(row.questionId)) {
+            seenLatest.add(row.questionId);
+            if (row.isCorrect && !row.isMarkedReview) {
+              conqueredIds.add(row.questionId);
+            }
+          }
+        }
+      }
+
       const seen = new Set<string>();
       for (const log of telemetryLogs) {
-        if (log.question && !seen.has(log.questionId)) {
+        if (
+          log.question &&
+          !seen.has(log.questionId) &&
+          !conqueredIds.has(log.questionId)
+        ) {
           seen.add(log.questionId);
           questions.push(log.question);
           if (questions.length >= limit) break;
