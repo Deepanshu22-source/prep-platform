@@ -1,0 +1,406 @@
+import { prisma } from "@/lib/prisma";
+import { parseExplanation } from "@/lib/hintEngine";
+import {
+  INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+  isPseudoQuestion,
+  sanitizeQuestionRecord,
+} from "@/lib/questionSanitizer";
+import { resolveExamPhaseRecord } from "./examResolver";
+import { callGeminiJson } from "./geminiClient";
+
+export interface PyqSource {
+  id: string;
+  exam: string;
+  year: number;
+  shift: string | null;
+  subject: string;
+  chapterId: string;
+  chapter: string;
+  type: string;
+  difficulty: string;
+  text: string;
+  options: { label: string; text: string }[];
+  correctAnswer: string;
+  verifiedSolution: string | null;
+}
+
+export interface PyqSearchResult {
+  sources: PyqSource[];
+  contextSufficient: boolean;
+  resolvedExamName: string;
+  matchedChapters: string[];
+}
+
+export interface SearchRelevantPyqsParams {
+  query?: string;
+  targetExam?: string;
+  questionId?: string;
+  chapterId?: string;
+  chapterName?: string;
+  limit?: number;
+}
+
+const STOP_WORDS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "what", "which", "when",
+  "where", "how", "why", "explain", "teach", "me", "about", "please", "question",
+  "questions", "pyq", "pyqs", "solve", "shortcut", "trick", "formula", "concept",
+  "topic", "chapter", "give", "practice", "help", "understand", "example",
+  "kya", "hai", "kaise", "samjhao", "batao", "aur", "mein", "ke", "ka", "ki",
+  "wala", "wale", "sawal", "mujhe", "hum", "karo", "kare", "hota",
+]);
+
+function extractCleanTokens(input: string): string[] {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9\s%+-]/gi, " ")
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w))
+    .slice(0, 8);
+}
+
+function formatVerifiedSolution(aiExplanation: unknown): string | null {
+  const parsed = parseExplanation(aiExplanation);
+  if (!parsed) return null;
+  const parts: string[] = [];
+  if (parsed.examTrick) parts.push(`Shortcut: ${parsed.examTrick}`);
+  if (parsed.formula) parts.push(`Formula: ${parsed.formula}`);
+  if (parsed.stepByStep) parts.push(`Steps: ${parsed.stepByStep}`);
+  else if (parsed.concept) parts.push(`Concept: ${parsed.concept}`);
+  if (parts.length === 0) return null;
+  return parts.join("\n").slice(0, 900);
+}
+
+function toPyqSource(rawQ: any): PyqSource | null {
+  const sanitized = sanitizeQuestionRecord(rawQ);
+  if (!sanitized?.text || isPseudoQuestion(sanitized.text)) {
+    return null;
+  }
+
+  const options: { label: string; text: string }[] = [];
+  const rawOpts: Array<[string, string | null | undefined]> = [
+    ["A", sanitized.optA],
+    ["B", sanitized.optB],
+    ["C", sanitized.optC],
+    ["D", sanitized.optD],
+    ["E", sanitized.optE],
+  ];
+  for (const [label, val] of rawOpts) {
+    if (val && val.trim()) {
+      options.push({ label, text: val.trim() });
+    }
+  }
+
+  return {
+    id: sanitized.id,
+    exam: sanitized.examPhase?.name || "Official Exam",
+    year: sanitized.year || 2024,
+    shift: sanitized.shift || null,
+    subject: sanitized.subject?.name || sanitized.chapter?.subject?.name || "General",
+    chapterId: sanitized.chapterId,
+    chapter: sanitized.chapter?.name || "General Topic",
+    type: sanitized.type || "MCQ",
+    difficulty: sanitized.difficulty || "MEDIUM",
+    text: sanitized.text.slice(0, 900),
+    options,
+    correctAnswer: sanitized.correctAnswer || "",
+    verifiedSolution: formatVerifiedSolution(sanitized.aiExplanation),
+  };
+}
+
+/**
+ * Clean RAG Retrieval Interface across 262,559 Official PYQs.
+ * Uses 0 MB vector overhead in Supabase Postgres by combining:
+ * 1. Exact Question + Sibling Chapter PYQ lookup (when `questionId` is provided)
+ * 2. Gemini-Lite Semantic Chapter & English Keyword Expansion (supports Hindi, Hinglish, & informal phrasing)
+ * 3. Indexed PostgreSQL lookup (`@@index([chapterId])`, `@@index([examPhaseId])`) + relevance scoring
+ */
+export async function searchRelevantPyqs(
+  params: SearchRelevantPyqsParams
+): Promise<PyqSearchResult> {
+  const limit = Math.min(Math.max(params.limit || 5, 1), 8);
+
+  // 1. Direct Question ID path (Explain a specific PYQ + sibling PYQs from the same chapter)
+  if (params.questionId) {
+    const exact = await prisma.question.findUnique({
+      where: { id: params.questionId },
+      include: {
+        examPhase: { select: { id: true, name: true } },
+        subject: { select: { name: true } },
+        chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+      },
+    });
+
+    if (exact) {
+      const siblingRows = await prisma.question.findMany({
+        where: {
+          chapterId: exact.chapterId,
+          id: { not: exact.id },
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: limit + 3,
+      });
+
+      const primarySource = toPyqSource(exact);
+      const siblings = siblingRows
+        .map(toPyqSource)
+        .filter((s): s is PyqSource => Boolean(s))
+        .slice(0, Math.max(0, limit - 1));
+
+      const sources = primarySource ? [primarySource, ...siblings] : siblings;
+      return {
+        sources,
+        contextSufficient: sources.length > 0,
+        resolvedExamName: exact.examPhase?.name || params.targetExam || "Official Exam",
+        matchedChapters: exact.chapter?.name ? [exact.chapter.name] : [],
+      };
+    }
+  }
+
+  // 2. Resolve target exam phase & its chapter catalog (fast indexed metadata query)
+  const phase = await resolveExamPhaseRecord(params.targetExam);
+  if (!phase) {
+    return {
+      sources: [],
+      contextSufficient: false,
+      resolvedExamName: params.targetExam || "SSC CGL (Tier 1)",
+      matchedChapters: [],
+    };
+  }
+
+  const chapters = await prisma.chapter.findMany({
+    where: {
+      subject: { examPhaseId: phase.id },
+      status: { not: "REMOVED" },
+    },
+    select: {
+      id: true,
+      name: true,
+      subject: { select: { id: true, name: true } },
+      _count: { select: { questions: true } },
+    },
+  });
+
+  const populatedChapters = chapters.filter((c) => c._count.questions > 0);
+  const rawQuery = (params.query || params.chapterName || "").trim();
+
+  // Direct chapterId shortcut
+  if (params.chapterId) {
+    const targetCh = populatedChapters.find((c) => c.id === params.chapterId);
+    const rows = await prisma.question.findMany({
+      where: {
+        chapterId: params.chapterId,
+        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+      },
+      include: {
+        examPhase: { select: { id: true, name: true } },
+        subject: { select: { name: true } },
+        chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+      },
+      orderBy: { year: "desc" },
+      take: limit + 5,
+    });
+    const sources = rows
+      .map(toPyqSource)
+      .filter((s): s is PyqSource => Boolean(s))
+      .slice(0, limit);
+
+    return {
+      sources,
+      contextSufficient: sources.length > 0,
+      resolvedExamName: phase.name,
+      matchedChapters: targetCh ? [targetCh.name] : [],
+    };
+  }
+
+  if (!rawQuery) {
+    return {
+      sources: [],
+      contextSufficient: false,
+      resolvedExamName: phase.name,
+      matchedChapters: [],
+    };
+  }
+
+  // 3. Deterministic lexical matching on chapter names first
+  const queryLower = rawQuery.toLowerCase();
+  const baseTokens = extractCleanTokens(rawQuery);
+  const hasDevanagari = /[\u0900-\u097F]/.test(rawQuery);
+
+  let matchedChapterObjs = populatedChapters.filter((c) => {
+    const chLower = c.name.toLowerCase();
+    if (queryLower.includes(chLower) || chLower.includes(queryLower)) return true;
+    return baseTokens.some((tok) => tok.length >= 4 && chLower.includes(tok));
+  });
+
+  let expandedKeywords = [...baseTokens];
+  let requestedYear: number | undefined;
+  const yearMatch = rawQuery.match(/\b(201[5-9]|202[0-6])\b/);
+  if (yearMatch) requestedYear = Number(yearMatch[1]);
+
+  // 4. Semantic Query Expansion via Gemini-Lite whenever query is Hindi/Hinglish,
+  // conversational, or didn't cleanly hit 1-3 specific chapters
+  if (hasDevanagari || matchedChapterObjs.length === 0 || matchedChapterObjs.length > 5) {
+    try {
+      const catalogPreview = populatedChapters
+        .slice(0, 95)
+        .map((c) => `${c.subject.name} > ${c.name}`)
+        .join(" | ");
+
+      const expansion = await callGeminiJson<{
+        matchedChapters?: string[];
+        englishKeywords?: string[];
+        year?: number | null;
+      }>({
+        tier: "fast",
+        temperature: 0.05,
+        maxOutputTokens: 350,
+        prompt: `Map this Indian exam student's query to the closest 1-3 chapters from the syllabus catalog and extract 3-5 sharp English search keywords.
+Target Exam: ${phase.name}
+Student Query: "${rawQuery.slice(0, 350)}"
+Available Chapters Catalog: ${catalogPreview}
+
+Return strict JSON:
+{
+  "matchedChapters": ["Exact chapter name 1 from catalog", "Exact chapter name 2"],
+  "englishKeywords": ["keyword1", "keyword2", "keyword3"],
+  "year": null
+}`,
+      });
+
+      if (Array.isArray(expansion.data?.matchedChapters) && expansion.data.matchedChapters.length > 0) {
+        const wanted = expansion.data.matchedChapters.map((s) =>
+          s.split(">").pop()!.trim().toLowerCase()
+        );
+        const aiMatched = populatedChapters.filter((c) => {
+          const cl = c.name.toLowerCase();
+          return wanted.some((w) => cl === w || cl.includes(w) || w.includes(cl));
+        });
+        if (aiMatched.length > 0) {
+          matchedChapterObjs = aiMatched.slice(0, 4);
+        }
+      }
+
+      if (Array.isArray(expansion.data?.englishKeywords)) {
+        for (const kw of expansion.data.englishKeywords) {
+          const clean = String(kw || "").trim().toLowerCase();
+          if (clean.length >= 3 && !expandedKeywords.includes(clean)) {
+            expandedKeywords.push(clean);
+          }
+        }
+      }
+
+      if (!requestedYear && expansion.data?.year && expansion.data.year >= 2010) {
+        requestedYear = Number(expansion.data.year);
+      }
+    } catch (err) {
+      console.warn("[PyqSearch] Query expansion fallback to lexical tokens:", err);
+    }
+  }
+
+  matchedChapterObjs = matchedChapterObjs.slice(0, 4);
+  expandedKeywords = expandedKeywords.slice(0, 6);
+
+  // 5. Execute scoped indexed PostgreSQL retrieval (never scans full 262k table unscoped)
+  let candidateQuestions: any[] = [];
+
+  if (matchedChapterObjs.length > 0) {
+    const chapterIds = matchedChapterObjs.map((c) => c.id);
+    const keywordOr = expandedKeywords.map((kw) => ({
+      text: { contains: kw, mode: "insensitive" as const },
+    }));
+
+    // First try chapter-scoped + keyword match for high specificity
+    if (keywordOr.length > 0) {
+      candidateQuestions = await prisma.question.findMany({
+        where: {
+          chapterId: { in: chapterIds },
+          ...(requestedYear ? { year: requestedYear } : {}),
+          OR: keywordOr,
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: limit * 3,
+      });
+    }
+
+    // Backfill with recent verified PYQs from the matched chapters if keyword filter was too narrow
+    if (candidateQuestions.length < limit) {
+      const existingIds = candidateQuestions.map((q) => q.id);
+      const backfill = await prisma.question.findMany({
+        where: {
+          chapterId: { in: chapterIds },
+          ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: limit * 2,
+      });
+      candidateQuestions = [...candidateQuestions, ...backfill];
+    }
+  } else if (expandedKeywords.length > 0) {
+    // Fallback: Scoped to examPhaseId + keyword match
+    candidateQuestions = await prisma.question.findMany({
+      where: {
+        examPhaseId: phase.id,
+        ...(requestedYear ? { year: requestedYear } : {}),
+        OR: expandedKeywords.slice(0, 4).map((kw) => ({
+          text: { contains: kw, mode: "insensitive" as const },
+        })),
+        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+      },
+      include: {
+        examPhase: { select: { id: true, name: true } },
+        subject: { select: { name: true } },
+        chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+      },
+      orderBy: { year: "desc" },
+      take: limit * 3,
+    });
+  }
+
+  // 6. Score & rank candidates (prefer keyword overlap + rich verified explanation + recent shift)
+  const scored = candidateQuestions
+    .map((q) => {
+      const src = toPyqSource(q);
+      if (!src) return null;
+      const lowerText = `${src.chapter} ${src.text}`.toLowerCase();
+      let score = 0;
+      for (const kw of expandedKeywords) {
+        if (lowerText.includes(kw)) score += 3;
+      }
+      if (src.verifiedSolution) score += 2;
+      if (src.year >= 2022) score += 1;
+      return { src, score };
+    })
+    .filter((item): item is { src: PyqSource; score: number } => Boolean(item))
+    .sort((a, b) => b.score - a.score || b.src.year - a.src.year);
+
+  const finalSources = scored.slice(0, limit).map((s) => s.src);
+
+  return {
+    sources: finalSources,
+    contextSufficient: finalSources.length > 0,
+    resolvedExamName: phase.name,
+    matchedChapters:
+      matchedChapterObjs.length > 0
+        ? matchedChapterObjs.map((c) => c.name)
+        : Array.from(new Set(finalSources.map((s) => s.chapter))),
+  };
+}

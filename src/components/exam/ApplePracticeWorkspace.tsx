@@ -1211,14 +1211,28 @@ export default function ApplePracticeWorkspace({
                     );
                   })()}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => toggleDrillExplanation(activeQuestion.id)}
-                  className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>View Solution →</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ans = activeStats.selectedOption ? `&studentAnswer=${encodeURIComponent(String(activeStats.selectedOption))}` : "";
+                      router.push(`/tutor?mode=EXPLAIN_PYQ&questionId=${encodeURIComponent(activeQuestion.id)}${ans}`);
+                    }}
+                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1 shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Ask AI Tutor</span>
+                    <span className="sm:hidden">AI Tutor</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleDrillExplanation(activeQuestion.id)}
+                    className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Solution →</span>
+                  </button>
+                </div>
               </div>
 
               {activeStats.isCorrect === false && (

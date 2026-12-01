@@ -13,6 +13,8 @@ import {
   Zap,
   Radio,
   Users,
+  Sparkles,
+  CalendarCheck,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +45,13 @@ const NAV_GROUPS: NavGroup[] = [
       { name: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
       { name: "Mistakes", href: "/error-log", icon: FileWarning, accent: "rose" },
       { name: "Saved", href: "/vault", icon: Bookmark, accent: "emerald" },
+    ],
+  },
+  {
+    label: "AI Copilot",
+    items: [
+      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald" },
+      { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald" },
     ],
   },
   {

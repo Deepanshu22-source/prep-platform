@@ -30,7 +30,7 @@ const PRIMARY_TABS: TabDef[] = [
   { id: "more", label: "More", icon: LayoutGrid, accent: "emerald" },
 ];
 
-const MORE_PATHS = ["/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
+const MORE_PATHS = ["/tutor", "/study-plan", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
 
 function isTabActive(pathname: string, tab: TabDef): boolean {
   if (tab.id === "more") {

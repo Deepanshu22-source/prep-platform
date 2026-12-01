@@ -27,6 +27,7 @@ import ScoreProgressionCard from "@/components/analytics/ScoreProgressionCard";
 import SubjectChapterTreeCard from "@/components/analytics/SubjectChapterTreeCard";
 import SpeedMistakeCoachCard from "@/components/analytics/SpeedMistakeCoachCard";
 import TestHistoryLayer from "@/components/analytics/TestHistoryLayer";
+import AiPerformanceAnalystCard from "@/components/analytics/AiPerformanceAnalystCard";
 import type {
   DeepAnalyticsResponse,
 } from "@/lib/analytics/deepAnalyticsEngine";
@@ -387,6 +388,9 @@ export default function AnalyticsPage() {
           </div>
         </div>
       )}
+
+      {/* ── 2B. AI PERFORMANCE ANALYST (DETERMINISTIC STATS + GEMINI COACHING) ──── */}
+      <AiPerformanceAnalystCard activeUserId={activeUserId} targetExam={resolvedExam} />
 
       {/* ── 3. SUB-LAYER HORIZONTAL TABS ──── */}
       <div className="flex items-center gap-1 border-b border-zinc-200/80 dark:border-white/[0.08] overflow-x-auto no-scrollbar pt-1">

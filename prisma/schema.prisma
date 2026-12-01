@@ -43,6 +43,8 @@ model User {
   attempts  Attempt[]
   bookmarks Bookmark[]
   questionReports QuestionReport[]
+  aiConversations AiConversation[]
+  studyPlans StudyPlan[]
 }
 
 // ----------------------------------------------------------------------------
@@ -546,5 +548,93 @@ model QuestionReport {
   @@index([status])
   @@index([userId])
 }
+
+// ----------------------------------------------------------------------------
+// 11. AI TUTOR, PERFORMANCE ANALYST & ADAPTIVE LEARNING ENGINE
+// ----------------------------------------------------------------------------
+model AiConversation {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetExam String      @default("SSC CGL (Tier 1)")
+  mode       String      @default("TEACH") // TEACH | EXPLAIN_PYQ | PRACTICE
+  language   String      @default("English") // English | Hindi | Hinglish
+  title      String
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  messages   AiMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AiMessage {
+  id                String         @id @default(uuid())
+  conversationId    String
+  conversation      AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role              String         // user | assistant
+  content           String         @db.Text
+  sources           Json?          // Verified PYQ citations [{ id, exam, year, shift, subject, chapter }]
+  contextSufficient Boolean        @default(true)
+  feedback          String?        // HELPFUL | INCORRECT | POOR | IRRELEVANT | WRONG_LANGUAGE
+  createdAt         DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model StudyPlan {
+  id           String          @id @default(uuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetExam   String
+  dailyMinutes Int             @default(120)
+  examDate     DateTime?
+  language     String          @default("English")
+  status       String          @default("ACTIVE") // ACTIVE | ARCHIVED
+  aiSummary    String?         @db.Text
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  tasks        StudyPlanTask[]
+
+  @@index([userId, targetExam, status])
+}
+
+model StudyPlanTask {
+  id               String    @id @default(uuid())
+  planId           String
+  plan             StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  dayOffset        Int       @default(0) // 0 = Today .. 6 = Day 7
+  subjectName      String
+  chapterId        String?
+  chapterName      String
+  taskType         String    // LEARN | PRACTICE | REVISION | MOCK
+  title            String
+  reason           String?
+  priorityScore    Float     @default(0.5)
+  allocatedMinutes Int       @default(30)
+  questionCount    Int       @default(15)
+  actionUrl        String
+  completed        Boolean   @default(false)
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([planId, dayOffset])
+}
+
+model AiUsageLog {
+  id           String   @id @default(uuid())
+  userId       String
+  endpoint     String   // TUTOR | EXPLAIN_PYQ | ANALYST | STUDY_PLAN
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  latencyMs    Int      @default(0)
+  status       String   @default("SUCCESS")
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
 
 

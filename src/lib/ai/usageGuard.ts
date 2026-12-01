@@ -1,0 +1,170 @@
+import crypto from "crypto";
+import { prisma } from "@/lib/prisma";
+import { createClient } from "@/utils/supabase/server";
+
+export type AiEndpointType = "TUTOR" | "EXPLAIN_PYQ" | "ANALYST" | "STUDY_PLAN";
+
+export interface AiActor {
+  userId: string;
+  isGuest: boolean;
+  email: string;
+  name: string;
+}
+
+export interface AiQuotaStatus {
+  allowed: boolean;
+  usedToday: number;
+  dailyLimit: number;
+  remaining: number;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const GUEST_DAILY_LIMIT = 30;
+const AUTH_DAILY_LIMIT = 80;
+
+function deriveDeterministicUuidFromSeed(seed: string): string {
+  const hash = crypto.createHash("sha256").update(seed).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+/**
+ * Resolves the authoritative student identity:
+ * 1. Verified Supabase session user first.
+ * 2. Isolated per-device guest UUID (`x-guest-uid` header or `guestId` param).
+ * 3. Deterministic IP-based fallback UUID for headless API tests.
+ */
+export async function resolveAiActor(
+  req?: Request,
+  explicitGuestId?: string | null
+): Promise<AiActor> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user?.id) {
+      return {
+        userId: user.id,
+        isGuest: false,
+        email: user.email || `user-${user.id}@prepplatform.local`,
+        name:
+          (user.user_metadata?.full_name as string) ||
+          (user.user_metadata?.name as string) ||
+          user.email?.split("@")[0] ||
+          "Student",
+      };
+    }
+  } catch {
+    // Proceed to guest resolution
+  }
+
+  const headerGuestId = req?.headers.get("x-guest-uid")?.trim() || "";
+  const candidate = (explicitGuestId || headerGuestId || "").trim();
+
+  if (UUID_REGEX.test(candidate)) {
+    return {
+      userId: candidate.toLowerCase(),
+      isGuest: true,
+      email: `guest-${candidate.toLowerCase()}@guest.prepplatform.local`,
+      name: "Guest Aspirant",
+    };
+  }
+
+  const ip =
+    req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req?.headers.get("x-real-ip")?.trim() ||
+    "anonymous-device";
+  const fallbackUuid = deriveDeterministicUuidFromSeed(`pp-guest:${ip}`);
+
+  return {
+    userId: fallbackUuid,
+    isGuest: true,
+    email: `guest-${fallbackUuid}@guest.prepplatform.local`,
+    name: "Guest Aspirant",
+  };
+}
+
+/**
+ * Ensures a matching `User` row exists in PostgreSQL before inserting
+ * `AiConversation` or `StudyPlan` foreign-key records.
+ */
+export async function ensureActorUserRow(
+  actor: AiActor,
+  targetExam?: string
+): Promise<string> {
+  const existingById = await prisma.user.findUnique({
+    where: { id: actor.userId },
+    select: { id: true },
+  });
+  if (existingById) return existingById.id;
+
+  const existingByEmail = await prisma.user.findUnique({
+    where: { email: actor.email },
+    select: { id: true },
+  });
+  if (existingByEmail) return existingByEmail.id;
+
+  const created = await prisma.user.create({
+    data: {
+      id: actor.userId,
+      email: actor.email,
+      name: actor.name,
+      targetExam: targetExam || "SSC CGL (Tier 1)",
+    },
+    select: { id: true },
+  });
+
+  return created.id;
+}
+
+/**
+ * Checks daily rolling 24-hour AI usage quota in `AiUsageLog`.
+ */
+export async function checkAiQuota(actor: AiActor): Promise<AiQuotaStatus> {
+  const dailyLimit = actor.isGuest ? GUEST_DAILY_LIMIT : AUTH_DAILY_LIMIT;
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const usedToday = await prisma.aiUsageLog.count({
+    where: {
+      userId: actor.userId,
+      status: "SUCCESS",
+      createdAt: { gte: since },
+    },
+  });
+
+  const remaining = Math.max(0, dailyLimit - usedToday);
+  return {
+    allowed: usedToday < dailyLimit,
+    usedToday,
+    dailyLimit,
+    remaining,
+  };
+}
+
+export async function recordAiUsage(params: {
+  userId: string;
+  endpoint: AiEndpointType;
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  latencyMs?: number;
+  status?: "SUCCESS" | "ERROR" | "RATE_LIMITED";
+}): Promise<void> {
+  try {
+    await prisma.aiUsageLog.create({
+      data: {
+        userId: params.userId,
+        endpoint: params.endpoint,
+        model: params.model,
+        inputTokens: params.inputTokens || 0,
+        outputTokens: params.outputTokens || 0,
+        latencyMs: params.latencyMs || 0,
+        status: params.status || "SUCCESS",
+      },
+    });
+  } catch (err) {
+    console.warn("[AiUsageLog] Failed to record usage:", err);
+  }
+}

@@ -33,6 +33,7 @@ import ActivityHeatmap from "@/components/ActivityHeatmap";
 import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import ExamPulseWidget from "@/components/dashboard/ExamPulseWidget";
+import AiCopilotLoopCard from "@/components/dashboard/AiCopilotLoopCard";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { AppleCard, AppleSegmentedControl, SegmentOption } from "@/components/ui";
@@ -496,6 +497,12 @@ export default function DashboardPage() {
                 </div>
               </Link>
             </div>
+
+            {/* Connected 3-System AI Copilot Loop (Tutor • Adaptive Study Plan • Performance Analyst) */}
+            <AiCopilotLoopCard
+              activeUserId={activeUserId}
+              targetExam={targetExam}
+            />
           </motion.div>
         )}
 

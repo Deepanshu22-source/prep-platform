@@ -646,6 +646,39 @@ export default function ResultsPage() {
 
       </div>
 
+      {/* 2B. AI POST-TEST LEARNING LOOP BANNER */}
+      <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
+              {incorrectOnlyCount > 0
+                ? `AI Coach: Turn your ${incorrectOnlyCount} mistake${incorrectOnlyCount > 1 ? "s" : ""} into guaranteed marks`
+                : `AI Coach: Great ${accuracy}% run — lock this into your 7-Day Study Plan`}
+            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              Click &ldquo;Ask AI Tutor&rdquo; on any question below or sync today&apos;s performance into your adaptive schedule.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/analytics"
+            className="px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200 text-xs font-semibold border border-zinc-200 dark:border-white/10 transition-colors"
+          >
+            AI Analyst
+          </Link>
+          <Link
+            href="/study-plan"
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-2xs transition-colors inline-flex items-center gap-1"
+          >
+            <span>Update Study Plan →</span>
+          </Link>
+        </div>
+      </div>
+
       {/* 3. UNIFIED PRIMARY VIEW SWITCHER */}
       <div className="mb-6 flex items-center justify-between flex-wrap gap-3">
         <AppleSegmentedControl
@@ -1088,7 +1121,25 @@ export default function ResultsPage() {
                           )}
 
                           {/* UNIFIED MASTERY SOLUTION & DERIVATION SHEET */}
-                          <div className="mt-5 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08]">
+                          <div className="mt-5 pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap p-3 rounded-xl bg-emerald-500/[0.06] dark:bg-emerald-500/[0.09] border border-emerald-500/20">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200 truncate">
+                                  Still have a doubt on why {t.studentAnswer && !t.isCorrect ? `"${t.studentAnswer}" trapped you` : `"${q.correctAnswer}" is the fastest path`}?
+                                </span>
+                              </div>
+                              <Link
+                                href={`/tutor?mode=EXPLAIN_PYQ&questionId=${encodeURIComponent(q.id)}${
+                                  t.studentAnswer ? `&studentAnswer=${encodeURIComponent(String(t.studentAnswer))}` : ""
+                                }`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-2xs transition-colors shrink-0"
+                              >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Ask AI Tutor →</span>
+                              </Link>
+                            </div>
+
                             <UnifiedSolutionView
                               explanation={aiExpl || parsedExpl || { solutionHtml: q.solutionHtml, text: q.solution }}
                               officialKey={{ label: q.correctAnswer }}
