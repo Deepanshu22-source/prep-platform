@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { unstable_cache } from "next/cache";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
+import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
 import { isBoardExam } from "@/lib/boardExam";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord, cleanBarcodeNoise, cleanTrailingPaperCodes } from "@/lib/questionSanitizer";
 import { invalidateUserAnalyticsCache } from "@/actions/analytics";
@@ -306,6 +307,7 @@ async function fetchQuestionsFromDB(
     deduplicated = sorted.slice(0, takeCount);
   }
 
+  const benchmark = getExamBenchmark(phase?.name || targetExam);
   const mapped = deduplicated.map((rawQ, idx) => {
     const q = sanitizeQuestionRecord(rawQ);
     let m = Number((q.aiExplanation as any)?.marks);
@@ -313,9 +315,7 @@ async function fetchQuestionsFromDB(
       if (isBoard) {
         m = idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5;
       } else {
-        const u = (phase?.name || targetExam).toUpperCase();
-        m = (u.includes("JEE") || u.includes("NEET") || u.includes("BITSAT")) ? 4 :
-            (u.includes("TIER 2") || u.includes("MTS")) ? 3 : 1;
+        m = benchmark.posMarks;
       }
     }
     return {
@@ -392,15 +392,11 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
     });
     const qMap = new Map(dbQuestions.map(q => [q.id, q]));
 
-    // Determine exam marking scheme
+    // Determine exam marking scheme from centralized benchmark rules
     const isBoard = isBoardExam(targetExam);
-    const lowerName = targetExam.toLowerCase();
-    const isFourMinusOne = lowerName.includes("neet") || lowerName.includes("jee") || lowerName.includes("gate");
-    const isBanking = lowerName.includes("ibps") || lowerName.includes("sbi") || lowerName.includes("rrb po") || lowerName.includes("rrb clerk");
-    const isRailway = lowerName.includes("rrb") || lowerName.includes("railway");
-    const isTier2OrMTS = lowerName.includes("tier 2") || lowerName.includes("mts");
-    const defaultPosMarks = isFourMinusOne ? 4.0 : (isTier2OrMTS ? 3.0 : 1.0);
-    const defaultNegMarks = isBoard ? 0.0 : (isFourMinusOne ? 1.0 : (isBanking ? 0.25 : (isRailway ? (1.0 / 3.0) : 0.5)));
+    const benchmark = getExamBenchmark(targetExam);
+    const defaultPosMarks = benchmark.posMarks;
+    const defaultNegMarks = isBoard ? 0.0 : benchmark.negMarks;
 
     let recalculatedScore = 0;
     const verifiedTelemetry = telemetryPayload.map(t => {
