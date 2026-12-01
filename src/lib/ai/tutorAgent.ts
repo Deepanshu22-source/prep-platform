@@ -8,6 +8,10 @@ import {
   generatePersonalizedStudyPlan,
   normalizePlannerIntake,
 } from "./studyPlannerEngine";
+import {
+  createInitialMentorDraft,
+  getMentorPromptForStep,
+} from "./conversationalMentorFlow";
 
 export interface AgentTraceStep {
   step: number;
@@ -848,12 +852,19 @@ Decide which tool(s) to call right now (you may call 1 to 4 tools in parallel in
     widgets.length === 1 &&
     widgets[0].type === "PLANNER_INTAKE"
   ) {
+    const firstQuestionSpec = getMentorPromptForStep(
+      "PREP_STAGE",
+      resolvedExamName,
+      widgets[0].examSubjects,
+      createInitialMentorDraft(params.language, true)
+    );
+
     const intakeAnswer =
       params.language === "Hindi"
-        ? `एक अच्छा मेंटर बिना आपकी स्थिति समझे कोई भी जेनेरिक टाइमटेबल नहीं बनाता! 🎯\n\nकृपया नीचे दिए गए **6-पॉइंट मेंटर डायग्नोस्टिक कार्ड** में अपनी तैयारी का स्तर, परीक्षा का समय, कमजोर व मजबूत विषय, मुख्य रुकावट, रोज़ाना के घंटे और मॉक टेस्ट की प्राथमिकता चुनें — ताकि मैं **${resolvedExamName}** के लिए एकदम सटीक 7-दिन का प्लान बना सकूँ।`
+        ? `एक अच्छा मेंटर बिना आपकी तैयारी समझे कोई भी जेनेरिक टाइमटेबल नहीं बनाता! 🎯 चलिए **एक-एक करके छोटे सवालों** से आपका **${resolvedExamName}** प्लान तैयार करते हैं।\n\n${firstQuestionSpec.questionMarkdown}`
         : params.language === "Hinglish"
-        ? `Ek achha mentor bina aapki exact situation samjhe generic timetable nahi banata! 🎯\n\nNeeche diye gaye **6-Point Mentor Diagnostic Card** mein apna prep stage, exam timeline, weak vs strong subjects, biggest score blocker, daily study hours aur mock readiness select karein — main aapke liye **${resolvedExamName}** ka 100% personalized 7-day plan build kar dunga.`
-        : `A real mentor never hands out a blind, generic timetable without understanding where you stand first! 🎯\n\nSelect your **6 quick diagnostic inputs** in the card below — **Prep Stage, Exam Window, Weak vs. Strong Subjects, Primary Score Blocker, Daily Hours, and Full-Mock Readiness** — and I'll build your tailored 7-day **${resolvedExamName}** plan right away.`;
+        ? `Ek achha mentor bina aapki exact prep samjhe generic timetable nahi banata! 🎯 Chaliye **1-by-1 quick questions** se aapka **${resolvedExamName}** plan banate hain.\n\n${firstQuestionSpec.questionMarkdown}`
+        : `A real mentor never hands out a blind, generic timetable without understanding where you stand first! 🎯 Let's build your **${resolvedExamName}** plan **one quick question at a time**.\n\n${firstQuestionSpec.questionMarkdown}`;
 
     return {
       answer: intakeAnswer,

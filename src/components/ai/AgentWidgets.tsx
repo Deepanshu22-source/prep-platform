@@ -19,9 +19,20 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import MathText from "@/components/MathText";
+import AiMarkdown from "@/components/ai/AiMarkdown";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
 import { submitExamAttempt } from "@/actions/exam";
 import { toggleBookmarkAction } from "@/actions/bookmarks";
+import {
+  createInitialMentorDraft,
+  finalizeDraftToIntake,
+  getMentorPromptForStep,
+  processStudentTurn,
+  type MentorLanguage,
+  type MentorQuickChip,
+  type MentorSessionDraft,
+  type MentorStepId,
+} from "@/lib/ai/conversationalMentorFlow";
 import type {
   AgentTraceStep,
   AgentWidgetPayload,
@@ -458,13 +469,18 @@ function PlannerIntakeChatWidget({
   widget: Extract<AgentWidgetPayload, { type: "PLANNER_INTAKE" }>;
   activeUserId: string;
 }) {
-  const [prepStage, setPrepStage] = useState("INTERMEDIATE");
-  const [examTimeline, setExamTimeline] = useState("1_TO_3_MONTHS");
-  const [weakSubjects, setWeakSubjects] = useState<string[]>([]);
-  const [strongSubjects, setStrongSubjects] = useState<string[]>([]);
-  const [primaryBlocker, setPrimaryBlocker] = useState("CONCEPTS");
-  const [dailyMinutes, setDailyMinutes] = useState(120);
-  const [mockPreference, setMockPreference] = useState("AUTO");
+  const initLang: MentorLanguage = ["English", "Hindi", "Hinglish"].includes(
+    widget.defaultLanguage
+  )
+    ? (widget.defaultLanguage as MentorLanguage)
+    : "English";
+
+  const [draft, setDraft] = useState<MentorSessionDraft>(() =>
+    createInitialMentorDraft(initLang, true)
+  );
+  const [step, setStep] = useState<MentorStepId>("PREP_STAGE");
+  const [selectedMulti, setSelectedMulti] = useState<string[]>([]);
+  const [ackNote, setAckNote] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [builtPlan, setBuiltPlan] = useState<Extract<
@@ -472,50 +488,15 @@ function PlannerIntakeChatWidget({
     { type: "UPDATED_STUDY_PLAN" }
   > | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`pp_planner_intake_v2_${widget.examName}`);
-      if (saved) {
-        const p = JSON.parse(saved);
-        if (p.prepStage) setPrepStage(p.prepStage);
-        if (p.examTimeline) setExamTimeline(p.examTimeline);
-        if (Array.isArray(p.weakSubjects)) setWeakSubjects(p.weakSubjects);
-        if (Array.isArray(p.strongSubjects)) setStrongSubjects(p.strongSubjects);
-        if (p.primaryBlocker) setPrimaryBlocker(p.primaryBlocker);
-        if (p.dailyMinutes) setDailyMinutes(Number(p.dailyMinutes) || 120);
-        if (p.mockPreference) setMockPreference(p.mockPreference);
-      }
-    } catch {}
-  }, [widget.examName]);
+  const subjectsList =
+    widget.examSubjects.length > 0
+      ? widget.examSubjects
+      : ["Quantitative Aptitude", "Reasoning", "English", "General Awareness"];
 
-  const toggleWeak = (subj: string) => {
-    setWeakSubjects((prev) =>
-      prev.includes(subj) ? prev.filter((s) => s !== subj) : [...prev, subj]
-    );
-    setStrongSubjects((prev) => prev.filter((s) => s !== subj));
-  };
-
-  const toggleStrong = (subj: string) => {
-    setStrongSubjects((prev) =>
-      prev.includes(subj) ? prev.filter((s) => s !== subj) : [...prev, subj]
-    );
-    setWeakSubjects((prev) => prev.filter((s) => s !== subj));
-  };
-
-  const handleBuildPlan = async () => {
+  const handleBuildPlan = async (completedDraft: MentorSessionDraft) => {
     setBuilding(true);
     setErrMsg(null);
-
-    const payload = {
-      prepStage,
-      examTimeline,
-      weakSubjects,
-      strongSubjects,
-      primaryBlocker,
-      dailyMinutes,
-      mockPreference,
-      language: widget.defaultLanguage || "English",
-    };
+    const payload = finalizeDraftToIntake(completedDraft);
 
     try {
       localStorage.setItem(
@@ -559,14 +540,44 @@ function PlannerIntakeChatWidget({
         planId: data.plan.id,
         examName: data.resolvedExamName || widget.examName,
         dailyMinutes: data.plan.dailyMinutes,
-        focusTopic: weakSubjects[0] || null,
+        focusTopic: payload.weakSubjects[0] || null,
         aiSummary: data.plan.aiSummary || null,
         todayTasks,
       });
     } catch (e: any) {
       setErrMsg(e?.message || "Failed to generate plan. Please try again.");
+      setStep("MOCK_PREFERENCE");
     } finally {
       setBuilding(false);
+    }
+  };
+
+  const handleSelectChip = (chip: MentorQuickChip, isMulti?: boolean) => {
+    if (isMulti && chip.id !== "__BALANCED__" && chip.id !== "__NONE__") {
+      setSelectedMulti((prev) =>
+        prev.includes(chip.id)
+          ? prev.filter((s) => s !== chip.id)
+          : [...prev, chip.id]
+      );
+      return;
+    }
+
+    const res = processStudentTurn({
+      rawInput: chip.value,
+      chipId: chip.id,
+      currentStep: step,
+      draft,
+      examName: widget.examName,
+      examSubjects: subjectsList,
+    });
+
+    setSelectedMulti([]);
+    setDraft(res.updatedDraft);
+    setAckNote(res.ackLine);
+    setStep(res.nextStep);
+
+    if (res.nextStep === "READY_TO_BUILD") {
+      handleBuildPlan(res.updatedDraft);
     }
   };
 
@@ -575,245 +586,101 @@ function PlannerIntakeChatWidget({
       <UpdatedStudyPlanWidget
         widget={builtPlan}
         activeUserId={activeUserId}
-        onEditAnswers={() => setBuiltPlan(null)}
+        onEditAnswers={() => {
+          setBuiltPlan(null);
+          setDraft(createInitialMentorDraft(initLang, true));
+          setStep("PREP_STAGE");
+          setAckNote(null);
+        }}
       />
     );
   }
 
-  const subjectsList =
-    widget.examSubjects.length > 0
-      ? widget.examSubjects
-      : ["Quantitative Aptitude", "Reasoning", "English", "General Awareness"];
-
-  const pillCls = (active: boolean, tone: "violet" | "rose" | "emerald" = "violet") => {
-    if (!active) {
-      return "bg-white dark:bg-[#161926] border-zinc-200/90 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:border-violet-500/40";
-    }
-    if (tone === "rose") {
-      return "bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-200 font-bold";
-    }
-    if (tone === "emerald") {
-      return "bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-bold";
-    }
-    return "bg-violet-600 text-white border-violet-600 dark:bg-violet-500 dark:border-violet-500 font-bold";
-  };
+  const promptSpec =
+    step !== "READY_TO_BUILD"
+      ? getMentorPromptForStep(step, widget.examName, subjectsList, draft)
+      : null;
 
   return (
-    <div className="rounded-2xl bg-zinc-50 dark:bg-[#111420] border border-violet-500/35 p-3.5 sm:p-4 space-y-3.5">
+    <div className="rounded-2xl bg-zinc-50 dark:bg-[#111420] border border-violet-500/35 p-3.5 sm:p-4 space-y-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
           <Sparkles className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-          <span className="text-xs font-bold text-zinc-900 dark:text-white">
-            6-Point Mentor Diagnostic Check-In
-          </span>
-        </div>
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300">
-          {widget.examName}
+          <span>1-by-1 Mentor Check-In</span>
         </span>
-      </div>
-
-      {/* Q1: Prep Stage */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          1. Where are you in your preparation right now?
-        </label>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            { id: "BEGINNER", label: "Beginner (0–20%)" },
-            { id: "BUILDING", label: "Building (20–50%)" },
-            { id: "INTERMEDIATE", label: "Mid-Prep (50–80%)" },
-            { id: "REVISION", label: "Revision (80%+)" },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setPrepStage(opt.id)}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] text-left transition-all cursor-pointer ${pillCls(
-                prepStage === opt.id
-              )}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Q2: Exam Window */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          2. How much time until your target exam?
-        </label>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            { id: "UNDER_30_DAYS", label: "< 30 Days (Crash)" },
-            { id: "1_TO_3_MONTHS", label: "1–3 Months" },
-            { id: "3_TO_6_MONTHS", label: "3–6 Months" },
-            { id: "OVER_6_MONTHS", label: "6+ Months" },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setExamTimeline(opt.id)}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] text-left transition-all cursor-pointer ${pillCls(
-                examTimeline === opt.id
-              )}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Q3: Weak vs Strong Subjects */}
-      <div className="space-y-2">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          3. Weak (priority) vs. Strong subjects:
-        </label>
-        <div className="space-y-1">
-          <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
-            Tap Weak Subjects (60% schedule weight):
+        {promptSpec && (
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300">
+            Step {promptSpec.stepNumber}/{promptSpec.totalSteps}
           </span>
-          <div className="flex flex-wrap gap-1.5">
-            {subjectsList.map((subj) => (
-              <button
-                key={`w-${subj}`}
-                type="button"
-                onClick={() => toggleWeak(subj)}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] transition-all cursor-pointer ${pillCls(
-                  weakSubjects.includes(subj),
-                  "rose"
-                )}`}
-              >
-                {subj}
-              </button>
-            ))}
+        )}
+      </div>
+
+      {ackNote && !building && (
+        <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
+          <AiMarkdown content={ackNote} />
+        </div>
+      )}
+
+      {building ? (
+        <div className="py-3 flex items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Building your personalized 7-day {widget.examName} plan...</span>
+        </div>
+      ) : (
+        promptSpec && (
+          <div className="space-y-2.5">
+            <div className="text-xs sm:text-[13px] text-zinc-800 dark:text-zinc-100">
+              <AiMarkdown content={promptSpec.questionMarkdown} />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {promptSpec.chips.map((chip) => {
+                const active = selectedMulti.includes(chip.id);
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => handleSelectChip(chip, promptSpec.multiSelect)}
+                    className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? "bg-violet-600 text-white border-violet-600 font-bold"
+                        : "bg-white dark:bg-[#161926] border-zinc-200/90 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 hover:border-violet-500/50"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+
+              {promptSpec.multiSelect && selectedMulti.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSelectChip(
+                      {
+                        id: selectedMulti.join("||"),
+                        label: "Confirm",
+                        value: selectedMulti.join(", "),
+                      },
+                      false
+                    )
+                  }
+                  className="px-3.5 py-1.5 rounded-full bg-violet-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Confirm ({selectedMulti.length})</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="space-y-1">
-          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-            Optional — Tap Strong Subjects (lighter maintenance):
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {subjectsList.map((subj) => (
-              <button
-                key={`s-${subj}`}
-                type="button"
-                onClick={() => toggleStrong(subj)}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] transition-all cursor-pointer ${pillCls(
-                  strongSubjects.includes(subj),
-                  "emerald"
-                )}`}
-              >
-                {subj}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Q4: Primary Score Blocker */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          4. What hurts your score the most right now?
-        </label>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            { id: "CONCEPTS", label: "Unseen Concepts" },
-            { id: "SPEED", label: "Time Runs Out" },
-            { id: "ACCURACY_TRAPS", label: "Silly / -ve Traps" },
-            { id: "RETENTION", label: "Forget Formulas" },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setPrimaryBlocker(opt.id)}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] text-left transition-all cursor-pointer ${pillCls(
-                primaryBlocker === opt.id
-              )}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Q5: Daily Study Capacity */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          5. Realistic daily study hours?
-        </label>
-        <div className="grid grid-cols-5 gap-1.5">
-          {[
-            { mins: 60, label: "1h" },
-            { mins: 90, label: "1.5h" },
-            { mins: 120, label: "2h" },
-            { mins: 180, label: "3h" },
-            { mins: 240, label: "4h+" },
-          ].map((opt) => (
-            <button
-              key={opt.mins}
-              type="button"
-              onClick={() => setDailyMinutes(opt.mins)}
-              className={`py-1.5 rounded-xl border text-[11px] text-center transition-all cursor-pointer ${pillCls(
-                dailyMinutes === opt.mins
-              )}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Q6: Weekly Full-Mock Readiness */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
-          6. Weekly full-length shift mock preference?
-        </label>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            { id: "AUTO", label: "Mentor Auto" },
-            { id: "YES", label: "1 Mock / Week" },
-            { id: "TWO_PER_WEEK", label: "2 Mocks / Week" },
-            { id: "NO", label: "Skip Mocks Now" },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setMockPreference(opt.id)}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] text-left transition-all cursor-pointer ${pillCls(
-                mockPreference === opt.id
-              )}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+        )
+      )}
 
       {errMsg && (
         <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
           {errMsg}
         </p>
       )}
-
-      <button
-        type="button"
-        onClick={handleBuildPlan}
-        disabled={building}
-        className="w-full py-2.5 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-70 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99]"
-      >
-        {building ? (
-          <>
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Building Personalized 7-Day Plan...</span>
-          </>
-        ) : (
-          <>
-            <span>Build My Personalized 7-Day Plan</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </>
-        )}
-      </button>
     </div>
   );
 }

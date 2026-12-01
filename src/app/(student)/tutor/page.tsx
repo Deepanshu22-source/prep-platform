@@ -22,12 +22,24 @@ import {
   MessageSquare,
   Loader2,
   X,
+  Check,
+  ArrowRight,
+  CalendarCheck,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
+import {
+  createInitialMentorDraft,
+  finalizeDraftToIntake,
+  getMentorPromptForStep,
+  processStudentTurn,
+  type MentorQuickChip,
+  type MentorSessionDraft,
+  type MentorStepId,
+} from "@/lib/ai/conversationalMentorFlow";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
 type TutorLanguage = "English" | "Hindi" | "Hinglish";
@@ -128,6 +140,16 @@ function TutorWorkspaceInner() {
   const [openFlagMenuFor, setOpenFlagMenuFor] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
 
+  // Live 1-by-1 Study Planner Conversation inside /tutor (₹0 cost & 0 quota during Q1–Q7)
+  const [activePlannerFlow, setActivePlannerFlow] = useState<{
+    examName: string;
+    examSubjects: string[];
+    step: MentorStepId;
+    draft: MentorSessionDraft;
+  } | null>(null);
+  const [selectedPlannerMulti, setSelectedPlannerMulti] = useState<string[]>([]);
+  const [plannerTyping, setPlannerTyping] = useState(false);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const autoTriggeredKeyRef = useRef<string>("");
 
@@ -171,10 +193,139 @@ function TutorWorkspaceInner() {
   }, [activeUserId]);
 
   useEffect(() => {
-    if (messages.length > 0 || sending) {
+    if (messages.length > 0 || sending || plannerTyping) {
       bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
-  }, [messages.length, sending]);
+  }, [messages.length, sending, plannerTyping]);
+
+  const advancePlannerInTutor = (rawText: string, chipId?: string) => {
+    if (!activePlannerFlow || plannerTyping || sending) return;
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+
+    setInput("");
+    setSelectedPlannerMulti([]);
+    setErrorMsg(null);
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-plan-${Date.now()}`, role: "user", content: trimmed },
+    ]);
+
+    const turn = processStudentTurn({
+      rawInput: trimmed,
+      chipId,
+      currentStep: activePlannerFlow.step,
+      draft: { ...activePlannerFlow.draft, language },
+      examName: activePlannerFlow.examName,
+      examSubjects: activePlannerFlow.examSubjects,
+    });
+
+    setPlannerTyping(true);
+
+    setTimeout(async () => {
+      if (turn.nextStep === "READY_TO_BUILD") {
+        setActivePlannerFlow(null);
+        const payload = finalizeDraftToIntake(turn.updatedDraft);
+        try {
+          localStorage.setItem(
+            `pp_planner_intake_v2_${activePlannerFlow.examName}`,
+            JSON.stringify(payload)
+          );
+        } catch {}
+
+        try {
+          const res = await fetch("/api/ai/study-plan", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(activeUserId ? { "x-guest-uid": activeUserId } : {}),
+            },
+            body: JSON.stringify({
+              targetExam: activePlannerFlow.examName,
+              guestId: activeUserId,
+              ...payload,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success || !data.plan) {
+            throw new Error(data.error || "Could not generate study plan.");
+          }
+
+          const todayTasks = (data.plan.tasks || [])
+            .filter((t: any) => t.dayOffset === 0)
+            .map((t: any) => ({
+              id: t.id,
+              taskType: t.taskType,
+              subjectName: t.subjectName,
+              title: t.title,
+              allocatedMinutes: t.allocatedMinutes,
+              actionUrl: t.actionUrl,
+              completed: Boolean(t.completed),
+            }));
+
+          const summaryMd = `✅ **Your Personalized 7-Day ${
+            data.resolvedExamName || activePlannerFlow.examName
+          } Plan is Ready!**\n\n${
+            data.plan.aiSummary ||
+            `Scheduled ${data.plan.dailyMinutes} mins/day tailored to your exact diagnostic profile.`
+          }`;
+
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-plan-ready-${Date.now()}`,
+              role: "assistant",
+              content: summaryMd,
+              contextSufficient: true,
+              widgets: [
+                {
+                  type: "UPDATED_STUDY_PLAN",
+                  planId: data.plan.id,
+                  examName: data.resolvedExamName || activePlannerFlow.examName,
+                  dailyMinutes: data.plan.dailyMinutes,
+                  focusTopic: payload.weakSubjects[0] || null,
+                  aiSummary: null,
+                  todayTasks,
+                },
+              ],
+            },
+          ]);
+        } catch (err: any) {
+          setErrorMsg(err?.message || "Could not finalize study plan.");
+        } finally {
+          setPlannerTyping(false);
+        }
+      } else {
+        setPlannerTyping(false);
+        setActivePlannerFlow({
+          ...activePlannerFlow,
+          step: turn.nextStep,
+          draft: turn.updatedDraft,
+        });
+
+        const nextSpec = getMentorPromptForStep(
+          turn.nextStep,
+          activePlannerFlow.examName,
+          activePlannerFlow.examSubjects,
+          turn.updatedDraft
+        );
+        const replyMd = turn.understood
+          ? `${turn.ackLine}\n\n${nextSpec.questionMarkdown}`
+          : turn.ackLine;
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-plan-q-${Date.now()}`,
+            role: "assistant",
+            content: replyMd,
+            contextSufficient: true,
+          },
+        ]);
+      }
+    }, 300);
+  };
 
   const sendTutorQuery = async (opts: {
     text?: string;
@@ -183,7 +334,13 @@ function TutorWorkspaceInner() {
     studentAnswer?: string;
   }) => {
     const promptText = (opts.text ?? input).trim();
-    if ((!promptText && !opts.questionId) || sending) return;
+    if ((!promptText && !opts.questionId) || sending || plannerTyping) return;
+
+    // Route 1-by-1 Study Plan Q&A turns client-side at ₹0 cost & 0 quota!
+    if (activePlannerFlow && !opts.questionId && !opts.overrideMode) {
+      advancePlannerInTutor(promptText);
+      return;
+    }
 
     const activeMode = opts.overrideMode || mode;
     setErrorMsg(null);
@@ -238,6 +395,28 @@ function TutorWorkspaceInner() {
         setQuota(data.quota);
       }
 
+      const rawWidgets: AgentWidgetPayload[] = Array.isArray(data.widgets)
+        ? data.widgets
+        : [];
+      const intakeWidget = rawWidgets.find(
+        (w): w is Extract<AgentWidgetPayload, { type: "PLANNER_INTAKE" }> =>
+          w.type === "PLANNER_INTAKE"
+      );
+
+      if (intakeWidget) {
+        setSelectedPlannerMulti([]);
+        setActivePlannerFlow({
+          examName: intakeWidget.examName,
+          examSubjects: intakeWidget.examSubjects || [],
+          step: "PREP_STAGE",
+          draft: createInitialMentorDraft(language, true),
+        });
+      }
+
+      const displayWidgets = intakeWidget
+        ? rawWidgets.filter((w) => w.type !== "PLANNER_INTAKE")
+        : rawWidgets;
+
       setMessages((prev) => {
         const updated = prev.map((m) =>
           m.id === tempUserId && data.userPrompt
@@ -252,7 +431,7 @@ function TutorWorkspaceInner() {
             content: data.answer,
             sources: Array.isArray(data.sources) ? data.sources : [],
             agentTrace: Array.isArray(data.agentTrace) ? data.agentTrace : [],
-            widgets: Array.isArray(data.widgets) ? data.widgets : [],
+            widgets: displayWidgets,
             contextSufficient: data.contextSufficient !== false,
             feedback: null,
           },
@@ -313,6 +492,8 @@ function TutorWorkspaceInner() {
     if (!activeUserId) return;
     setHistoryOpen(false);
     setErrorMsg(null);
+    setActivePlannerFlow(null);
+    setSelectedPlannerMulti([]);
     try {
       const res = await fetch(
         `/api/ai/tutor?conversationId=${encodeURIComponent(
@@ -352,7 +533,18 @@ function TutorWorkspaceInner() {
     setMessages([]);
     setErrorMsg(null);
     setHistoryOpen(false);
+    setActivePlannerFlow(null);
+    setSelectedPlannerMulti([]);
   };
+
+  const activePlannerSpec = activePlannerFlow
+    ? getMentorPromptForStep(
+        activePlannerFlow.step,
+        activePlannerFlow.examName,
+        activePlannerFlow.examSubjects,
+        { ...activePlannerFlow.draft, language }
+      )
+    : null;
 
   const handleFeedback = async (messageId: string, feedbackValue: string) => {
     setOpenFlagMenuFor(null);
@@ -791,10 +983,14 @@ function TutorWorkspaceInner() {
                 );
               })}
 
-              {sending && (
+              {(sending || plannerTyping) && (
                 <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
-                  <span>Retrieving {targetExam} PYQs & solving...</span>
+                  <span>
+                    {plannerTyping
+                      ? "Mentor is preparing the next step..."
+                      : `Retrieving ${targetExam} PYQs & solving...`}
+                  </span>
                 </div>
               )}
 
@@ -816,44 +1012,129 @@ function TutorWorkspaceInner() {
           )}
         </div>
 
-        {/* 3. Always-Visible Docked Bottom Composer (Thumb-Zone Mode Chips + ChatGPT Pill) */}
+        {/* 3. Always-Visible Docked Bottom Composer (Thumb-Zone Mode Chips OR 1-by-1 Mentor Quick Chips + ChatGPT Pill) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (activePlannerSpec?.multiSelect && !input.trim() && selectedPlannerMulti.length > 0) {
+              advancePlannerInTutor(
+                selectedPlannerMulti.join(", "),
+                selectedPlannerMulti.join("||")
+              );
+              return;
+            }
             sendTutorQuery({});
           }}
           className="shrink-0 px-3 sm:px-5 pt-2 pb-2.5 bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] border-t border-black/[0.06] dark:border-white/[0.06]"
         >
-          {/* Compact Mode Chips Row */}
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5">
-              {MODE_OPTIONS.map((m) => {
-                const Icon = m.icon;
-                const active = mode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMode(m.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
-                      active
-                        ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
-                        : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
-                    }`}
-                  >
-                    <Icon className="w-3 h-3 shrink-0" />
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {activePlannerSpec ? (
+            <div className="space-y-1.5 mb-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                  <span>
+                    Study Plan Q&amp;A • Step {activePlannerSpec.stepNumber}/
+                    {activePlannerSpec.totalSteps}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePlannerFlow(null);
+                    setSelectedPlannerMulti([]);
+                  }}
+                  className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-800 dark:hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span>Exit Q&amp;A</span>
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
 
-            {quota && (
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
-                {quota.remaining}/{quota.dailyLimit} left
-              </span>
-            )}
-          </div>
+              {!plannerTyping && (
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto no-scrollbar">
+                  {activePlannerSpec.chips.map((chip: MentorQuickChip) => {
+                    const isSel = selectedPlannerMulti.includes(chip.id);
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          if (
+                            activePlannerSpec.multiSelect &&
+                            chip.id !== "__BALANCED__" &&
+                            chip.id !== "__NONE__"
+                          ) {
+                            setSelectedPlannerMulti((prev) =>
+                              prev.includes(chip.id)
+                                ? prev.filter((x) => x !== chip.id)
+                                : [...prev, chip.id]
+                            );
+                            return;
+                          }
+                          advancePlannerInTutor(chip.value, chip.id);
+                        }}
+                        className={`px-3 py-1 rounded-full border text-[11.5px] inline-flex items-center gap-1 transition-all cursor-pointer ${
+                          isSel
+                            ? "bg-emerald-600 text-white border-emerald-600 font-bold"
+                            : "bg-zinc-50 dark:bg-[#161928] hover:border-emerald-500/50 text-zinc-800 dark:text-zinc-200 border-zinc-200/90 dark:border-white/[0.1] font-semibold"
+                        }`}
+                      >
+                        {isSel && <Check className="w-3 h-3 shrink-0" />}
+                        <span>{chip.label}</span>
+                      </button>
+                    );
+                  })}
+
+                  {activePlannerSpec.multiSelect && selectedPlannerMulti.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        advancePlannerInTutor(
+                          selectedPlannerMulti.join(", "),
+                          selectedPlannerMulti.join("||")
+                        )
+                      }
+                      className="px-3 py-1 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Confirm ({selectedPlannerMulti.length})</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Compact Mode Chips Row */
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5">
+                {MODE_OPTIONS.map((m) => {
+                  const Icon = m.icon;
+                  const active = mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMode(m.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
+                        active
+                          ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
+                          : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
+                      }`}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {quota && (
+                <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                  {quota.remaining}/{quota.dailyLimit} left
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Rounded ChatGPT-Style Input Pill */}
           <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-4 pr-1.5 py-1.5 flex items-end gap-2 transition-colors">
@@ -864,11 +1145,24 @@ function TutorWorkspaceInner() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
+                  if (
+                    activePlannerSpec?.multiSelect &&
+                    !input.trim() &&
+                    selectedPlannerMulti.length > 0
+                  ) {
+                    advancePlannerInTutor(
+                      selectedPlannerMulti.join(", "),
+                      selectedPlannerMulti.join("||")
+                    );
+                    return;
+                  }
                   sendTutorQuery({});
                 }
               }}
               placeholder={
-                language === "Hindi"
+                activePlannerSpec
+                  ? activePlannerSpec.inputPlaceholder
+                  : language === "Hindi"
                   ? "कोई भी टॉपिक या PYQ पूछें..."
                   : language === "Hinglish"
                   ? "Koi bhi topic ya PYQ doubt pucho..."
@@ -878,7 +1172,11 @@ function TutorWorkspaceInner() {
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={
+                sending ||
+                plannerTyping ||
+                (!input.trim() && selectedPlannerMulti.length === 0)
+              }
               aria-label="Send message"
               className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
             >
