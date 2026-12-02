@@ -3,7 +3,11 @@ import { BookmarkTag } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "./examResolver";
 import { callGeminiText, GeminiTurnMessage } from "./geminiClient";
-import { buildLanguageRule, type TutorLanguage } from "./indicLanguages";
+import {
+  buildLanguageRule,
+  detectTargetLanguageFromUtterance,
+  type TutorLanguage,
+} from "./indicLanguages";
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
 import { getStudentTelemetrySummary } from "./telemetrySummary";
 
@@ -681,8 +685,13 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
       ? `Briefly summarize what the quiz tests (and any telemetry insight if inspected) in 2-4 encouraging lines, and invite the student to solve the interactive PYQ quiz card rendered right below! NEVER reveal the quiz answers upfront.`
       : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) 1 quick follow-up check.`;
 
+  const effectiveLanguage = detectTargetLanguageFromUtterance({
+    text: params.rawMessage,
+    currentLanguage: params.language,
+  }).language;
+
   const systemInstruction = `You are PrepPlatform Agentic AI Tutor — a dedicated PYQ-grounded doubt solver and concept coach for Indian competitive & board exams (${resolvedExamName}).
-${buildLanguageRule(params.language)}
+${buildLanguageRule(effectiveLanguage)}
 ${modeGuidance}
 
 FORMATTING & GROUNDING RULES:

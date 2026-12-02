@@ -146,6 +146,168 @@ export function buildLanguageRule(lang?: string | null): string {
   return getLanguageConfig(lang).llmRule;
 }
 
+const EXPLICIT_LANG_INTENT_RULES: Array<{
+  lang: TutorLanguage;
+  regex: RegExp;
+}> = [
+  {
+    lang: "Bhojpuri",
+    regex:
+      /\b(in\s+bhojpuri|bhojpuri\s+mein|bhojpuri\s+me|speak\s+bhojpuri)\b|भोजपुरी\s*में|भोजपुरी\s*मे/i,
+  },
+  {
+    lang: "Marathi",
+    regex:
+      /\b(in\s+marathi|marathi\s+madhe|marathi\s+mein|marathit|speak\s+marathi)\b|मराठीत|मराठी\s*मध्ये|मराठी\s*में/i,
+  },
+  {
+    lang: "Bengali",
+    regex:
+      /\b(in\s+bengali|in\s+bangla|bangla\s+te|banglay|bengali\s+mein|speak\s+bengali)\b|বাংলায়|বাংলাতে/i,
+  },
+  {
+    lang: "Tamil",
+    regex:
+      /\b(in\s+tamil|tamil\s+la|tamil\s+mein|speak\s+tamil)\b|தமிழில்|தமிழ்ல/i,
+  },
+  {
+    lang: "Hinglish",
+    regex: /\b(in\s+hinglish|hinglish\s+mein|hinglish\s+me)\b/i,
+  },
+  {
+    lang: "Hindi",
+    regex:
+      /\b(in\s+hindi|hindi\s+mein|hindi\s+me|speak\s+in\s+hindi|tell\s+me\s+in\s+hindi|explain\s+in\s+hindi|answer\s+in\s+hindi)\b|हिंदी\s*में|हिन्दी\s*में/i,
+  },
+  {
+    lang: "English",
+    regex:
+      /\b(in\s+english|english\s+mein|english\s+me|speak\s+in\s+english|tell\s+me\s+in\s+english|explain\s+in\s+english|answer\s+in\s+english)\b|अंग्रेजी\s*में|इंग्लिश\s*में/i,
+  },
+];
+
+const HINGLISH_MARKERS = new Set([
+  "kya",
+  "kaise",
+  "samjhao",
+  "samjha",
+  "batao",
+  "bataiye",
+  "mujhe",
+  "mera",
+  "meri",
+  "mere",
+  "aur",
+  "nahi",
+  "hota",
+  "hoti",
+  "wala",
+  "wale",
+  "sawal",
+  "karo",
+  "karein",
+  "kyun",
+  "kab",
+  "kaun",
+  "mein",
+  "seekhna",
+  "padhna",
+  "asani",
+]);
+
+/**
+ * 2-Layer Top-Company Automatic Language Detector:
+ * 1. Explicit user command ("tell me in Hindi", "मराठीत सांगा", "in Tamil", etc.) ALWAYS wins.
+ * 2. Unicode script + dialect lexical markers + STT acoustic language code auto-switch seamlessly.
+ */
+export function detectTargetLanguageFromUtterance(params: {
+  text: string;
+  sttLanguageCode?: string | null;
+  currentLanguage?: TutorLanguage;
+}): { language: TutorLanguage; autoSwitched: boolean; reason: "explicit" | "script" | "stt" | "kept" } {
+  const current = params.currentLanguage || "English";
+  const text = (params.text || "").trim();
+  if (!text) {
+    return { language: current, autoSwitched: false, reason: "kept" };
+  }
+
+  // Layer 1: Explicit spoken/typed language-switch command ("tell me in hindi", etc.)
+  for (const rule of EXPLICIT_LANG_INTENT_RULES) {
+    if (rule.regex.test(text)) {
+      return {
+        language: rule.lang,
+        autoSwitched: rule.lang !== current,
+        reason: "explicit",
+      };
+    }
+  }
+
+  // Layer 2A: Native Indic Unicode scripts
+  if (/[\u0B80-\u0BFF]/.test(text)) {
+    return { language: "Tamil", autoSwitched: current !== "Tamil", reason: "script" };
+  }
+  if (/[\u0980-\u09FF]/.test(text)) {
+    return { language: "Bengali", autoSwitched: current !== "Bengali", reason: "script" };
+  }
+  if (/[\u0900-\u097F]/.test(text)) {
+    const stt = (params.sttLanguageCode || "").toLowerCase();
+    if (
+      stt.startsWith("mr") ||
+      /\b(आहे|नाही|मध्ये|कसे|सांगा|कोणता|शेकडेवारी|म्हणजे|असते|करा)\b/.test(text)
+    ) {
+      return { language: "Marathi", autoSwitched: current !== "Marathi", reason: "script" };
+    }
+    if (
+      current === "Bhojpuri" ||
+      /\b(बा|बानी|रउआ|कवन|बुझाईं|नइखे|देखीं|करीं|जाव)\b/.test(text)
+    ) {
+      return { language: "Bhojpuri", autoSwitched: current !== "Bhojpuri", reason: "script" };
+    }
+    if (current === "Marathi") {
+      return { language: "Marathi", autoSwitched: false, reason: "kept" };
+    }
+    return { language: "Hindi", autoSwitched: current !== "Hindi", reason: "script" };
+  }
+
+  // Layer 2B: Roman-script Hinglish vs English lexical detection
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const hinglishHits = words.filter((w) => HINGLISH_MARKERS.has(w)).length;
+  if (hinglishHits >= 2 || (hinglishHits >= 1 && words.length <= 5)) {
+    return {
+      language: "Hinglish",
+      autoSwitched: current !== "Hinglish",
+      reason: "script",
+    };
+  }
+
+  // Layer 2C: Acoustic STT language_code returned by Sarvam Saaras / Gemini STT
+  if (params.sttLanguageCode) {
+    const code = params.sttLanguageCode.trim().toLowerCase();
+    if (code.startsWith("ta")) {
+      return { language: "Tamil", autoSwitched: current !== "Tamil", reason: "stt" };
+    }
+    if (code.startsWith("bn")) {
+      return { language: "Bengali", autoSwitched: current !== "Bengali", reason: "stt" };
+    }
+    if (code.startsWith("mr")) {
+      return { language: "Marathi", autoSwitched: current !== "Marathi", reason: "stt" };
+    }
+    if (code.startsWith("hi")) {
+      const nextLang = current === "Bhojpuri" ? "Bhojpuri" : "Hindi";
+      return { language: nextLang, autoSwitched: current !== nextLang, reason: "stt" };
+    }
+    if (code.startsWith("en") && words.length >= 3 && hinglishHits === 0) {
+      return { language: "English", autoSwitched: current !== "English", reason: "stt" };
+    }
+  }
+
+  return { language: current, autoSwitched: false, reason: "kept" };
+}
+
 /**
  * Deterministic ₹0-LLM Daily Vernacular Coach Briefing for Dashboard.
  */

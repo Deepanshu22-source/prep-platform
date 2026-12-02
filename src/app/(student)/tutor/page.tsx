@@ -33,6 +33,7 @@ import {
   ChevronDown,
   Activity,
   BellRing,
+  Radio,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
@@ -41,6 +42,7 @@ import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets"
 import {
   DIALECT_TUTOR_LANGUAGES,
   PRIMARY_TUTOR_LANGUAGES,
+  detectTargetLanguageFromUtterance,
   getLanguageConfig,
   normalizeTutorLanguage,
   type TutorLanguage,
@@ -127,6 +129,12 @@ const ISSUE_REASONS = [
   { id: "WRONG_LANGUAGE", label: "Wrong Language" },
 ];
 
+// VAD tuning constants (matches conversational voice UX: ignores brief breath pauses, auto-sends after ~1.35s silence)
+const VAD_SPEECH_RMS_THRESHOLD = 0.02;
+const VAD_SILENCE_RMS_THRESHOLD = 0.013;
+const VAD_SILENCE_AUTOSEND_MS = 1350;
+const VAD_NO_SPEECH_TIMEOUT_MS = 8500;
+
 function TutorWorkspaceInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -144,12 +152,17 @@ function TutorWorkspaceInner() {
     initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH"
   );
   const [language, setLanguage] = useState<TutorLanguage>("English");
+  const languageRef = useRef<TutorLanguage>("English");
+  const [autoSwitchBadge, setAutoSwitchBadge] = useState<string | null>(null);
+
   const [dialectMenuOpen, setDialectMenuOpen] = useState(false);
   const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [liveVoiceLoop, setLiveVoiceLoop] = useState(false);
+  const liveVoiceLoopRef = useRef(false);
 
   const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [speakingProvider, setSpeakingProvider] = useState<
     "sarvam" | "browser_fallback" | null
@@ -187,24 +200,47 @@ function TutorWorkspaceInner() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const vadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelRecordingRef = useRef(false);
   const speechRecognitionRef = useRef<any>(null);
+  const autoSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeLangConfig = getLanguageConfig(language);
   const isDialectActive = activeLangConfig.isDialect;
+
+  const syncLanguageState = (nextLang: TutorLanguage, showAutoBadge = false) => {
+    languageRef.current = nextLang;
+    setLanguage(nextLang);
+    try {
+      localStorage.setItem("pp_ai_lang", nextLang);
+    } catch {}
+
+    if (showAutoBadge) {
+      const cfg = getLanguageConfig(nextLang);
+      setAutoSwitchBadge(`Auto → ${cfg.nativeName}`);
+      if (autoSwitchTimerRef.current) clearTimeout(autoSwitchTimerRef.current);
+      autoSwitchTimerRef.current = setTimeout(() => {
+        setAutoSwitchBadge(null);
+      }, 3600);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
     try {
       const savedLang = localStorage.getItem("pp_ai_lang");
       if (savedLang) {
-        setLanguage(normalizeTutorLanguage(savedLang));
+        const norm = normalizeTutorLanguage(savedLang);
+        languageRef.current = norm;
+        setLanguage(norm);
       }
-      const savedAutoSpeak = localStorage.getItem("pp_ai_autospeak");
-      if (savedAutoSpeak === "1") {
-        setAutoSpeak(true);
+      const savedLoop = localStorage.getItem("pp_ai_autospeak");
+      if (savedLoop === "1") {
+        setLiveVoiceLoop(true);
+        liveVoiceLoopRef.current = true;
       }
       setVoiceEngine(getSavedVoiceEngine());
     } catch {}
@@ -212,6 +248,7 @@ function TutorWorkspaceInner() {
     return () => {
       stopActiveSpeech();
       cleanupRecordingHardware();
+      if (autoSwitchTimerRef.current) clearTimeout(autoSwitchTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -233,6 +270,16 @@ function TutorWorkspaceInner() {
     if (recordTimerRef.current) {
       clearInterval(recordTimerRef.current);
       recordTimerRef.current = null;
+    }
+    if (vadIntervalRef.current) {
+      clearInterval(vadIntervalRef.current);
+      vadIntervalRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        audioContextRef.current.close();
+      } catch {}
+      audioContextRef.current = null;
     }
     if (speechRecognitionRef.current) {
       try {
@@ -257,16 +304,15 @@ function TutorWorkspaceInner() {
   };
 
   const handleSelectLanguage = (lang: TutorLanguage) => {
-    setLanguage(lang);
     setDialectMenuOpen(false);
-    try {
-      localStorage.setItem("pp_ai_lang", lang);
-    } catch {}
+    setAutoSwitchBadge(null);
+    syncLanguageState(lang, false);
   };
 
-  const handleToggleAutoSpeak = () => {
-    setAutoSpeak((prev) => {
+  const handleToggleLiveVoiceLoop = () => {
+    setLiveVoiceLoop((prev) => {
       const next = !prev;
+      liveVoiceLoopRef.current = next;
       try {
         localStorage.setItem("pp_ai_autospeak", next ? "1" : "0");
       } catch {}
@@ -286,20 +332,26 @@ function TutorWorkspaceInner() {
   const handleSpeakMessage = async (
     msgId: string,
     text: string,
-    overridePace?: 1 | 1.2
+    opts?: {
+      overridePace?: 1 | 1.2;
+      overrideLanguage?: TutorLanguage;
+      continueVoiceLoopAfter?: boolean;
+    }
   ) => {
-    if (speakingMsgId === msgId && !overridePace) {
+    if (speakingMsgId === msgId && !opts?.overridePace) {
       stopActiveSpeech();
       setSpeakingMsgId(null);
       setSpeakingProvider(null);
       return;
     }
 
-    const usePace = overridePace ?? speechPace;
+    const usePace = opts?.overridePace ?? speechPace;
+    const useLang = opts?.overrideLanguage ?? languageRef.current;
     setSpeakingMsgId(msgId);
+
     await speakVernacularText({
       text,
-      language,
+      language: useLang,
       pace: usePace,
       forceLocal: voiceEngine === "local_free",
       guestId: activeUserId,
@@ -307,6 +359,14 @@ function TutorWorkspaceInner() {
       onEnd: () => {
         setSpeakingMsgId((curr) => (curr === msgId ? null : curr));
         setSpeakingProvider(null);
+        // Continuous Hands-Free Turn-Taking (like ChatGPT Voice / Gemini Live) when Live Loop is ON!
+        if (opts?.continueVoiceLoopAfter && liveVoiceLoopRef.current) {
+          setTimeout(() => {
+            if (liveVoiceLoopRef.current) {
+              handleStartVoiceRecording();
+            }
+          }, 450);
+        }
       },
     });
   };
@@ -355,6 +415,8 @@ function TutorWorkspaceInner() {
   const sendTutorQuery = async (opts: {
     text?: string;
     overrideMode?: TutorMode;
+    overrideLanguage?: TutorLanguage;
+    fromVoice?: boolean;
     questionId?: string;
     studentAnswer?: string;
   }) => {
@@ -369,6 +431,26 @@ function TutorWorkspaceInner() {
     stopActiveSpeech();
     setSpeakingMsgId(null);
 
+    // Automatically detect target language from explicit user intent ("tell me in hindi") or script!
+    let effectiveLanguage = opts.overrideLanguage || languageRef.current;
+    if (!opts.overrideLanguage && promptText) {
+      const detected = detectTargetLanguageFromUtterance({
+        text: promptText,
+        currentLanguage: languageRef.current,
+      });
+      if (detected.autoSwitched) {
+        effectiveLanguage = detected.language;
+        syncLanguageState(detected.language, true);
+      }
+    } else if (opts.overrideLanguage && opts.overrideLanguage !== languageRef.current) {
+      syncLanguageState(opts.overrideLanguage, true);
+    }
+
+    const askedToSpeakAloud =
+      /\b(speak|read\s+aloud|voice|sunao|bol\s+kar|bolke)\b/i.test(promptText);
+    const shouldSpeakAnswer =
+      Boolean(opts.fromVoice) || liveVoiceLoopRef.current || askedToSpeakAloud;
+
     // ── ₹0 Client-Side Handoff to Canonical Surfaces (0 LLM cost, 0 quota burned!) ──
     if (!effectiveQuestionId && promptText) {
       const isStudyPlanIntent =
@@ -377,18 +459,21 @@ function TutorWorkspaceInner() {
         );
       if (isStudyPlanIntent) {
         if (!opts.text) setInput("");
+        const handoffId = `a-handoff-${Date.now() + 1}`;
+        const handoffReply =
+          effectiveLanguage === "Hindi" || effectiveLanguage === "Bhojpuri"
+            ? `आपका **7-डे पर्सनलाइज़्ड स्टडी प्लान** हमारे समर्पित **Study Planner** में बनता है ताकि आपकी रोज़ाना की पढ़ाई के घंटे, कमज़ोर विषय और मॉक लक्ष्य साफ़ तरीके से सेट हों।`
+            : effectiveLanguage === "Hinglish"
+            ? `Aapka **7-Day Personalized Study Plan** dedicated **Study Planner** mein banta hai jahan hum 1-by-1 aapke daily hours, weak subjects aur mock target set karte hain.`
+            : `Your **7-Day Personalized Study Plan** lives in our dedicated **1-by-1 Study Planner** so we can tailor your daily hours, weak subjects, and mock targets cleanly.`;
+
         setMessages((prev) => [
           ...prev,
           { id: `u-handoff-${Date.now()}`, role: "user", content: promptText },
           {
-            id: `a-handoff-${Date.now() + 1}`,
+            id: handoffId,
             role: "assistant",
-            content:
-              language === "Hindi" || language === "Bhojpuri"
-                ? `आपका **7-डे पर्सनलाइज़्ड स्टडी प्लान** हमारे समर्पित **Study Planner** में बनता है ताकि आपकी रोज़ाना की पढ़ाई के घंटे, कमज़ोर विषय और मॉक लक्ष्य साफ़ तरीके से सेट हों।`
-                : language === "Hinglish"
-                ? `Aapka **7-Day Personalized Study Plan** dedicated **Study Planner** mein banta hai jahan hum 1-by-1 aapke daily hours, weak subjects aur mock target set karte hain.`
-                : `Your **7-Day Personalized Study Plan** lives in our dedicated **1-by-1 Study Planner** so we can tailor your daily hours, weak subjects, and mock targets cleanly.`,
+            content: handoffReply,
             contextSufficient: true,
             handoffCta: {
               title: "Open 7-Day Study Planner →",
@@ -398,6 +483,11 @@ function TutorWorkspaceInner() {
             },
           },
         ]);
+        if (shouldSpeakAnswer) {
+          handleSpeakMessage(handoffId, handoffReply, {
+            overrideLanguage: effectiveLanguage,
+          });
+        }
         return;
       }
 
@@ -407,14 +497,16 @@ function TutorWorkspaceInner() {
         );
       if (isFullAnalyticsIntent) {
         if (!opts.text) setInput("");
+        const handoffId = `a-handoff-${Date.now() + 1}`;
+        const handoffReply =
+          "Your verified **Accuracy, Pacing Quadrant, and AI Performance Analyst** report is ready in **Analytics**.";
         setMessages((prev) => [
           ...prev,
           { id: `u-handoff-${Date.now()}`, role: "user", content: promptText },
           {
-            id: `a-handoff-${Date.now() + 1}`,
+            id: handoffId,
             role: "assistant",
-            content:
-              "Your verified **Accuracy, Pacing Quadrant, and AI Performance Analyst** report is ready in **Analytics**.",
+            content: handoffReply,
             contextSufficient: true,
             handoffCta: {
               title: "Open Score & Analytics →",
@@ -424,6 +516,11 @@ function TutorWorkspaceInner() {
             },
           },
         ]);
+        if (shouldSpeakAnswer) {
+          handleSpeakMessage(handoffId, handoffReply, {
+            overrideLanguage: effectiveLanguage,
+          });
+        }
         return;
       }
     }
@@ -460,7 +557,7 @@ function TutorWorkspaceInner() {
         body: JSON.stringify({
           message: promptText,
           mode: activeMode,
-          language,
+          language: effectiveLanguage,
           targetExam,
           conversationId,
           questionId: effectiveQuestionId,
@@ -530,8 +627,12 @@ function TutorWorkspaceInner() {
         ];
       });
 
-      if (autoSpeak && data.answer) {
-        handleSpeakMessage(assistantMsgId, data.answer);
+      // Every Voice Turn (or Live Loop turn) automatically speaks the answer in the detected language!
+      if (shouldSpeakAnswer && data.answer) {
+        handleSpeakMessage(assistantMsgId, data.answer, {
+          overrideLanguage: effectiveLanguage,
+          continueVoiceLoopAfter: Boolean(opts.fromVoice) && liveVoiceLoopRef.current,
+        });
       }
 
       if (activeUserId) {
@@ -554,7 +655,78 @@ function TutorWorkspaceInner() {
     }
   };
 
-  // ── VOICE RECORDING STATE MACHINE (MediaRecorder -> Sarvam Saaras + ₹0 Browser Speech Option) ──
+  // ── TOP-COMPANY VOICE ENGINE: Web Audio VAD Silence Auto-Stop + Auto Language Switch + Auto-Send + Auto-Speak ──
+  const attachWebAudioVad = (
+    stream: MediaStream,
+    onSilenceAutoFinish: () => void,
+    onNoSpeechCancel: () => void
+  ) => {
+    try {
+      const AudioCtx =
+        window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+
+      const ctx: AudioContext = new AudioCtx();
+      audioContextRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.65;
+      source.connect(analyser);
+
+      const timeDomain = new Float32Array(analyser.fftSize);
+      const freqBins = new Uint8Array(analyser.frequencyBinCount);
+      const startedAt = Date.now();
+      let speechHeardAt: number | null = null;
+      let silenceStartedAt: number | null = null;
+      let activeSpeechFrames = 0;
+
+      vadIntervalRef.current = setInterval(() => {
+        analyser.getFloatTimeDomainData(timeDomain);
+        let sumSq = 0;
+        for (let i = 0; i < timeDomain.length; i++) {
+          sumSq += timeDomain[i] * timeDomain[i];
+        }
+        const rms = Math.sqrt(sumSq / timeDomain.length);
+
+        analyser.getByteFrequencyData(freqBins);
+        const step = Math.max(1, Math.floor(freqBins.length / 8));
+        const nextBars = [0, 1, 2, 3, 4].map((idx) => {
+          const v = (freqBins[(idx + 1) * step] || 0) / 255;
+          return Math.min(1, Math.max(0.18, v * 1.4));
+        });
+        setVadBars(nextBars);
+
+        const now = Date.now();
+        if (rms >= VAD_SPEECH_RMS_THRESHOLD) {
+          activeSpeechFrames += 1;
+          if (activeSpeechFrames >= 2 && !speechHeardAt) {
+            speechHeardAt = now;
+          }
+          silenceStartedAt = null;
+        } else if (speechHeardAt && rms < VAD_SILENCE_RMS_THRESHOLD) {
+          if (!silenceStartedAt) {
+            silenceStartedAt = now;
+          } else if (now - silenceStartedAt >= VAD_SILENCE_AUTOSEND_MS) {
+            if (vadIntervalRef.current) {
+              clearInterval(vadIntervalRef.current);
+              vadIntervalRef.current = null;
+            }
+            onSilenceAutoFinish();
+          }
+        } else if (!speechHeardAt && now - startedAt >= VAD_NO_SPEECH_TIMEOUT_MS) {
+          if (vadIntervalRef.current) {
+            clearInterval(vadIntervalRef.current);
+            vadIntervalRef.current = null;
+          }
+          onNoSpeechCancel();
+        }
+      }, 80);
+    } catch {
+      // If Web Audio API is restricted, manual tick/25s timer still works seamlessly
+    }
+  };
+
   const handleStartVoiceRecording = async () => {
     if (sending || voiceState !== "idle") return;
     setErrorMsg(null);
@@ -572,7 +744,8 @@ function TutorWorkspaceInner() {
       try {
         const recognition = new SpeechRecCtor();
         speechRecognitionRef.current = recognition;
-        recognition.lang = activeLangConfig.webSpeechLang;
+        recognition.lang = getLanguageConfig(languageRef.current).webSpeechLang;
+        recognition.continuous = false; // Auto-stops on silence natively!
         recognition.interimResults = true;
         recognition.maxAlternatives = 1;
 
@@ -620,13 +793,19 @@ function TutorWorkspaceInner() {
           }
           setVoiceState("idle");
           if (finalTranscript) {
-            if (autoSpeak) {
-              sendTutorQuery({ text: finalTranscript });
-            } else {
-              setInput((prev) =>
-                prev ? `${prev} ${finalTranscript}`.trim() : finalTranscript
-              );
+            const detected = detectTargetLanguageFromUtterance({
+              text: finalTranscript,
+              currentLanguage: languageRef.current,
+            });
+            if (detected.autoSwitched) {
+              syncLanguageState(detected.language, true);
             }
+            // Auto-send immediately & auto-speak answer!
+            sendTutorQuery({
+              text: finalTranscript,
+              overrideLanguage: detected.language,
+              fromVoice: true,
+            });
           }
         };
 
@@ -634,7 +813,7 @@ function TutorWorkspaceInner() {
         recognition.start();
         return;
       } catch {
-        // Fall through to standard MediaRecorder -> /api/ai/speech/stt
+        // Fall through to MediaRecorder -> /api/ai/speech/stt
       }
     }
 
@@ -648,7 +827,13 @@ function TutorWorkspaceInner() {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       mediaStreamRef.current = stream;
       audioChunksRef.current = [];
       cancelRecordingRef.current = false;
@@ -684,6 +869,16 @@ function TutorWorkspaceInner() {
           clearInterval(recordTimerRef.current);
           recordTimerRef.current = null;
         }
+        if (vadIntervalRef.current) {
+          clearInterval(vadIntervalRef.current);
+          vadIntervalRef.current = null;
+        }
+        if (audioContextRef.current) {
+          try {
+            audioContextRef.current.close();
+          } catch {}
+          audioContextRef.current = null;
+        }
         if (mediaStreamRef.current) {
           for (const t of mediaStreamRef.current.getTracks()) {
             try {
@@ -706,7 +901,6 @@ function TutorWorkspaceInner() {
 
         if (blob.size < 200) {
           setVoiceState("idle");
-          setErrorMsg("Recording was too short. Hold or speak for at least 1 second.");
           return;
         }
 
@@ -715,7 +909,7 @@ function TutorWorkspaceInner() {
           const fd = new FormData();
           const ext = finalMime.includes("mp4") ? "m4a" : "webm";
           fd.append("audio", blob, `doubt.${ext}`);
-          fd.append("language", language);
+          fd.append("language", languageRef.current);
           if (activeUserId) fd.append("guestId", activeUserId);
 
           const sttRes = await fetch("/api/ai/speech/stt", {
@@ -728,19 +922,30 @@ function TutorWorkspaceInner() {
 
           if (!sttRes.ok || !sttData?.success || !sttData.transcript) {
             setErrorMsg(
-              sttData?.error || "Could not transcribe voice clearly. Please try again."
+              sttData?.error ||
+                "Could not hear clear speech. Tap the mic and speak again."
             );
             return;
           }
 
           const cleanText = String(sttData.transcript).trim();
-          if (autoSpeak) {
-            sendTutorQuery({ text: cleanText });
-          } else {
-            setInput((prev) =>
-              prev ? `${prev} ${cleanText}`.trim() : cleanText
-            );
+          const detectedLang: TutorLanguage = sttData.detectedLanguage
+            ? normalizeTutorLanguage(sttData.detectedLanguage)
+            : detectTargetLanguageFromUtterance({
+                text: cleanText,
+                currentLanguage: languageRef.current,
+              }).language;
+
+          if (detectedLang !== languageRef.current) {
+            syncLanguageState(detectedLang, true);
           }
+
+          // Top-Company Seamless Flow: Auto-submit immediately (no Enter needed!) & Auto-speak answer in detectedLang!
+          sendTutorQuery({
+            text: cleanText,
+            overrideLanguage: detectedLang,
+            fromVoice: true,
+          });
         } catch {
           setVoiceState("idle");
           setErrorMsg("Voice upload failed. Check connection or type your doubt.");
@@ -750,6 +955,26 @@ function TutorWorkspaceInner() {
       setRecordingSeconds(0);
       setVoiceState("recording");
       recorder.start();
+
+      // Attach Web Audio VAD so stopping speech for ~1.35s automatically submits!
+      attachWebAudioVad(
+        stream,
+        () => {
+          if (
+            mediaRecorderRef.current &&
+            mediaRecorderRef.current.state === "recording"
+          ) {
+            try {
+              mediaRecorderRef.current.stop();
+            } catch {}
+          }
+        },
+        () => {
+          cancelRecordingRef.current = true;
+          cleanupRecordingHardware();
+          setVoiceState("idle");
+        }
+      );
 
       recordTimerRef.current = setInterval(() => {
         setRecordingSeconds((s) => {
@@ -840,7 +1065,7 @@ function TutorWorkspaceInner() {
         setConversationId(data.conversation.id);
         setMode(data.conversation.mode === "PRACTICE" ? "PRACTICE" : "TEACH");
         if (data.conversation.language) {
-          setLanguage(normalizeTutorLanguage(data.conversation.language));
+          syncLanguageState(normalizeTutorLanguage(data.conversation.language), false);
         }
         setMessages(
           (data.messages || []).map((m: any) => ({
@@ -988,14 +1213,18 @@ function TutorWorkspaceInner() {
               AI Tutor
             </h1>
 
-            {planTaskCompleted ? (
+            {autoSwitchBadge ? (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 animate-in fade-in">
+                <span>{autoSwitchBadge}</span>
+              </span>
+            ) : planTaskCompleted ? (
               <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                 <CheckCircle2 className="w-3 h-3" />
                 <span>Plan Block ✓</span>
               </span>
             ) : (
               <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                Voice &amp; PYQ Agent
+                Auto-Detect Voice &amp; PYQ Agent
               </span>
             )}
           </div>
@@ -1048,7 +1277,7 @@ function TutorWorkspaceInner() {
               {dialectMenuOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-56 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2 z-50 space-y-2">
                   <div className="px-2 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-                    Regional Dialects (Bharat)
+                    Regional Dialects (Auto-Detected)
                   </div>
                   <div className="space-y-0.5">
                     {DIALECT_TUTOR_LANGUAGES.map((d) => {
@@ -1180,7 +1409,7 @@ function TutorWorkspaceInner() {
                     Which step or option confused you?
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Tap a focused prompt below, type, or tap the mic — zero quota is used until you ask.
+                    Tap a prompt, type, or tap 🎙️ and speak in any Indian language — it auto-detects, solves, and speaks back.
                   </p>
                 </div>
 
@@ -1219,11 +1448,11 @@ function TutorWorkspaceInner() {
                     What should we solve?
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Speak or type in{" "}
+                    Tap 🎙️ and speak in{" "}
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                      {activeLangConfig.nativeName}
+                      Hindi, English, Hinglish, Marathi, Bengali, or Tamil
                     </span>{" "}
-                    • PYQ-grounded coach for{" "}
+                    — auto-detects &amp; replies in voice for{" "}
                     <span className="font-semibold text-zinc-700 dark:text-zinc-200">
                       {targetExam}
                     </span>
@@ -1439,7 +1668,9 @@ function TutorWorkspaceInner() {
                               onClick={() => {
                                 const nextPace: 1 | 1.2 = speechPace === 1 ? 1.2 : 1;
                                 setSpeechPace(nextPace);
-                                handleSpeakMessage(msg.id, msg.content, nextPace);
+                                handleSpeakMessage(msg.id, msg.content, {
+                                  overridePace: nextPace,
+                                });
                               }}
                               className="px-2 py-1 rounded-full text-[10px] font-mono font-bold bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 cursor-pointer"
                             >
@@ -1547,7 +1778,7 @@ function TutorWorkspaceInner() {
           }}
           className="shrink-0 px-3 sm:px-5 pt-2 pb-2.5 bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] border-t border-black/[0.06] dark:border-white/[0.06]"
         >
-          {/* Mode Strip + Auto-Speak Toggle + Quota */}
+          {/* Mode Strip + Hands-Free Live Loop Toggle */}
           <div className="flex items-center justify-between gap-1.5 mb-2">
             <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
               {MODE_OPTIONS.map((m) => {
@@ -1588,37 +1819,48 @@ function TutorWorkspaceInner() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={handleToggleAutoSpeak}
-                title="Hands-free Speech-to-Speech loop: automatically speaks new AI answers aloud"
+                onClick={handleToggleLiveVoiceLoop}
+                title="Continuous hands-free voice conversation: speaks replies & automatically re-opens mic for follow-ups"
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
-                  autoSpeak
+                  liveVoiceLoop
                     ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
                     : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-500 dark:text-zinc-400"
                 }`}
               >
-                <Volume2 className="w-3 h-3 shrink-0" />
-                <span>Auto</span>
-                <span className="hidden sm:inline">{autoSpeak ? "ON" : "OFF"}</span>
+                <Radio className="w-3 h-3 shrink-0" />
+                <span>Live Loop</span>
+                <span className="hidden sm:inline">
+                  {liveVoiceLoop ? "ON" : "OFF"}
+                </span>
               </button>
 
               {quota && (
-                <span className="hidden xs:inline text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                <span className="hidden sm:inline text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
                   {quota.remaining}/{quota.dailyLimit}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Progressive 3-State Composer Pill */}
+          {/* Progressive 3-State Composer Pill (VAD Auto-Stop + Live Waveform) */}
           {voiceState === "recording" ? (
-            <div className="rounded-[24px] bg-rose-500/[0.08] dark:bg-rose-500/[0.12] border border-rose-500/40 pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2">
+            <div className="rounded-[24px] bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
-                <span className="text-xs font-mono font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                {/* Live 5-Bar Reactive Web Audio Equalizer */}
+                <div className="flex items-center gap-0.5 h-4 shrink-0" aria-hidden="true">
+                  {vadBars.map((level, bIdx) => (
+                    <span
+                      key={bIdx}
+                      style={{ height: `${Math.round(level * 16)}px` }}
+                      className="w-1 rounded-full bg-emerald-500 transition-all duration-75"
+                    />
+                  ))}
+                </div>
+                <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                   0:{String(recordingSeconds).padStart(2, "0")}
                 </span>
                 <span className="text-xs text-zinc-700 dark:text-zinc-200 truncate">
-                  {activeLangConfig.listeningLabel}
+                  Speak in any language — auto-sends on pause...
                 </span>
               </div>
 
@@ -1634,7 +1876,8 @@ function TutorWorkspaceInner() {
                 <button
                   type="button"
                   onClick={handleFinishVoiceRecording}
-                  aria-label="Finish and transcribe voice"
+                  aria-label="Send voice now"
+                  title="Send now"
                   className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center hover:bg-emerald-400 transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
@@ -1645,7 +1888,7 @@ function TutorWorkspaceInner() {
             <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-emerald-500/35 px-4 py-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
               <span className="truncate">
-                Transcribing {activeLangConfig.nativeName} voice...
+                Detecting language &amp; solving automatically...
               </span>
             </div>
           ) : (
@@ -1672,9 +1915,9 @@ function TutorWorkspaceInner() {
                 type="button"
                 onClick={handleStartVoiceRecording}
                 disabled={sending}
-                aria-label={`Speak doubt in ${activeLangConfig.fullLabel}`}
-                title={`Speak in ${activeLangConfig.fullLabel}`}
-                className="w-8 h-8 rounded-full bg-white dark:bg-white/[0.08] hover:bg-emerald-500/15 text-zinc-700 dark:text-zinc-200 border border-black/[0.06] dark:border-white/[0.08] disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                aria-label="Tap and speak in any Indian language"
+                title="Tap & speak in any language — auto-detects, auto-sends & replies in voice"
+                className="w-8 h-8 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
               >
                 <Mic className="w-4 h-4" />
               </button>
