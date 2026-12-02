@@ -12,9 +12,11 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
 
     const authHeader = req.headers.get("authorization");
-    const isTestAuth =
-      authHeader ===
-      `Bearer ${process.env.ADMIN_SECRET || process.env.CRON_SECRET || "dev-test-token"}`;
+    const secret =
+      process.env.ADMIN_SECRET ||
+      process.env.CRON_SECRET ||
+      (!isProduction ? "dev-test-token" : undefined);
+    const isTestAuth = Boolean(secret && authHeader === `Bearer ${secret}`);
 
     if (!user && !isTestAuth) {
       if (isProduction || process.env.STRICT_API_AUTH === "true") {
