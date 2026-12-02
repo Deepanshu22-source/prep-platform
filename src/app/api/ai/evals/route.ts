@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { POPULATED_EXAMS } from "@/components/SearchableDropdown";
 import { INDIC_LANGUAGES } from "@/lib/ai/indicLanguages";
 
 export const runtime = "nodejs";
@@ -44,6 +43,7 @@ export async function GET() {
 
     const [
       totalPyqs,
+      populatedExamsCount,
       publishedCirculars,
       usageByEndpoint,
       totalAssistantMsgs,
@@ -52,6 +52,7 @@ export async function GET() {
       languageGroups,
     ] = await Promise.all([
       prisma.question.count(),
+      prisma.examPhase.count({ where: { questions: { some: {} } } }),
       prisma.examUpdate.count({
         where: { status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] } },
       }),
@@ -138,7 +139,7 @@ export async function GET() {
       generatedAt: new Date().toISOString(),
       kpis: {
         totalVerifiedPyqs: totalPyqs,
-        activeIndianExams: POPULATED_EXAMS.size,
+        activeIndianExams: populatedExamsCount,
         supportedLanguagesCount: INDIC_LANGUAGES.length,
         publishedOfficialCirculars: publishedCirculars,
         totalAiCalls: totalCalls,
