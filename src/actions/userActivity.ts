@@ -142,8 +142,12 @@ export async function getUserDailyActivityAction(
       }
 
       attempt.telemetry.forEach(t => {
-        // Count if touched: has time spent, swaps, an answer, or is marked correct
-        if (t.timeSpent > 0 || t.answerSwaps > 0 || t.studentAnswer !== null || t.isCorrect) {
+        // Count ONLY genuinely answered questions so viewing/skipping unanswered questions never inflates daily streak
+        const hasValidAnswer =
+          t.studentAnswer !== null &&
+          t.studentAnswer !== undefined &&
+          String(t.studentAnswer).trim() !== "";
+        if (hasValidAnswer || t.isCorrect) {
           activityMap[key].count += 1;
           activityMap[key].timeSpent += t.timeSpent || 0;
           if (t.isCorrect) {

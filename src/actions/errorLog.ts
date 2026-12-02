@@ -117,13 +117,12 @@ export async function getErrorLog(
       }
     }
 
-    // 2. Query telemetry mistakes strictly scoped to the active targetExam
+    // 2. Query telemetry mistakes strictly scoped to genuinely wrong answered questions in the active targetExam
     const whereClause: any = {
       attempt: { userId },
-      OR: [
-        { isCorrect: false, studentAnswer: { not: null } },
-        { isMarkedReview: true }
-      ]
+      isCorrect: false,
+      studentAnswer: { not: null },
+      NOT: { studentAnswer: "" },
     };
 
     if (targetExam) {
@@ -171,10 +170,11 @@ export async function getErrorLog(
       const latestTelemetry = await prisma.telemetry.findMany({
         where: {
           attempt: { userId },
-          questionId: { in: candidateQuestionIds }
+          questionId: { in: candidateQuestionIds },
+          studentAnswer: { not: null },
         },
         orderBy: { attempt: { createdAt: "desc" } },
-        select: { questionId: true, isCorrect: true, isMarkedReview: true }
+        select: { questionId: true, isCorrect: true }
       });
 
       const masteredQuestionIds = new Set<string>();
@@ -182,8 +182,8 @@ export async function getErrorLog(
       for (const t of latestTelemetry) {
         if (!processed.has(t.questionId)) {
           processed.add(t.questionId);
-          // If the most recent attempt is correct and not marked for review, question is conquered!
-          if (t.isCorrect && !t.isMarkedReview) {
+          // If the most recent answered attempt is correct, question is conquered!
+          if (t.isCorrect) {
             masteredQuestionIds.add(t.questionId);
           }
         }

@@ -18,7 +18,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import MathText from "@/components/MathText";
-import { evaluateAnswerCorrectness } from "@/lib/examUtils";
+import { getQuestionMarkingScheme } from "@/lib/analytics/examBenchmarks";
+import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
 import { submitExamAttempt } from "@/actions/exam";
 import { toggleBookmarkAction } from "@/actions/bookmarks";
 import type {
@@ -106,6 +107,7 @@ function InlinePyqQuizWidget({
   const [savedVaultIds, setSavedVaultIds] = useState<Record<string, boolean>>({});
   const [telemetrySaved, setTelemetrySaved] = useState(false);
   const [savingTelemetry, setSavingTelemetry] = useState(false);
+  const [mountedAt] = useState(() => Date.now());
 
   const questions = widget.questions;
   if (!questions || questions.length === 0) return null;
@@ -162,17 +164,31 @@ function InlinePyqQuizWidget({
     if (!activeUserId || telemetrySaved || savingTelemetry) return;
     setSavingTelemetry(true);
     try {
+      const elapsedTotalSecs = Math.max(
+        questions.length * 4,
+        Math.round((Date.now() - mountedAt) / 1000)
+      );
+      const avgTimePerQ = Math.max(
+        4,
+        Math.min(180, Math.round(elapsedTotalSecs / Math.max(1, questions.length)))
+      );
+
+      let netScore = 0;
       const payload = questions.map((q) => {
         const sel = answers[q.id] || null;
         const optObj = q.options.find((o) => o.label === sel);
         const isCorrect = sel
           ? checkOptionRight(q, sel, optObj?.text || "")
           : false;
+        const scheme = getQuestionMarkingScheme(widget.examName);
+        if (isCorrect) netScore += scheme.posMarks;
+        else if (sel) netScore -= scheme.negMarks;
+
         return {
           questionId: q.id,
-          selectedOption: sel,
+          selectedOption: optObj?.text || sel,
           isCorrect,
-          timeSpent: 35,
+          timeSpent: sel ? avgTimePerQ : 0,
           visits: 1,
           swaps: 0,
         };
@@ -181,8 +197,8 @@ function InlinePyqQuizWidget({
         activeUserId,
         `${widget.examName} • AI Agent PYQ Drill`,
         payload,
-        questions.length * 35,
-        correctCount * 2
+        elapsedTotalSecs,
+        Math.round(netScore * 100) / 100
       );
       setTelemetrySaved(true);
     } catch {
@@ -316,7 +332,10 @@ function InlinePyqQuizWidget({
           <span className="text-xs text-zinc-600 dark:text-zinc-300">
             Official Key:{" "}
             <strong className="text-emerald-600 dark:text-emerald-400">
-              {currentQ.correctAnswer}
+              {normalizeOfficialKey(
+                currentQ.correctAnswer,
+                currentQ.options.map((o) => o.text)
+              ).label || currentQ.correctAnswer}
             </strong>
           </span>
 

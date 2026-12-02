@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
-import { createClient } from "@/utils/supabase/server";
+import { checkAiQuota, resolveAiActor } from "@/lib/ai/usageGuard";
 
 export async function POST(req: Request) {
   try {
     const isProduction = process.env.NODE_ENV === "production";
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
     const authHeader = req.headers.get("authorization");
     const secret = process.env.ADMIN_SECRET || process.env.CRON_SECRET || (!isProduction ? "dev-test-token" : undefined);
     const isTestAuth = Boolean(secret && authHeader === `Bearer ${secret}`);
 
-    const { questionId, force } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const { questionId, force, guestId } = body;
 
     if (!questionId) {
       return NextResponse.json(
@@ -23,18 +19,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Force regeneration requires an authenticated user or admin token
-    if (Boolean(force) && !user && !isTestAuth && (isProduction || process.env.STRICT_API_AUTH === "true")) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Unauthorized: Login required to force-regenerate AI explanations.",
-        },
-        { status: 401 }
-      );
+    const actor = await resolveAiActor(req, guestId || null);
+
+    // Force regeneration checks daily rolling AI quota so users can heal broken solutions safely without unlimited API drain
+    if (Boolean(force) && !isTestAuth) {
+      const quota = await checkAiQuota(actor);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Daily AI limit reached (${quota.dailyLimit}/day). Sign in or try again tomorrow.`,
+          },
+          { status: 429 }
+        );
+      }
     }
 
-    const res = await getOrGenerateQuestionExplanation(questionId, Boolean(force));
+    const res = await getOrGenerateQuestionExplanation(questionId, Boolean(force), actor.userId, true);
     if (res.success && res.explanation) {
       return NextResponse.json({
         success: true,

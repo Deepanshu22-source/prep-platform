@@ -194,7 +194,10 @@ export async function POST(req: Request) {
     }
 
     const actor = await resolveAiActor(req, guestId);
-    const quota = await checkAiQuota(actor);
+    const [quota, dbUserId] = await Promise.all([
+      checkAiQuota(actor),
+      ensureActorUserRow(actor, targetExam),
+    ]);
 
     if (!quota.allowed) {
       await recordAiUsage({
@@ -214,8 +217,6 @@ export async function POST(req: Request) {
         { status: 429 }
       );
     }
-
-    const dbUserId = await ensureActorUserRow(actor, targetExam);
 
     // Load prior conversation turns if continuing an existing thread
     let activeConvId = conversationId;
@@ -293,38 +294,38 @@ export async function POST(req: Request) {
       correctAnswer: s.correctAnswer,
     }));
 
-    await prisma.aiMessage.create({
-      data: {
-        conversationId: activeConvId,
-        role: "user",
-        content: agentRes.userPrompt,
-        contextSufficient: agentRes.contextSufficient,
-      },
-    });
-
-    const assistantMsg = await prisma.aiMessage.create({
-      data: {
-        conversationId: activeConvId,
-        role: "assistant",
-        content: agentRes.answer,
-        sources: {
-          pyqs: compactSources,
-          agentTrace: agentRes.agentTrace,
-          widgets: agentRes.widgets,
-        } as any,
-        contextSufficient: agentRes.contextSufficient,
-      },
-    });
-
-    await recordAiUsage({
-      userId: actor.userId,
-      endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
-      model: agentRes.modelUsed,
-      inputTokens: agentRes.inputTokens,
-      outputTokens: agentRes.outputTokens,
-      latencyMs: agentRes.latencyMs,
-      status: "SUCCESS",
-    });
+    const [, assistantMsg] = await Promise.all([
+      prisma.aiMessage.create({
+        data: {
+          conversationId: activeConvId,
+          role: "user",
+          content: agentRes.userPrompt,
+          contextSufficient: agentRes.contextSufficient,
+        },
+      }),
+      prisma.aiMessage.create({
+        data: {
+          conversationId: activeConvId,
+          role: "assistant",
+          content: agentRes.answer,
+          sources: {
+            pyqs: compactSources,
+            agentTrace: agentRes.agentTrace,
+            widgets: agentRes.widgets,
+          } as any,
+          contextSufficient: agentRes.contextSufficient,
+        },
+      }),
+      recordAiUsage({
+        userId: actor.userId,
+        endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
+        model: agentRes.modelUsed,
+        inputTokens: agentRes.inputTokens,
+        outputTokens: agentRes.outputTokens,
+        latencyMs: agentRes.latencyMs,
+        status: "SUCCESS",
+      }),
+    ]);
 
     const updatedQuota = {
       ...quota,

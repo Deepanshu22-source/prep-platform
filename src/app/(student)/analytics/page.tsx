@@ -146,7 +146,7 @@ export default function AnalyticsPage() {
   }
 
   const weakChaptersCount =
-    drillBundle.chapterRoi?.filter(
+    (allBundle?.chapterRoi || drillBundle.chapterRoi)?.filter(
       (c) => c.status === "FIX_FIRST" || c.status === "SPEED_TRAP"
     ).length || 0;
 
@@ -296,15 +296,15 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 min-w-0">
               <PriorityWeakAreasHero
-                chapterRoi={drillBundle.chapterRoi}
+                chapterRoi={allBundle?.chapterRoi || drillBundle.chapterRoi}
                 targetExam={resolvedExam}
               />
             </div>
 
             <div className="lg:col-span-7 min-w-0">
               <SpeedMistakeCoachCard
-                pacingReport={drillBundle.pacingReport}
-                scoreTruth={drillBundle.scoreTruth}
+                pacingReport={allBundle?.pacingReport || drillBundle.pacingReport}
+                scoreTruth={allBundle?.scoreTruth || drillBundle.scoreTruth}
                 scopeLabel="Overall Pacing Habit"
               />
             </div>

@@ -309,10 +309,17 @@ async function fetchLibraryDataUncached(targetExam: string) {
           queryParams += `&subjectId=${group.subjectId}`;
         }
 
-        // Clean authentic display name
-        const displayName = isBoard && subjectName
-          ? `CBSE 12th ${subjectName} • ${group.year} (${group.shift || "Official Set"})`
-          : `${phase.name} ${title}`;
+        // Clean authentic display name (uses actual board/exam phase name instead of hardcoding CBSE 12th)
+        const shortBoardLabel = phase.name
+          .replace(" Board", "")
+          .replace(" (Science)", "")
+          .replace(" (Commerce)", "");
+        const displayName =
+          isBoard && subjectName
+            ? `${shortBoardLabel} ${subjectName} • ${group.year} (${
+                group.shift || "Official Set"
+              })`
+            : `${phase.name} ${title}`;
 
         return {
           name: displayName,
@@ -324,7 +331,7 @@ async function fetchLibraryDataUncached(targetExam: string) {
           status: "New",
           score: "-",
           isBoard: isBoard,
-          url: `/exam?type=full&${queryParams}`
+          url: `/exam?type=full&exam=${encodeURIComponent(phase.name)}&${queryParams}`,
         };
       });
 
@@ -365,7 +372,7 @@ async function fetchLibraryDataUncached(targetExam: string) {
             name: `${sub.name} Full Section (${totalSubQs} Qs)`, 
             status: "New", 
             score: "-",
-            url: `/exam?type=subject&subjectId=${sub.id}`
+            url: `/exam?type=subject&exam=${encodeURIComponent(phase.name)}&subjectId=${sub.id}&count=25`
           }]
         });
       }
@@ -431,7 +438,7 @@ async function fetchLibraryDataUncached(targetExam: string) {
                 status: "New",
                 score: "-",
                 questionCount: totalSecQs,
-                url: `/exam?type=section&sectionId=${sec.id}`
+                url: `/exam?type=section&exam=${encodeURIComponent(phase.name)}&sectionId=${sec.id}&count=25`
               }]
             });
           }

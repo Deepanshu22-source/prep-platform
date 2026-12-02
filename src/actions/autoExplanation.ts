@@ -3,6 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { GoogleGenAI } from "@google/genai";
 import { parseExplanation, getQuestionHint, QuestionHint, isPlaceholderExplanation, isPlaceholderHint, cleanSectionPrefix } from "@/lib/hintEngine";
+import { createClient } from "@/utils/supabase/server";
+import { recordAiUsage } from "@/lib/ai/usageGuard";
 
 export interface ExplanationResponse {
   success: boolean;
@@ -33,11 +35,28 @@ export interface HintResponse {
  */
 export async function getOrGenerateQuestionExplanation(
   questionId: string,
-  forceRegenerate: boolean = false
+  forceRegenerate: boolean = false,
+  actorUserId?: string,
+  quotaVerifiedByRoute: boolean = false
 ): Promise<ExplanationResponse> {
+  const startedAt = Date.now();
   try {
     if (!questionId) {
       return { success: false, error: "Question ID is required" };
+    }
+
+    // Protect direct Server Action invocations from unauthenticated forceRegenerate spam
+    if (forceRegenerate && !quotaVerifiedByRoute) {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return {
+          success: false,
+          error: "Authentication required to force-regenerate explanations.",
+        };
+      }
     }
 
     // 1. Fetch Question from Database
@@ -188,6 +207,19 @@ CRITICAL FORMATTING & PEDAGOGICAL RULES (Testbook / MARKS App Standard):
       },
     });
 
+    if (actorUserId) {
+      const usage = (response as any).usageMetadata || {};
+      await recordAiUsage({
+        userId: actorUserId,
+        endpoint: "EXPLAIN_PYQ",
+        model: "gemini-3.8-flash",
+        inputTokens: Number(usage.promptTokenCount || 0),
+        outputTokens: Number(usage.candidatesTokenCount || 0),
+        latencyMs: Date.now() - startedAt,
+        status: "SUCCESS",
+      });
+    }
+
     console.log(`[AutoExplanation] Successfully generated and permanently cached speed solution for question ${questionId}.`);
 
     return {
@@ -218,11 +250,26 @@ CRITICAL FORMATTING & PEDAGOGICAL RULES (Testbook / MARKS App Standard):
  */
 export async function getOrGenerateQuestionHint(
   questionId: string,
-  forceRegenerate: boolean = false
+  forceRegenerate: boolean = false,
+  actorUserId?: string
 ): Promise<HintResponse> {
+  const startedAt = Date.now();
   try {
     if (!questionId) {
       return { success: false, error: "Question ID is required" };
+    }
+
+    if (forceRegenerate) {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return {
+          success: false,
+          error: "Authentication required to force-regenerate hints.",
+        };
+      }
     }
 
     // 1. Fetch Question from Database
@@ -389,6 +436,19 @@ Return strict JSON:
         aiExplanation: merged,
       },
     });
+
+    if (actorUserId) {
+      const usage = (response as any).usageMetadata || {};
+      await recordAiUsage({
+        userId: actorUserId,
+        endpoint: "EXPLAIN_PYQ",
+        model: "gemini-3.8-flash",
+        inputTokens: Number(usage.promptTokenCount || 0),
+        outputTokens: Number(usage.candidatesTokenCount || 0),
+        latencyMs: Date.now() - startedAt,
+        status: "SUCCESS",
+      });
+    }
 
     console.log(`[AutoHint] Successfully generated and permanently cached AI hint for question ${questionId}.`);
 

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { BookmarkTag } from "@prisma/client";
+import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
 
 export interface ToggleBookmarkOptions {
   userId: string;
@@ -119,20 +120,28 @@ export async function getUserBookmarksAction(options: {
   userId: string;
   tagFilter?: BookmarkTag | "ALL";
   subjectId?: string;
+  targetExam?: string;
 }): Promise<UserBookmarksResult> {
   try {
-    const { userId, tagFilter = "ALL", subjectId } = options;
+    const { userId, tagFilter = "ALL", subjectId, targetExam } = options;
 
     if (!userId) {
       return { success: false, error: "userId is required", bookmarks: [], countsByTag: {}, totalCount: 0 };
     }
 
+    const resolvedPhase = targetExam ? await resolveExamPhaseRecord(targetExam) : null;
+
     const whereClause: any = { userId };
+    const tagCountWhere: any = { userId };
     if (tagFilter !== "ALL") {
       whereClause.tag = tagFilter;
     }
+    if (resolvedPhase) {
+      whereClause.question = { examPhaseId: resolvedPhase.id };
+      tagCountWhere.question = { examPhaseId: resolvedPhase.id };
+    }
     if (subjectId) {
-      whereClause.question = { subjectId };
+      whereClause.question = { ...(whereClause.question || {}), subjectId };
     }
 
     const [bookmarks, allUserBookmarks] = await Promise.all([
@@ -151,7 +160,7 @@ export async function getUserBookmarksAction(options: {
       // Aggregate tag counts for tabs
       prisma.bookmark.groupBy({
         by: ["tag"],
-        where: { userId },
+        where: tagCountWhere,
         _count: { tag: true }
       })
     ]);
@@ -215,23 +224,32 @@ export async function generateRevisionSessionAction(options: {
   tagFilter?: BookmarkTag | "ALL";
   chapterId?: string;
   chapterName?: string;
+  targetExam?: string;
   limit?: number;
 }) {
   try {
-    const { userId, tagFilter = "ALL", chapterId, chapterName, limit = 50 } = options;
+    const { userId, tagFilter = "ALL", chapterId, chapterName, targetExam, limit = 50 } = options;
 
     if (!userId) {
       return { success: false, error: "userId is required", questions: [], examName: "" };
     }
 
+    const resolvedPhase = targetExam ? await resolveExamPhaseRecord(targetExam) : null;
+
     const whereClause: any = { userId };
     if (tagFilter !== "ALL") {
       whereClause.tag = tagFilter;
     }
+    if (resolvedPhase) {
+      whereClause.question = { examPhaseId: resolvedPhase.id };
+    }
     if (chapterId) {
-      whereClause.question = { chapterId };
+      whereClause.question = { ...(whereClause.question || {}), chapterId };
     } else if (chapterName && chapterName !== "ALL") {
-      whereClause.question = { chapter: { name: chapterName } };
+      whereClause.question = {
+        ...(whereClause.question || {}),
+        chapter: { name: chapterName },
+      };
     }
 
     const bookmarks = await prisma.bookmark.findMany({
@@ -252,12 +270,12 @@ export async function generateRevisionSessionAction(options: {
       return {
         success: true,
         questions: [],
-        examName: "Revision Session",
+        examName: resolvedPhase ? `${resolvedPhase.name} • Revision Session` : "Revision Session",
         totalQuestions: 0
       };
     }
 
-    // Format human-friendly exam title
+    // Format human-friendly exam title (retaining official exam name so marking schemes resolve accurately!)
     let tagLabel = "Vault Revision";
     switch (tagFilter) {
       case "CALCULATION_TRAP":
@@ -276,7 +294,9 @@ export async function generateRevisionSessionAction(options: {
         tagLabel = "Smart Revision Vault";
     }
 
-    const examName = `${tagLabel} (${bookmarks.length} Qs)`;
+    const examName = resolvedPhase
+      ? `${resolvedPhase.name} • ${tagLabel} (${bookmarks.length} Qs)`
+      : `${tagLabel} (${bookmarks.length} Qs)`;
     const questions = bookmarks.map(b => b.question);
 
     return {

@@ -20,6 +20,24 @@ import {
 } from "lucide-react";
 import QRCode from "qrcode";
 import { isBoardExam, parseBoardRubric } from "@/lib/boardExam";
+import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
+import { normalizeOfficialKey } from "@/lib/examUtils";
+import { parseExplanation } from "@/lib/hintEngine";
+
+function getConductingBodyFullTitle(conductingBody: string, isBoard: boolean): string {
+  const b = (conductingBody || "").toUpperCase();
+  if (isBoard || b === "CBSE") return "CENTRAL BOARD OF SECONDARY EDUCATION (CBSE)";
+  if (b === "CISCE") return "COUNCIL FOR THE INDIAN SCHOOL CERTIFICATE EXAMINATIONS (CISCE)";
+  if (b === "SSC") return "STAFF SELECTION COMMISSION (SSC)";
+  if (b === "RRB") return "RAILWAY RECRUITMENT BOARD (RRB)";
+  if (b === "IBPS") return "INSTITUTE OF BANKING PERSONNEL SELECTION (IBPS)";
+  if (b === "SBI") return "STATE BANK OF INDIA — CENTRAL RECRUITMENT (SBI)";
+  if (b === "RBI") return "RESERVE BANK OF INDIA SERVICES BOARD (RBI)";
+  if (b === "UPSC") return "UNION PUBLIC SERVICE COMMISSION (UPSC)";
+  if (b.includes("IIT")) return "INDIAN INSTITUTES OF TECHNOLOGY — JEE (ADVANCED)";
+  if (b.includes("BITS")) return "BIRLA INSTITUTE OF TECHNOLOGY & SCIENCE (BITS PILANI)";
+  return "NATIONAL TESTING AGENCY (NTA)";
+}
 
 function formatSubjectiveAnswer(ans: string = ""): string {
   if (!ans) return "Official Model Answer on file.";
@@ -49,31 +67,38 @@ function PrintPaperContent() {
   const scopeParam = searchParams.get("scope") || "all";
   const [selectedScope, setSelectedScope] = useState<string>(scopeParam);
 
-  const cleanChapterName = (title || exam || "CBSE Examination")
+  const cleanChapterName = (title || exam || "Official Examination")
     .replace(/\s+Practice$/i, "")
     .replace(/^CBSE\s+Class\s+12\s+Biology\s*[-–:]\s*/i, "")
     .replace(/\s*\(\d{4}[-–]\d{4}\)$/i, "")
     .trim();
 
+  const safeExamPrefix = exam
+    .replace(/[^a-zA-Z0-9\s\-_]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
   const safeFilePrefix = cleanChapterName
     .replace(/[^a-zA-Z0-9\s\-_]/g, "")
     .trim()
     .replace(/\s+/g, "_");
 
   const scopeLabel = selectedScope === "unique" ? "Unique_Questions" : "All_Questions";
-  const pdfDownloadName = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs.pdf`;
+  const isLegacyCbse12 = /cbse.*12/i.test(exam);
+  const pdfDownloadName = isLegacyCbse12
+    ? `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs.pdf`
+    : `${safeExamPrefix}_${safeFilePrefix}_${scopeLabel}_PYQs.pdf`;
 
-  // Dynamically set document.title so browser's native Print / Save as PDF suggests the exact chapter name
+  // Dynamically set document.title so browser's native Print / Save as PDF suggests the exact exam & chapter name
   useEffect(() => {
-    const docTitle = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs`;
+    const docTitle = pdfDownloadName.replace(/\.pdf$/i, "");
     document.title = docTitle;
     return () => {
       document.title = "PrepPlatform — Exam Prep & Mock Tests";
     };
-  }, [safeFilePrefix, scopeLabel]);
+  }, [pdfDownloadName]);
 
   const handlePrint = () => {
-    const docTitle = `${safeFilePrefix}_${scopeLabel}_CBSE_Class12_PYQs`;
+    const docTitle = pdfDownloadName.replace(/\.pdf$/i, "");
     document.title = docTitle;
     window.print();
   };
@@ -89,12 +114,16 @@ function PrintPaperContent() {
   const [isCompact, setIsCompact] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
-  // Generate QR code for platform viral attribution
+  // Generate QR code pointing to the exact online paper/chapter
   useEffect(() => {
     async function makeQr() {
       try {
-        const url = typeof window !== "undefined" ? window.location.origin : "https://prepplatform.in";
-        const qr = await QRCode.toDataURL(`${url}/exam`, {
+        const origin = typeof window !== "undefined" ? window.location.origin : "https://prep-platform-gray.vercel.app";
+        const qrParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+        qrParams.delete("solutions");
+        qrParams.delete("title");
+        const qs = qrParams.toString();
+        const qr = await QRCode.toDataURL(`${origin}/exam${qs ? `?${qs}` : ""}`, {
           margin: 1,
           width: 80,
           color: { dark: "#111827", light: "#ffffff" }
@@ -105,7 +134,7 @@ function PrintPaperContent() {
       }
     }
     makeQr();
-  }, []);
+  }, [exam, type, chapterId, subjectId, sectionId, year, shift]);
 
   // Fetch Questions
   useEffect(() => {
@@ -140,10 +169,23 @@ function PrintPaperContent() {
   }, [exam, type, chapterId, subjectId, sectionId, year, shift, selectedCount, selectedScope]);
 
   const isBoard = isBoardExam(exam);
+  const examBenchmark = getExamBenchmark(exam);
   const totalMarks = questions.reduce((acc, q, idx) => {
     const qm = Number(
       (q.aiExplanation as any)?.marks ??
-      (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
+      (isBoard && type === "full"
+        ? idx < 16
+          ? 1
+          : idx < 21
+          ? 2
+          : idx < 28
+          ? 3
+          : idx < 30
+          ? 4
+          : 5
+        : isBoard
+        ? 1
+        : examBenchmark.posMarks)
     );
     return acc + qm;
   }, 0);
@@ -318,20 +360,20 @@ function PrintPaperContent() {
             <div className="border-b-2 border-black pb-4 text-center space-y-1.5 font-sans">
               <div className="flex items-center justify-between text-[11px] font-mono text-zinc-600 uppercase tracking-widest border-b border-zinc-300 pb-1.5">
                 <span>Roll No: _________________________</span>
-                <span>Code No: {shift ? shift.replace(/[^0-9/]/g, "") || "57/1/1" : "57/1/1"}</span>
-                <span>Series: {isBoard ? "CBSE/2026/SEC" : "NTA/CBT"}</span>
+                <span>Code No: {shift ? shift.replace(/[^0-9A-Za-z/-]/g, "").slice(0, 14) || "SET-01" : "SET-01"}</span>
+                <span>Series: {isBoard ? `${examBenchmark.conductingBody}/2026` : `${examBenchmark.conductingBody}/CBT`}</span>
               </div>
 
               <h1 className="text-lg sm:text-xl font-sans font-black tracking-wider uppercase pt-2 text-zinc-900">
-                {isBoard ? "CENTRAL BOARD OF SECONDARY EDUCATION" : "NATIONAL TESTING AGENCY (NTA)"}
+                {getConductingBodyFullTitle(examBenchmark.conductingBody, isBoard)}
               </h1>
               <h2 className="text-base font-sans font-bold uppercase tracking-wide text-zinc-800">
                 {title.toUpperCase()}
               </h2>
 
               <div className="flex items-center justify-between text-xs font-bold pt-2 border-t border-zinc-200">
-                <span>Time Allowed: {type === "chapter" ? "Self-Paced / Comprehensive Practice" : (isBoard ? "3 Hours" : "3 Hours 20 Mins")}</span>
-                <span>Maximum Marks: {totalMarks > 0 ? totalMarks : isBoard ? 70 : 300}</span>
+                <span>Time Allowed: {type === "chapter" ? "Self-Paced / Comprehensive Practice" : `${examBenchmark.durationMinutes} Mins`}</span>
+                <span>Maximum Marks: {totalMarks > 0 ? totalMarks : examBenchmark.maxMarks}</span>
               </div>
             </div>
 
@@ -363,7 +405,19 @@ function PrintPaperContent() {
                 const qMarks = Number(
                   q.marks ??
                   (q.aiExplanation as any)?.marks ??
-                  (isBoard && type === "full" ? (idx < 16 ? 1 : idx < 21 ? 2 : idx < 28 ? 3 : idx < 30 ? 4 : 5) : (isBoard ? 1 : 4))
+                  (isBoard && type === "full"
+                    ? idx < 16
+                      ? 1
+                      : idx < 21
+                      ? 2
+                      : idx < 28
+                      ? 3
+                      : idx < 30
+                      ? 4
+                      : 5
+                    : isBoard
+                    ? 1
+                    : examBenchmark.posMarks)
                 );
                 const rubric = isBoard && q.type === "SUBJECTIVE" ? parseBoardRubric(q.correctAnswer, qMarks) : null;
                 const hasOptA = Boolean(q.optA && q.optA.trim());
@@ -403,7 +457,7 @@ function PrintPaperContent() {
                     {type === "chapter" && (idx === 0 || q.year !== questions[idx - 1]?.year) && q.year && (
                       <div className="flex items-center gap-3 my-6 pt-3 border-t-2 border-black break-inside-avoid">
                         <span className="font-sans font-extrabold text-xs uppercase tracking-wider text-black bg-zinc-100 px-3 py-1 rounded border border-zinc-400">
-                          CBSE {q.year} Examination Questions
+                          {examBenchmark.conductingBody} {q.year} Examination Questions
                         </span>
                         <div className="h-[1px] flex-1 bg-zinc-300" />
                       </div>
@@ -503,25 +557,60 @@ function PrintPaperContent() {
                         {/* Correct Answer Text */}
                         {isMcq ? (
                           <div className="space-y-1.5 pt-1">
-                            <div className="flex flex-wrap items-center gap-2 font-sans text-xs font-bold text-emerald-950 print:text-black">
-                              <span className="px-1.5 py-0.5 bg-emerald-100 print:bg-zinc-200 border border-emerald-400 print:border-black rounded text-[11px] font-mono font-bold">
-                                Correct Option: ({q.correctAnswer?.trim().toUpperCase()})
-                              </span>
-                              {(() => {
-                                const letter = q.correctAnswer?.trim().toUpperCase();
-                                const optText = letter === "A" ? q.optA : letter === "B" ? q.optB : letter === "C" ? q.optC : letter === "D" ? q.optD : null;
-                                return optText ? (
-                                  <span className="font-sans italic text-zinc-800 print:text-black">
-                                    — {optText}
-                                  </span>
-                                ) : null;
-                              })()}
-                            </div>
-                            {q.aiExplanation?.explanation && (
-                              <div className="text-[11px] font-sans text-zinc-700 print:text-zinc-800 pt-1.5 border-t border-emerald-200 print:border-zinc-300">
-                                <MathText content={q.aiExplanation.explanation} imageUrls={[]} className="text-zinc-700 print:text-zinc-800" />
-                              </div>
-                            )}
+                            {(() => {
+                              const normKey = normalizeOfficialKey(q.correctAnswer, [
+                                q.optA,
+                                q.optB,
+                                q.optC,
+                                q.optD,
+                                q.optE,
+                              ]);
+                              const resolvedLetter =
+                                normKey.letter || q.correctAnswer?.trim().toUpperCase();
+                              const optText =
+                                resolvedLetter === "A"
+                                  ? q.optA
+                                  : resolvedLetter === "B"
+                                  ? q.optB
+                                  : resolvedLetter === "C"
+                                  ? q.optC
+                                  : resolvedLetter === "D"
+                                  ? q.optD
+                                  : resolvedLetter === "E"
+                                  ? q.optE
+                                  : null;
+                              const parsedExp = parseExplanation(q.aiExplanation);
+                              const richSolution =
+                                parsedExp?.stepByStep ||
+                                parsedExp?.examTrick ||
+                                parsedExp?.text ||
+                                q.aiExplanation?.explanation ||
+                                "";
+                              return (
+                                <>
+                                  <div className="flex flex-wrap items-center gap-2 font-sans text-xs font-bold text-emerald-950 print:text-black">
+                                    <span className="px-1.5 py-0.5 bg-emerald-100 print:bg-zinc-200 border border-emerald-400 print:border-black rounded text-[11px] font-mono font-bold">
+                                      Correct Option: ({resolvedLetter})
+                                    </span>
+                                    {optText && (
+                                      <span className="font-sans italic text-zinc-800 print:text-black">
+                                        — <MathText content={optText} imageUrls={[]} className="inline text-zinc-800 print:text-black" />
+                                      </span>
+                                    )}
+                                  </div>
+                                  {richSolution && (
+                                    <div className="text-[11px] font-sans text-zinc-700 print:text-zinc-800 pt-1.5 border-t border-emerald-200 print:border-zinc-300 space-y-1">
+                                      {parsedExp?.formula && (
+                                        <div className="font-semibold">
+                                          <MathText content={parsedExp.formula} imageUrls={[]} className="text-zinc-800 print:text-black" />
+                                        </div>
+                                      )}
+                                      <MathText content={richSolution} imageUrls={[]} className="text-zinc-700 print:text-zinc-800" />
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         ) : (
                           <div className="pt-1 font-sans text-xs text-zinc-900 leading-relaxed">

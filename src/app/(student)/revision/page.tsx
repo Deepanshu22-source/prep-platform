@@ -13,7 +13,31 @@ import MathText from "@/components/MathText";
 import BookmarkButton, { TAG_METADATA } from "@/components/BookmarkButton";
 import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
 import { parseExplanation } from "@/lib/hintEngine";
-import { evaluateAnswerCorrectness } from "@/lib/examUtils";
+import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
+import { parseBoardRubric } from "@/lib/boardExam";
+
+function formatCleanOfficialKey(q: any): string {
+  const raw = typeof q?.correctAnswer === "string" ? q.correctAnswer.trim() : "";
+  if (!raw) return "";
+  if (raw.startsWith("{")) {
+    const parsed = parseBoardRubric(raw);
+    if (parsed.topperModelAnswer && !parsed.topperModelAnswer.startsWith("{")) {
+      return parsed.topperModelAnswer;
+    }
+    try {
+      const obj = JSON.parse(raw);
+      return String(obj.modelAnswer || obj.topperModelAnswer || obj.answer || "See official marking scheme below");
+    } catch {
+      return "See official marking scheme below";
+    }
+  }
+  const normalized = normalizeOfficialKey(raw, [q?.optA, q?.optB, q?.optC, q?.optD, q?.optE]);
+  return normalized.letter
+    ? normalized.detail
+      ? `Option ${normalized.letter} (${normalized.detail})`
+      : `Option ${normalized.letter}`
+    : normalized.label || raw;
+}
 import {
   AppleCard,
   AppleButton,
@@ -91,13 +115,21 @@ export default function RevisionHubPage() {
 
   // Shared solution expansion & AI auto-heal state
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedHistoryCount, setExpandedHistoryCount] = useState<number>(0);
+  const [planTaskCompletedLocal, setPlanTaskCompletedLocal] = useState<boolean>(false);
   const [explainingId, setExplainingId] = useState<string | null>(null);
   const [explanations, setExplanations] = useState<Record<string, any>>({});
 
-  // Hydrate URL query parameters & local mistake tags on mount
+  // Hydrate URL query parameters, language preference & local mistake tags on mount
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
+      const savedQlang = localStorage.getItem("pp_question_lang");
+      if (savedQlang === "hi" || savedQlang === "Hindi") {
+        setLanguage("hi");
+      } else if (savedQlang === "en" || savedQlang === "English") {
+        setLanguage("en");
+      }
       const rawTags = localStorage.getItem("prepplatform_mistake_tags_v1");
       if (rawTags) setMistakeTags(JSON.parse(rawTags));
 
@@ -219,8 +251,12 @@ export default function RevisionHubPage() {
     };
   }, [activeUserId, targetExam]);
 
-  // 2. Load Saved Bookmarks
-  const loadBookmarks = async (tagFilter: BookmarkTag | "ALL", overrideUserId?: string) => {
+  // 2. Load Saved Bookmarks (scoped to targetExam!)
+  const loadBookmarks = async (
+    tagFilter: BookmarkTag | "ALL",
+    overrideUserId?: string,
+    examScope?: string
+  ) => {
     const resolvedId = overrideUserId || activeUserId;
     if (!resolvedId) return;
     setBookmarksLoading(true);
@@ -228,6 +264,7 @@ export default function RevisionHubPage() {
       const res = await getUserBookmarksAction({
         userId: resolvedId,
         tagFilter,
+        targetExam: examScope ?? targetExam,
       });
       if (res.success) {
         setBookmarks(res.bookmarks as any);
@@ -242,21 +279,55 @@ export default function RevisionHubPage() {
 
   useEffect(() => {
     if (!userLoading && activeUserId) {
-      loadBookmarks(activeBookmarkTag, activeUserId);
+      loadBookmarks(activeBookmarkTag, activeUserId, targetExam);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeUserId, userLoading, activeBookmarkTag]);
+  }, [activeUserId, userLoading, activeBookmarkTag, targetExam]);
 
-  const handleExplain = async (question: any) => {
+  // Auto-complete Study Plan REVISION block once student reviews >= 2 flashcards or >= 2 inline solutions!
+  useEffect(() => {
+    if (!incomingPlanTaskId || !activeUserId || planTaskCompletedLocal) return;
+    const revealedCount = Object.values(revealedFlashcard).filter(Boolean).length;
+    if (revealedCount >= 2 || expandedHistoryCount >= 2) {
+      setPlanTaskCompletedLocal(true);
+      fetch("/api/ai/study-plan", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-guest-uid": activeUserId,
+        },
+        body: JSON.stringify({
+          taskId: incomingPlanTaskId,
+          completed: true,
+          guestId: activeUserId,
+        }),
+      }).catch(() => {});
+    }
+  }, [
+    incomingPlanTaskId,
+    activeUserId,
+    planTaskCompletedLocal,
+    revealedFlashcard,
+    expandedHistoryCount,
+  ]);
+
+  const handleExplain = async (question: any, force = false) => {
     const qId = question.id;
-    if (explanations[qId]) return;
+    if (!force && explanations[qId]) return;
 
     setExplainingId(qId);
     try {
       const res = await fetch("/api/explain", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questionId: qId }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeUserId ? { "x-guest-uid": activeUserId } : {}),
+        },
+        body: JSON.stringify({
+          questionId: qId,
+          force,
+          guestId: activeUserId || undefined,
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -384,7 +455,7 @@ export default function RevisionHubPage() {
         )}${activeSubject !== "All" ? `&subject=${encodeURIComponent(activeSubject)}` : ""}${
           activeChapter !== "All" ? `&chapter=${encodeURIComponent(activeChapter)}` : ""
         }${incomingPlanTaskId ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}` : ""}`
-      : `/exam?mode=revision&tag=${activeBookmarkTag}${
+      : `/exam?mode=revision&tag=${activeBookmarkTag}&exam=${encodeURIComponent(targetExam)}${
           savedChapterFilter !== "ALL" && savedChapterFilter !== "All"
             ? `&chapter=${encodeURIComponent(savedChapterFilter)}`
             : ""
@@ -397,7 +468,9 @@ export default function RevisionHubPage() {
         )}${activeSubject !== "All" ? `&subject=${encodeURIComponent(activeSubject)}` : ""}${
           activeChapter !== "All" ? `&chapter=${encodeURIComponent(activeChapter)}` : ""
         }${incomingPlanTaskId ? `&planTaskId=${encodeURIComponent(incomingPlanTaskId)}` : ""}`
-      : `/exam?mode=revision&timed=1&tag=${activeBookmarkTag}${
+      : `/exam?mode=revision&timed=1&tag=${activeBookmarkTag}&exam=${encodeURIComponent(
+          targetExam
+        )}${
           savedChapterFilter !== "ALL" && savedChapterFilter !== "All"
             ? `&chapter=${encodeURIComponent(savedChapterFilter)}`
             : ""
@@ -537,7 +610,13 @@ export default function RevisionHubPage() {
               <AppleButton
                 variant={isExpanded ? "primary" : "secondary"}
                 size="sm"
-                onClick={() => setExpandedId((prev) => (prev === q.id ? null : q.id))}
+                onClick={() => {
+                  setExpandedId((prev) => {
+                    const next = prev === q.id ? null : q.id;
+                    if (next) setExpandedHistoryCount((c) => c + 1);
+                    return next;
+                  });
+                }}
               >
                 {isExpanded ? "Hide Solution" : "View Solution"}
               </AppleButton>
@@ -554,7 +633,7 @@ export default function RevisionHubPage() {
                   Official Key
                 </p>
                 <MathText
-                  content={q.correctAnswer || ""}
+                  content={formatCleanOfficialKey(q)}
                   className="font-semibold text-emerald-700 dark:text-emerald-300 text-sm"
                 />
               </div>
@@ -579,10 +658,10 @@ export default function RevisionHubPage() {
                   ? { text: q.solution }
                   : null)
               }
-              officialKey={{ label: q.correctAnswer }}
+              officialKey={{ label: formatCleanOfficialKey(q) }}
               isCorrect={options.isMistakeCard ? false : null}
               isHealing={isCurrentlyExplaining}
-              onRegenerate={() => handleExplain(q)}
+              onRegenerate={() => handleExplain(q, true)}
               showQuestionStatus={false}
             />
           </div>
@@ -793,10 +872,10 @@ export default function RevisionHubPage() {
                           ? { text: q.solution }
                           : null)
                       }
-                      officialKey={{ label: q.correctAnswer }}
+                      officialKey={{ label: formatCleanOfficialKey(q) }}
                       isCorrect={null}
                       isHealing={explainingId === q.id}
-                      onRegenerate={() => handleExplain(q)}
+                      onRegenerate={() => handleExplain(q, true)}
                       showQuestionStatus={false}
                     />
                   </div>

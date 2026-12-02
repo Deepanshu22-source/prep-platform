@@ -49,7 +49,7 @@ import AppleBadge from "@/components/ui/AppleBadge";
 import AppleSegmentedControl from "@/components/ui/AppleSegmentedControl";
 
 export default function ResultsPage() {
-  const { user, activeUserId } = useUser();
+  const { user, activeUserId, loading: userLoading } = useUser();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState<any>(null);
   const [planTaskJustCompleted, setPlanTaskJustCompleted] = useState(false);
@@ -88,7 +88,10 @@ export default function ResultsPage() {
       if (searchParams.get("planTaskCompleted") === "1") {
         setPlanTaskJustCompleted(true);
       }
-      if (!attemptId && !activeUserId) return;
+      if (!attemptId && !activeUserId && !user?.id) {
+        if (!userLoading) setLoading(false);
+        return;
+      }
       try {
         const res = await getLatestAttempt(activeUserId || user?.id, attemptId);
         if (res?.attempt) setAttempt(res.attempt);
@@ -99,7 +102,7 @@ export default function ResultsPage() {
       }
     }
     loadResults();
-  }, [activeUserId, user]);
+  }, [activeUserId, user, userLoading]);
 
   // Cognitive Pacing Matrix Report Calculation
   const pacingReport = useMemo(() => {

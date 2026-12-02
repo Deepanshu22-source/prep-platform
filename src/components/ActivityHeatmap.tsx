@@ -347,25 +347,25 @@ export default function ActivityHeatmap({ activityMap, stats }: ActivityHeatmapP
             top: `${hoveredDay.y - 8}px`
           }}
         >
-          <div className="font-semibold text-white mb-0.5">
+          <div className="font-semibold text-zinc-900 dark:text-white mb-0.5">
             {formatTooltipDate(hoveredDay.day.date)}
           </div>
           {hoveredDay.day.count > 0 ? (
             <div className="space-y-0.5 text-xs">
-              <div className="text-[#30D158] font-semibold">
+              <div className="text-emerald-600 dark:text-[#30D158] font-semibold">
                 {hoveredDay.day.count} {hoveredDay.day.count === 1 ? "question" : "questions"} solved
               </div>
-              <div className="text-white/60">
+              <div className="text-zinc-600 dark:text-white/60">
                 {hoveredDay.day.correct} correct ({hoveredDay.day.accuracy}% accuracy)
               </div>
               {hoveredDay.day.timeSpent > 0 && (
-                <div className="text-white/40">
+                <div className="text-zinc-500 dark:text-white/40">
                   {Math.round(hoveredDay.day.timeSpent / 60)}m practice time
                 </div>
               )}
             </div>
           ) : (
-            <div className="text-white/40 text-xs">
+            <div className="text-zinc-500 dark:text-white/40 text-xs">
               No questions practiced on this day
             </div>
           )}

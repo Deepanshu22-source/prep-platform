@@ -170,6 +170,7 @@ function TutorWorkspaceInner() {
   const [speechPace, setSpeechPace] = useState<1 | 1.2>(1);
 
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [pinnedQuestion, setPinnedQuestion] =
@@ -421,10 +422,14 @@ function TutorWorkspaceInner() {
     studentAnswer?: string;
   }) => {
     const promptText = (opts.text ?? input).trim();
-    const effectiveQuestionId = opts.questionId ?? pinnedQuestion?.id;
-    const effectiveStudentAnswer =
-      opts.studentAnswer ??
-      (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
+    const isPracticeQuizFollowup = opts.overrideMode === "PRACTICE" && !opts.questionId;
+    const effectiveQuestionId = isPracticeQuizFollowup
+      ? undefined
+      : opts.questionId ?? pinnedQuestion?.id;
+    const effectiveStudentAnswer = isPracticeQuizFollowup
+      ? undefined
+      : opts.studentAnswer ??
+        (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
 
     if ((!promptText && !effectiveQuestionId) || sending) return;
 
@@ -559,7 +564,7 @@ function TutorWorkspaceInner() {
           mode: activeMode,
           language: effectiveLanguage,
           targetExam,
-          conversationId,
+          conversationId: conversationIdRef.current,
           questionId: effectiveQuestionId,
           studentAnswer: effectiveStudentAnswer,
           guestId: activeUserId,
@@ -575,6 +580,7 @@ function TutorWorkspaceInner() {
       }
 
       if (data.conversationId) {
+        conversationIdRef.current = data.conversationId;
         setConversationId(data.conversationId);
       }
       if (data.quota) {
@@ -1062,6 +1068,7 @@ function TutorWorkspaceInner() {
       );
       const data = await res.json();
       if (data.success && data.conversation) {
+        conversationIdRef.current = data.conversation.id;
         setConversationId(data.conversation.id);
         setMode(data.conversation.mode === "PRACTICE" ? "PRACTICE" : "TEACH");
         if (data.conversation.language) {
@@ -1088,6 +1095,7 @@ function TutorWorkspaceInner() {
   const handleNewChat = () => {
     stopActiveSpeech();
     setSpeakingMsgId(null);
+    conversationIdRef.current = null;
     setConversationId(null);
     setMessages([]);
     setErrorMsg(null);
@@ -1177,6 +1185,7 @@ function TutorWorkspaceInner() {
           label: `Test me with 2 similar ${pinnedQuestion.chapter} PYQs`,
           prompt: `Launch a 2-question interactive PYQ quiz on "${pinnedQuestion.chapter}" with similar exam patterns.`,
           overrideMode: "PRACTICE" as TutorMode,
+          unpinForQuiz: true,
         },
       ]
     : [];
@@ -1422,8 +1431,12 @@ function TutorWorkspaceInner() {
                         sendTutorQuery({
                           text: chip.prompt,
                           overrideMode: chip.overrideMode,
-                          questionId: pinnedQuestion.id,
-                          studentAnswer: initialStudentAnswer || undefined,
+                          questionId: (chip as any).unpinForQuiz
+                            ? undefined
+                            : pinnedQuestion.id,
+                          studentAnswer: (chip as any).unpinForQuiz
+                            ? undefined
+                            : initialStudentAnswer || undefined,
                         })
                       }
                       className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"

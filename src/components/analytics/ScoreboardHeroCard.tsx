@@ -172,7 +172,7 @@ export default function ScoreboardHeroCard({
         <div className="grid grid-cols-4 gap-2 py-3 px-2 rounded-2xl bg-zinc-50/80 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] text-center">
           <div>
             <span className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">
-              Net Score
+              {isMockOnly && attemptsCount > 1 ? "Avg Mock Score" : "Net Score"}
             </span>
             <span className="text-base sm:text-xl font-black text-zinc-900 dark:text-white font-mono tracking-tight mt-0.5 block">
               {displayNetScore}

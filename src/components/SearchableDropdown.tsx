@@ -83,6 +83,7 @@ export const POPULATED_EXAM_COUNTS: Record<string, { questions: number; chapters
 
 // Exams with verified PYQ banks live in production
 export const POPULATED_EXAMS = new Set<string>(Object.keys(POPULATED_EXAM_COUNTS));
+export const FULL_BANK_MIN_QUESTIONS = 100;
 
 interface SearchableDropdownProps {
   value: string;
@@ -116,10 +117,16 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter logic based on user search; keep populated exams first
+  // Filter logic based on user search; keep full PYQ banks (>=100 Qs) first, then sample preview banks, then Soon
   const filteredCategories = Object.entries(EXAM_CATEGORIES).map(([cat, exams]) => {
     const matched = exams.filter(e => e.toLowerCase().includes(searchTerm.toLowerCase()));
-    matched.sort((a, b) => Number(POPULATED_EXAMS.has(b)) - Number(POPULATED_EXAMS.has(a)));
+    matched.sort((a, b) => {
+      const countA = POPULATED_EXAM_COUNTS[a]?.questions || 0;
+      const countB = POPULATED_EXAM_COUNTS[b]?.questions || 0;
+      const rankA = countA >= FULL_BANK_MIN_QUESTIONS ? 2 : countA > 0 ? 1 : 0;
+      const rankB = countB >= FULL_BANK_MIN_QUESTIONS ? 2 : countB > 0 ? 1 : 0;
+      return rankB - rankA || countB - countA;
+    });
     return { cat, exams: matched };
   }).filter(x => x.exams.length > 0);
 
@@ -201,6 +208,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                       {exams.map((exam) => {
                         const isSelected = value === exam;
                         const isReady = POPULATED_EXAMS.has(exam);
+                        const qCount = POPULATED_EXAM_COUNTS[exam]?.questions || 0;
+                        const isSampleBank = isReady && qCount < FULL_BANK_MIN_QUESTIONS;
                         return (
                           <div
                             key={exam}
@@ -225,6 +234,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                               <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 shrink-0 ml-2">Soon</span>
                             ) : isSelected ? (
                               <span className="text-white text-xs font-black shrink-0 ml-2">✓</span>
+                            ) : isSampleBank ? (
+                              <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0 ml-2">Sample • {qCount}Q</span>
                             ) : null}
                           </div>
                         );
@@ -271,6 +282,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                     {exams.map((exam) => {
                       const isSelected = value === exam;
                       const isReady = POPULATED_EXAMS.has(exam);
+                      const qCount = POPULATED_EXAM_COUNTS[exam]?.questions || 0;
+                      const isSampleBank = isReady && qCount < FULL_BANK_MIN_QUESTIONS;
                       return (
                         <div
                           key={exam}
@@ -294,6 +307,8 @@ export default function SearchableDropdown({ value, onChange, placeholder = "Sea
                             <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 shrink-0 ml-2">Soon</span>
                           ) : isSelected ? (
                             <span className="text-black text-xs font-bold shrink-0 ml-2">✓</span>
+                          ) : isSampleBank ? (
+                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 shrink-0 ml-2">Sample • {qCount}Q</span>
                           ) : null}
                         </div>
                       );

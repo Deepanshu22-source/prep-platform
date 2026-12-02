@@ -52,6 +52,7 @@ interface ApplePracticeWorkspaceProps {
   onClearResponse: () => void;
   onSubmit: () => void;
   onExit: () => void;
+  onFlushProgress?: () => Promise<void> | void;
   examTitle: string;
   targetExam: string;
   totalSeconds: number;
@@ -191,6 +192,7 @@ export default function ApplePracticeWorkspace({
   onClearResponse,
   onSubmit,
   onExit,
+  onFlushProgress,
   examTitle,
   targetExam,
   totalSeconds,
@@ -478,12 +480,15 @@ export default function ApplePracticeWorkspace({
   const unattemptedCount = Math.max(0, totalQuestions - answeredCount);
   const sprintAccuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
   const nextOffset = currentOffset + totalQuestions;
-  const hasNextSprint = totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions;
+  const hasNextSprint =
+    Boolean(chapterId) &&
+    totalAvailableQuestions > 0 &&
+    nextOffset < totalAvailableQuestions;
 
-  const handleCompleteClick = () => {
-    // If there are more questions remaining in the chapter, do NOT block the student with a sprint modal!
-    // Seamlessly transition into the next questions:
+  const handleCompleteClick = async () => {
+    // If there are more questions remaining in the chapter, flush progress & transition cleanly
     if (chapterId && totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions) {
+      await onFlushProgress?.();
       router.push(
         `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
           targetExam
@@ -493,6 +498,7 @@ export default function ApplePracticeWorkspace({
     }
 
     if (chapterId) {
+      await onFlushProgress?.();
       setShowSprintCelebration(true);
       try {
         confetti({
@@ -1342,8 +1348,9 @@ export default function ApplePracticeWorkspace({
               variant="primary"
               size="sm"
               iconRight={<ChevronRight className="w-3.5 h-3.5" />}
-              onClick={() => {
+              onClick={async () => {
                 triggerHaptic("medium");
+                await onFlushProgress?.();
                 router.push(
                   `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
                     targetExam
@@ -1531,8 +1538,9 @@ export default function ApplePracticeWorkspace({
           {hasNextSprint ? (
             <>
               <button
-                onClick={() => {
+                onClick={async () => {
                   setShowSprintCelebration(false);
+                  await onFlushProgress?.();
                   router.push(
                     `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
                       targetExam
@@ -1548,8 +1556,9 @@ export default function ApplePracticeWorkspace({
               </button>
 
               <button
-                onClick={() => {
+                onClick={async () => {
                   setShowSprintCelebration(false);
+                  await onFlushProgress?.();
                   const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
                   router.push(
                     `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
@@ -1582,7 +1591,10 @@ export default function ApplePracticeWorkspace({
               Review Answers
             </button>
             <button
-              onClick={() => router.push("/library")}
+              onClick={async () => {
+                await onFlushProgress?.();
+                router.push("/library");
+              }}
               className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
             >
               Exit to Library

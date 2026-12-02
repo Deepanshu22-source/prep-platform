@@ -26,8 +26,11 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { id } = await params;
-  const update = await prisma.examUpdate.findUnique({
-    where: { id }
+  const update = await prisma.examUpdate.findFirst({
+    where: {
+      id,
+      status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+    },
   });
 
   if (!update) return { title: "Check Roll Number Result | PrepPlatform" };
@@ -42,8 +45,11 @@ export default async function CheckRollNumberPage({ params, searchParams }: Page
   const { id } = await params;
   const { roll } = await searchParams;
 
-  const update = await prisma.examUpdate.findUnique({
-    where: { id }
+  const update = await prisma.examUpdate.findFirst({
+    where: {
+      id,
+      status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+    },
   });
 
   if (!update) {
@@ -133,12 +139,21 @@ export default async function CheckRollNumberPage({ params, searchParams }: Page
             )}
 
             <a
-              href={update.officialUrl}
+              href={
+                !update.cloudMirrorUrl &&
+                !update.pdfText &&
+                (update.officialUrl || "").toLowerCase().endsWith(".pdf")
+                  ? `https://${(update.sourcePortal || "ssc.gov.in")
+                      .replace(/^https?:\/\//i, "")
+                      .split("/")[0]
+                      .trim()}`
+                  : update.officialUrl
+              }
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-900 text-zinc-300 text-xs font-medium border border-zinc-800 hover:text-white transition-colors"
             >
-              <span>Govt Circular Source</span>
+              <span>Official Portal ({update.sourcePortal})</span>
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>

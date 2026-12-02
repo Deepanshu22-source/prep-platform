@@ -28,6 +28,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 const GUEST_DAILY_LIMIT = 30;
 const AUTH_DAILY_LIMIT = 80;
+const SPEECH_DAILY_LIMIT_GUEST = 45;
+const SPEECH_DAILY_LIMIT_AUTH = 90;
 
 function deriveDeterministicUuidFromSeed(seed: string): string {
   const hash = crypto.createHash("sha256").update(seed).digest("hex");
@@ -137,6 +139,36 @@ export async function checkAiQuota(actor: AiActor): Promise<AiQuotaStatus> {
       userId: actor.userId,
       status: "SUCCESS",
       endpoint: { notIn: ["SARVAM_TTS", "SARVAM_STT"] },
+      createdAt: { gte: since },
+    },
+  });
+
+  const remaining = Math.max(0, dailyLimit - usedToday);
+  return {
+    allowed: usedToday < dailyLimit,
+    usedToday,
+    dailyLimit,
+    remaining,
+  };
+}
+
+/**
+ * Checks daily rolling 24-hour speech API quota (STT/TTS) to prevent audio-bot billing drain.
+ */
+export async function checkSpeechQuota(
+  actor: AiActor,
+  endpoint: "SARVAM_STT" | "SARVAM_TTS"
+): Promise<AiQuotaStatus> {
+  const dailyLimit = actor.isGuest
+    ? SPEECH_DAILY_LIMIT_GUEST
+    : SPEECH_DAILY_LIMIT_AUTH;
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const usedToday = await prisma.aiUsageLog.count({
+    where: {
+      userId: actor.userId,
+      status: "SUCCESS",
+      endpoint,
       createdAt: { gte: since },
     },
   });

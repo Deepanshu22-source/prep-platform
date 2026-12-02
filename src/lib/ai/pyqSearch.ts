@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { normalizeOfficialKey } from "@/lib/examUtils";
 import { parseExplanation } from "@/lib/hintEngine";
 import {
   INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
@@ -38,6 +39,8 @@ export interface SearchRelevantPyqsParams {
   chapterId?: string;
   chapterName?: string;
   limit?: number;
+  skipSemanticExpansion?: boolean;
+  preResolvedPhase?: { id: string; name: string } | null;
 }
 
 const STOP_WORDS = new Set([
@@ -171,6 +174,14 @@ function toPyqSource(rawQ: any): PyqSource | null {
     }
   }
 
+  const normalizedKey =
+    (sanitized.type || "MCQ") === "MCQ" && options.length >= 2
+      ? normalizeOfficialKey(
+          sanitized.correctAnswer,
+          options.map((o) => o.text)
+        )
+      : null;
+
   return {
     id: sanitized.id,
     exam: sanitized.examPhase?.name || "Official Exam",
@@ -183,7 +194,7 @@ function toPyqSource(rawQ: any): PyqSource | null {
     difficulty: sanitized.difficulty || "MEDIUM",
     text: sanitized.text.slice(0, 900),
     options,
-    correctAnswer: sanitized.correctAnswer || "",
+    correctAnswer: normalizedKey?.letter || sanitized.correctAnswer || "",
     verifiedSolution: formatVerifiedSolution(sanitized.aiExplanation),
   };
 }
@@ -243,8 +254,8 @@ export async function searchRelevantPyqs(
     }
   }
 
-  // 2. Resolve target exam phase & its chapter catalog (fast indexed metadata query)
-  const phase = await resolveExamPhaseRecord(params.targetExam);
+  // 2. Resolve target exam phase & its chapter catalog (reuses preResolvedPhase when passed by tutorAgent)
+  const phase = params.preResolvedPhase || (await resolveExamPhaseRecord(params.targetExam));
   if (!phase) {
     return {
       sources: [],
@@ -336,13 +347,13 @@ export async function searchRelevantPyqs(
   const yearMatch = rawQuery.match(/\b(201[5-9]|202[0-6])\b/);
   if (yearMatch) requestedYear = Number(yearMatch[1]);
 
-  // 4. Semantic Query Expansion via Gemini-Lite whenever query uses Indic script without deterministic hit,
-  // conversational phrasing, or didn't cleanly hit 1-4 specific chapters
-  if (
-    (hasIndicScript && matchedChapterObjs.length === 0) ||
-    matchedChapterObjs.length === 0 ||
-    matchedChapterObjs.length > 5
-  ) {
+  // 4. Semantic Query Expansion via Gemini-Lite ONLY when lexical + Indic synonym matching found 0 chapters
+  // (Prevents redundant 2.5s nested LLM hop when lexical matching already found chapters!)
+  if (matchedChapterObjs.length === 0 && params.skipSemanticExpansion) {
+    matchedChapterObjs = [...populatedChapters]
+      .sort((a, b) => b._count.questions - a._count.questions)
+      .slice(0, 3);
+  } else if (matchedChapterObjs.length === 0 && !params.skipSemanticExpansion) {
     try {
       const catalogPreview = populatedChapters
         .slice(0, 95)

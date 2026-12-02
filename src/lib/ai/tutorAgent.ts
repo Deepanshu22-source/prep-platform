@@ -205,12 +205,13 @@ export async function runBoundedTutorAgent(params: {
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
 
-  // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens!) ──
-  if (params.questionId) {
+  // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens!) — skipped when user explicitly requested PRACTICE quiz! ──
+  if (params.questionId && params.mode !== "PRACTICE") {
     const t0 = Date.now();
     const rag = await searchRelevantPyqs({
       questionId: params.questionId,
       targetExam: resolvedExamName,
+      preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
       limit: 4,
     });
     collectedPyqs = rag.sources;
@@ -225,12 +226,62 @@ export async function runBoundedTutorAgent(params: {
       durationMs: Date.now() - t0,
     });
   } else {
-    // ── STAGE 1: Ultra-Fast Agent Planner & Parallel Function Caller (`gemini-3.5-flash-lite`) ──
-    const ai = new GoogleGenAI({ apiKey });
+    // ── STAGE 1: 0ms Deterministic Fast-Router + Ultra-Fast Planner Fallback (`gemini-3.5-flash-lite`) ──
     let plannedCalls: Array<{ name: string; args: Record<string, any> }> = [];
+    const msgTrim = params.rawMessage.trim();
+    const wantsWorkflow = WORKFLOW_INTENT_REGEX.test(msgTrim);
+    const wantsTelemetry =
+      /\b(weak|mistake|accuracy|my\s+attempts|my\s+score|priority\s+topic|telemetry|where\s+do\s+i\s+lose)\b|कमज़ोर|कमजोर|गलती/i.test(
+        msgTrim
+      );
+    const wantsQuiz =
+      params.mode === "PRACTICE" ||
+      /\b(quiz|test\s+me|mini[\s-]*drill|give\s+me\s+\d+\s+.*pyq|practice\s+questions|mcq\s+drill)\b|क्विज़|सवाल\s+पूछो/i.test(
+        msgTrim
+      );
+    const wantsVaultSave =
+      /\b(bookmark|save\s+this|save\s+to\s+revision|save\s+to\s+vault)\b/i.test(
+        msgTrim
+      );
 
-    try {
-      const plannerPrompt = `Target Exam: ${resolvedExamName}
+    // 0ms Deterministic Routing for 85%+ of turns (eliminates 1.5s Stage-1 LLM hop!)
+    if (wantsWorkflow && !wantsQuiz && !wantsTelemetry) {
+      plannedCalls = [
+        {
+          name: "check_official_exam_workflow",
+          args: { examKeyword: resolvedExamName },
+        },
+      ];
+    } else if (
+      !wantsWorkflow &&
+      !wantsTelemetry &&
+      !wantsQuiz &&
+      !wantsVaultSave &&
+      params.mode === "TEACH"
+    ) {
+      plannedCalls = [
+        {
+          name: "search_pyq_archive",
+          args: { query: msgTrim },
+        },
+      ];
+    } else if (
+      wantsQuiz &&
+      !wantsTelemetry &&
+      !wantsWorkflow &&
+      !wantsVaultSave &&
+      !/^[A-Da-d][\s\.\)]*$/.test(msgTrim)
+    ) {
+      plannedCalls = [
+        {
+          name: "launch_inline_pyq_quiz",
+          args: { topic: msgTrim, questionCount: 3 },
+        },
+      ];
+    } else {
+      const ai = new GoogleGenAI({ apiKey });
+      try {
+        const plannerPrompt = `Target Exam: ${resolvedExamName}
 Selected Mode: ${params.mode}
 Student Message: "${params.rawMessage}"
 
@@ -241,28 +292,29 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
 - Call "save_to_revision_vault" if the student asks to bookmark or save a question to their Revision Hub.
 - Call "search_pyq_archive" whenever teaching a concept, formula, shortcut, or solving a doubt.`;
 
-      const planRes = await ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: [{ role: "user", parts: [{ text: plannerPrompt }] }],
-        config: {
-          tools: [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
-          temperature: 0.1,
-          maxOutputTokens: 350,
-        },
-      });
+        const planRes = await ai.models.generateContent({
+          model: "gemini-3.5-flash-lite",
+          contents: [{ role: "user", parts: [{ text: plannerPrompt }] }],
+          config: {
+            tools: [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
+            temperature: 0.1,
+            maxOutputTokens: 350,
+          },
+        });
 
-      const u = (planRes as any).usageMetadata || {};
-      totalInputTokens += Number(u.promptTokenCount || 0);
-      totalOutputTokens += Number(u.candidatesTokenCount || 0);
+        const u = (planRes as any).usageMetadata || {};
+        totalInputTokens += Number(u.promptTokenCount || 0);
+        totalOutputTokens += Number(u.candidatesTokenCount || 0);
 
-      if (Array.isArray(planRes.functionCalls) && planRes.functionCalls.length > 0) {
-        plannedCalls = planRes.functionCalls.slice(0, 3).map((fc) => ({
-          name: fc.name || "search_pyq_archive",
-          args: (fc.args as Record<string, any>) || {},
-        }));
+        if (Array.isArray(planRes.functionCalls) && planRes.functionCalls.length > 0) {
+          plannedCalls = planRes.functionCalls.slice(0, 3).map((fc) => ({
+            name: fc.name || "search_pyq_archive",
+            args: (fc.args as Record<string, any>) || {},
+          }));
+        }
+      } catch (err) {
+        console.warn("[TutorAgent] Planner fallback to default PYQ search:", err);
       }
-    } catch (err) {
-      console.warn("[TutorAgent] Planner fallback to default PYQ search:", err);
     }
 
     if (
@@ -355,6 +407,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         let quizSearch = await searchRelevantPyqs({
           query: resolvedTopic,
           targetExam: resolvedExamName,
+          preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
           limit: qCount + 3,
         });
 
@@ -364,6 +417,8 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           quizSearch = await searchRelevantPyqs({
             query: "high weightage important concepts",
             targetExam: resolvedExamName,
+            preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+            skipSemanticExpansion: true,
             limit: qCount + 3,
           });
         }
@@ -489,6 +544,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         let rag = await searchRelevantPyqs({
           query: yearArg ? `${searchQ} ${yearArg}` : searchQ,
           targetExam: resolvedExamName,
+          preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
           questionId: params.questionId,
           limit: 5,
         });
@@ -503,6 +559,8 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           rag = await searchRelevantPyqs({
             query: broaderQuery,
             targetExam: resolvedExamName,
+            preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+            skipSemanticExpansion: true,
             limit: 5,
           });
         }
@@ -675,7 +733,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
       : `RETRIEVED OFFICIAL PYQs: None matched directly. Teach using verified standard fundamentals without inventing fake shift years.`;
 
   const modeGuidance =
-    params.mode === "EXPLAIN_PYQ" || params.questionId
+    (params.mode === "EXPLAIN_PYQ" || params.questionId) && params.mode !== "PRACTICE"
       ? `State the Official Correct Answer first, ${
           params.studentAnswer
             ? `diagnose why the student's choice "${params.studentAnswer}" trapped them (or confirm if right), `
@@ -719,7 +777,8 @@ ${effectiveUserPrompt}`;
     prompt: synthesisPrompt,
     history: params.historyTurns,
     temperature: 0.25,
-    maxOutputTokens: 3600,
+    maxOutputTokens: 1600,
+    enableThinking: false,
   });
 
   totalInputTokens += synthesis.inputTokens;

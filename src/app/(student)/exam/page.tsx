@@ -55,11 +55,18 @@ function ExamEngineContent() {
     parseInt(searchParams.get("targetCount") || "10", 10) || 10
   );
   const isTimedSprint = searchParams.get("timed") === "1";
+  const customDurationParam = searchParams.get("duration")
+    ? parseInt(searchParams.get("duration")!, 10)
+    : null;
   const planTaskAutoMarkedRef = useRef(false);
+  const sessionAnsweredIdsRef = useRef<Set<string>>(new Set());
+  const timeAutoSubmittedRef = useRef(false);
 
-  // Distinguish authentic TCS iON simulation (Full Mocks / Shifts & Timed Sprints) vs Apple Focus Mode
+  // Distinguish authentic TCS iON simulation (Full Mocks, Custom CBT, Chapter Test & Timed Sprints) vs Apple Focus Mode
   const isTcsIonSimulation =
     (type === "full" && submode !== "drill") ||
+    (mode === "custom" && submode === "exam") ||
+    mode === "test" ||
     ((mode === "reattempt" || mode === "revision") && isTimedSprint);
 
   // Sync user context targetExam if explicitly passed in URL
@@ -139,6 +146,12 @@ function ExamEngineContent() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const savedLang = localStorage.getItem("pp_question_lang");
+      if (savedLang === "hi" || savedLang === "Hindi") {
+        setLanguage("hi");
+      } else if (savedLang === "en" || savedLang === "English") {
+        setLanguage("en");
+      }
       const savedMode = localStorage.getItem("exam_paper_mode");
       if (savedMode !== null) {
         setPaperMode(savedMode === "true");
@@ -242,6 +255,7 @@ function ExamEngineContent() {
           tagFilter: tag,
           chapterId: chapterId || undefined,
           chapterName: searchParams.get("chapter") || undefined,
+          targetExam: effectiveExam || undefined,
         });
         if (revRes.success && revRes.questions && revRes.questions.length > 0) {
           setQuestions(revRes.questions);
@@ -319,29 +333,31 @@ function ExamEngineContent() {
 
       const modeParam = searchParams.get("mode");
       const isChapterTest = modeParam === "test";
+      sessionAnsweredIdsRef.current.clear();
+      timeAutoSubmittedRef.current = false;
 
-      const rawCount = searchParams.get("count");
-      // CRITICAL: Respect explicit count (e.g. count=15 or count=25 sprint).
-      // Only default to "all" when explicitly requested or when practicing a specific chapter without an explicit count.
-      const isCountAll = rawCount === "all" || (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
+      const rawCount =
+        searchParams.get("count") ||
+        (planTaskIdParam && searchParams.get("targetCount")
+          ? searchParams.get("targetCount")
+          : null);
+      // Respect explicit count (e.g. count=15 or targetCount=20 sprint).
+      const isCountAll =
+        rawCount === "all" ||
+        (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
       const countParam: number | "all" | undefined = isCountAll
         ? "all"
         : rawCount && !isNaN(parseInt(rawCount, 10))
         ? parseInt(rawCount, 10)
         : undefined;
 
-      const startIndexParam = searchParams.get("startIndex") ? parseInt(searchParams.get("startIndex")!, 10) : undefined;
-      const offsetParam = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : undefined;
+      const startIndexParam = searchParams.get("startIndex")
+        ? parseInt(searchParams.get("startIndex")!, 10)
+        : undefined;
+      const offsetParam = searchParams.get("offset")
+        ? parseInt(searchParams.get("offset")!, 10)
+        : undefined;
       const filterParam = searchParams.get("filter") || undefined;
-
-      // Clean browser URL history if stale count parameter (e.g. count=15) was loaded
-      if (typeof window !== "undefined" && type === "chapter" && !isChapterTest && (rawCount === "15" || rawCount === "25")) {
-        try {
-          const cleanParams = new URLSearchParams(window.location.search);
-          cleanParams.set("count", "all");
-          window.history.replaceState(null, "", `/exam?${cleanParams.toString()}`);
-        } catch {}
-      }
 
       const hydrateChapterPayload = (
         payloadQuestions: any[],
@@ -386,17 +402,23 @@ function ExamEngineContent() {
           }
         } else if (type === "chapter") {
           const chName = payloadQuestions[0]?.chapter?.name;
-          setExamTitleOverride(chName ? `${resolvedPhaseName} • ${chName}` : `${resolvedPhaseName} Chapter Practice`);
+          const labelSuffix = isChapterTest ? "Chapter Test" : "Chapter Drill";
+          setExamTitleOverride(
+            chName
+              ? `${resolvedPhaseName} • ${chName} (${labelSuffix})`
+              : `${resolvedPhaseName} ${labelSuffix}`
+          );
         } else if (type === "subject") {
           const subjName = payloadQuestions[0]?.subject?.name;
-          setExamTitleOverride(subjName ? `${resolvedPhaseName} • ${subjName}` : `${resolvedPhaseName} Subject Drill`);
+          setExamTitleOverride(subjName ? `${resolvedPhaseName} • ${subjName} Subject Drill` : `${resolvedPhaseName} Subject Drill`);
         } else if (type === "section") {
           const secName = payloadQuestions[0]?.section?.name;
-          setExamTitleOverride(secName ? `${resolvedPhaseName} • ${secName}` : `${resolvedPhaseName} Sectional Mock`);
+          setExamTitleOverride(secName ? `${resolvedPhaseName} • ${secName} Sectional Drill` : `${resolvedPhaseName} Sectional Drill`);
         }
 
         let savedQStatus: Record<string, { isCorrect: boolean; selectedOption: any; timeSpent?: number }> = {};
-        if (chapterId && typeof window !== "undefined") {
+        // Never pre-fill previous answers during a timed test / CBT simulation!
+        if (chapterId && !isChapterTest && !isTcsIonSimulation && typeof window !== "undefined") {
           try {
             const raw = localStorage.getItem(`pp_q_status_${chapterId}`);
             if (raw) savedQStatus = JSON.parse(raw);
@@ -428,9 +450,9 @@ function ExamEngineContent() {
         });
       };
 
-      // Instant 0ms IndexedDB hydration for chapter practice (Stale-While-Revalidate)
+      // Instant 0ms IndexedDB hydration ONLY for full-chapter practice (never overwrite full cache with count=15 sprints!)
       const offlineKey =
-        type === "chapter" && chapterId && !isChapterTest && !filterParam
+        type === "chapter" && chapterId && isCountAll && !isChapterTest && !filterParam
           ? `ch::${effectiveExam}::${chapterId}`
           : null;
       let cachedPackQuestions: any[] | null = null;
@@ -483,8 +505,39 @@ function ExamEngineContent() {
       setLoading(false);
     }
     fetchQuestions();
-  }, [effectiveExam, targetExam, type, chapterId, subjectId, sectionId, year, shift, mode, attemptId, filter, user?.id, activeUserId]);
+  }, [
+    effectiveExam,
+    targetExam,
+    type,
+    chapterId,
+    subjectId,
+    sectionId,
+    year,
+    shift,
+    mode,
+    submode,
+    attemptId,
+    filter,
+    searchParams.get("count"),
+    searchParams.get("chapters"),
+    searchParams.get("years"),
+    searchParams.get("difficulty"),
+    searchParams.get("timed"),
+    searchParams.get("tag"),
+    user?.id,
+    activeUserId,
+  ]);
 
+
+  const activeExamName = examTitleOverride || effectiveExam;
+  const examBenchmark = getExamBenchmark(activeExamName);
+  const officialDurationMinutes =
+    customDurationParam && customDurationParam > 0
+      ? customDurationParam
+      : getOfficialExamDurationMinutes(activeExamName, questions.length);
+  const remainingSeconds = Math.max(0, officialDurationMinutes * 60 - totalSeconds);
+  const isTimeLow = remainingSeconds > 0 && remainingSeconds <= 300;
+  const isTimeExpired = remainingSeconds === 0;
 
   // 2A. Global Test Timer (ticks strictly once user has agreed to rules)
   useEffect(() => {
@@ -496,6 +549,23 @@ function ExamEngineContent() {
 
     return () => clearInterval(globalInterval);
   }, [loading, questions.length, hasAgreedToRules]);
+
+  // 2A-bis. Automatic CBT Submission when Countdown Hits 00:00
+  useEffect(() => {
+    if (
+      !isTcsIonSimulation ||
+      loading ||
+      !hasAgreedToRules ||
+      questions.length === 0 ||
+      remainingSeconds > 0 ||
+      timeAutoSubmittedRef.current
+    ) {
+      return;
+    }
+    timeAutoSubmittedRef.current = true;
+    executeFinalSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTcsIonSimulation, loading, hasAgreedToRules, questions.length, remainingSeconds]);
 
   // 2B. Question-Level Timer Tracker
   useEffect(() => {
@@ -536,6 +606,7 @@ function ExamEngineContent() {
         : option === "__SELF_WRONG__"
         ? false
         : evaluateAnswerCorrectness(activeQ, option);
+    sessionAnsweredIdsRef.current.add(activeQ.id);
     triggerHaptic(
       isInstantPractice ? (resolvedCorrect ? "success" : "medium") : "light"
     );
@@ -598,15 +669,10 @@ function ExamEngineContent() {
         } catch {}
       }
 
-      // Auto-complete Study Plan block once the student solves >= min(5, targetCount) questions in practice
+      // Auto-complete Study Plan block once the student solves the scheduled target in THIS session
       if (planTaskIdParam && !planTaskAutoMarkedRef.current) {
-        const answeredCountNow = Object.values(nextTelemetry).filter(
-          (item: any) =>
-            item?.selectedOption !== null &&
-            item?.selectedOption !== undefined &&
-            item?.selectedOption !== ""
-        ).length;
-        if (answeredCountNow >= Math.min(5, targetCountParam)) {
+        const requiredNow = Math.min(targetCountParam, Math.max(1, questions.length));
+        if (sessionAnsweredIdsRef.current.size >= requiredNow) {
           markPlanTaskDoneIfNeeded(user?.id || activeUserId);
         }
       }
@@ -747,6 +813,7 @@ function ExamEngineContent() {
   const handleClearResponse = () => {
     const activeQuestion = questions[currentIndex];
     if (!activeQuestion) return;
+    sessionAnsweredIdsRef.current.delete(activeQuestion.id);
 
     setTelemetry(prev => ({
       ...prev,
@@ -898,105 +965,173 @@ function ExamEngineContent() {
     );
   }
 
+  const flushPracticeSessionToDb = async () => {
+    const newlyAnsweredIds = Array.from(sessionAnsweredIdsRef.current);
+    if (newlyAnsweredIds.length === 0) return;
+    sessionAnsweredIdsRef.current.clear();
+
+    const answeredTelemetry = newlyAnsweredIds
+      .map((qId) => {
+        const t = telemetry[qId];
+        if (
+          !t ||
+          t.selectedOption === null ||
+          t.selectedOption === undefined ||
+          t.selectedOption === ""
+        ) {
+          return null;
+        }
+        return {
+          questionId: qId,
+          selectedOption: t.selectedOption,
+          timeSpent: Math.max(1, t.timeSpent || 1),
+          isCorrect: Boolean(t.isCorrect),
+          visits: t.visits || 1,
+          swaps: t.swaps || 0,
+          isMarkedReview: Boolean(t.isMarkedReview),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const exitUserId = user?.id || activeUserId;
+    if (!exitUserId || answeredTelemetry.length === 0) return;
+
+    const requiredNow = Math.min(targetCountParam, Math.max(1, questions.length));
+    if (answeredTelemetry.length >= requiredNow) {
+      markPlanTaskDoneIfNeeded(exitUserId);
+    }
+
+    if (typeof window !== "undefined") {
+      try {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("prepplatform_errlog_v1_")) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch {}
+    }
+
+    const baseTitle = examTitleOverride || effectiveExam || targetExam;
+    const drillTitle = /drill|practice|re-attempt|revision/i.test(baseTitle)
+      ? baseTitle
+      : `${baseTitle} • Chapter Drill`;
+
+    try {
+      await submitExamAttempt(
+        exitUserId,
+        drillTitle,
+        answeredTelemetry,
+        totalSeconds,
+        0
+      );
+    } catch (e) {
+      console.error("Auto-save practice telemetry error:", e);
+    }
+  };
+
   // Apple Focus Canvas for Chapter-wise, Sectional, & Drill Practice
   if (!isTcsIonSimulation) {
     const modeParam = searchParams.get("mode");
     const isChapterTest = modeParam === "test";
-    const rawCount = searchParams.get("count");
-    const isCountAll = rawCount === "all" || (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
+    const rawCount =
+      searchParams.get("count") ||
+      (planTaskIdParam && searchParams.get("targetCount")
+        ? searchParams.get("targetCount")
+        : null);
+    const isCountAll =
+      rawCount === "all" ||
+      (type === "chapter" && Boolean(chapterId) && !isChapterTest && !rawCount);
     const countParam: number | "all" | undefined = isCountAll
       ? "all"
       : rawCount && !isNaN(parseInt(rawCount, 10))
       ? parseInt(rawCount, 10)
       : undefined;
-    const offsetParam = searchParams.get("offset") ? parseInt(searchParams.get("offset")!, 10) : 0;
+    const offsetParam = searchParams.get("offset")
+      ? parseInt(searchParams.get("offset")!, 10)
+      : 0;
 
     return (
-      <ApplePracticeWorkspace
-        questions={questions}
-        currentIndex={currentIndex}
-        telemetry={telemetry}
-        onSelectOption={handleSelectOption}
-        onNavigate={navigateTo}
-        onClearResponse={handleClearResponse}
-        onSubmit={onInitiateSubmit}
-        onExit={async () => {
-          if (confirm("Are you sure you want to exit? Your practice progress will be saved.")) {
-            // Persist any answered questions to database for real-time analytics synchronization
-            const answeredTelemetry = Object.entries(telemetry)
-              .filter(([_, t]) => t.selectedOption !== null && t.selectedOption !== undefined && t.selectedOption !== "")
-              .map(([qId, t]) => ({
-                questionId: qId,
-                selectedOption: t.selectedOption,
-                timeSpent: Math.max(1, t.timeSpent || 1),
-                isCorrect: Boolean(t.isCorrect),
-                visits: t.visits || 1,
-                swaps: t.swaps || 0,
-                markedReview: Boolean(t.isMarkedReview)
-              }));
-
-            const exitUserId = user?.id || activeUserId;
-            if (exitUserId && answeredTelemetry.length > 0) {
-              if (answeredTelemetry.length >= Math.min(5, targetCountParam)) {
-                markPlanTaskDoneIfNeeded(exitUserId);
-              }
-              if (typeof window !== "undefined") {
-                try {
-                  Object.keys(localStorage).forEach((k) => {
-                    if (k.startsWith("prepplatform_errlog_v1_")) {
-                      localStorage.removeItem(k);
-                    }
-                  });
-                } catch {}
-              }
-              try {
-                await submitExamAttempt(
-                  exitUserId,
-                  examTitleOverride || targetExam,
-                  answeredTelemetry,
-                  totalSeconds,
-                  0
-                );
-              } catch (e) {
-                console.error("Auto-save practice telemetry on exit error:", e);
-              }
+      <>
+        <ApplePracticeWorkspace
+          questions={questions}
+          currentIndex={currentIndex}
+          telemetry={telemetry}
+          onSelectOption={handleSelectOption}
+          onNavigate={navigateTo}
+          onClearResponse={handleClearResponse}
+          onSubmit={onInitiateSubmit}
+          onFlushProgress={flushPracticeSessionToDb}
+          onExit={async () => {
+            if (
+              confirm(
+                "Are you sure you want to exit? Your practice progress will be saved."
+              )
+            ) {
+              await flushPracticeSessionToDb();
+              router.push(
+                planTaskIdParam
+                  ? "/study-plan"
+                  : mode === "reattempt"
+                  ? "/revision?tab=mistakes"
+                  : mode === "revision"
+                  ? "/revision?tab=saved"
+                  : "/library"
+              );
             }
-            router.push(
-              planTaskIdParam
-                ? "/study-plan"
-                : mode === "reattempt"
-                ? "/revision?tab=mistakes"
-                : mode === "revision"
-                ? "/revision?tab=saved"
-                : "/library"
-            );
+          }}
+          examTitle={examTitleOverride || effectiveExam || targetExam}
+          targetExam={effectiveExam || targetExam}
+          totalSeconds={totalSeconds}
+          language={language}
+          setLanguage={setLanguage}
+          paperMode={paperMode}
+          togglePaperMode={togglePaperMode}
+          drillExplanations={drillExplanations}
+          toggleDrillExplanation={toggleDrillExplanation}
+          isBoardExamActive={isBoardExamActive}
+          sessionToken={sessionToken}
+          totalAvailableQuestions={totalAvailableQuestions}
+          currentOffset={isCountAll ? 0 : offsetParam}
+          sprintSize={
+            isCountAll
+              ? questions.length
+              : typeof countParam === "number"
+              ? countParam
+              : questions.length
           }
-        }}
-        examTitle={examTitleOverride || targetExam}
-        targetExam={targetExam}
-        totalSeconds={totalSeconds}
-        language={language}
-        setLanguage={setLanguage}
-        paperMode={paperMode}
-        togglePaperMode={togglePaperMode}
-        drillExplanations={drillExplanations}
-        toggleDrillExplanation={toggleDrillExplanation}
-        isBoardExamActive={isBoardExamActive}
-        sessionToken={sessionToken}
-        totalAvailableQuestions={totalAvailableQuestions}
-        currentOffset={isCountAll ? 0 : offsetParam}
-        sprintSize={isCountAll ? questions.length : (typeof countParam === "number" ? countParam : questions.length)}
-        chapterId={chapterId || undefined}
-      />
+          chapterId={chapterId || undefined}
+        />
+        {isBoardExamActive && (
+          <BoardBulkSubmissionModal
+            isOpen={isBulkModalOpen}
+            onClose={() => setIsBulkModalOpen(false)}
+            onConfirmSubmit={(bulkImages) => {
+              setIsBulkModalOpen(false);
+              executeFinalSubmit(bulkImages);
+            }}
+            examTitle={activeExamName}
+            totalQuestions={questions.length}
+            subjectiveCount={
+              questions.filter(
+                (q) =>
+                  q.type === "SUBJECTIVE" ||
+                  (isBoardExamActive && (!q.optA || !q.optB))
+              ).length
+            }
+            attachedCount={
+              Object.values(telemetry).filter(
+                (t) =>
+                  t.selectedOption &&
+                  (t.selectedOption.includes("imageUrl") ||
+                    t.selectedOption.includes("data:image"))
+              ).length
+            }
+          />
+        )}
+      </>
     );
   }
 
-  const activeExamName = examTitleOverride || effectiveExam;
-  const examBenchmark = getExamBenchmark(activeExamName);
-  const officialDurationMinutes = getOfficialExamDurationMinutes(activeExamName, questions.length);
-  const remainingSeconds = Math.max(0, officialDurationMinutes * 60 - totalSeconds);
-  const isTimeLow = remainingSeconds > 0 && remainingSeconds <= 300;
-  const isTimeExpired = remainingSeconds === 0;
   const hasAnyHindi = questions.some((q) => Boolean(q?.text_hi));
 
   const formatCountdown = (secs: number) => {
@@ -1630,6 +1765,7 @@ function ExamEngineContent() {
               </div>
 
               {(() => {
+                const sectionScheme = getQuestionMarkingScheme(activeExamName, activeQuestion);
                 const activeMarks = Number(
                   activeQuestion.marks ??
                     (activeQuestion.aiExplanation as any)?.marks ??
@@ -1643,9 +1779,9 @@ function ExamEngineContent() {
                         : currentIndex < 30
                         ? 4
                         : 5
-                      : examBenchmark.posMarks)
+                      : sectionScheme.posMarks)
                 );
-                const negVal = isBoardExamActive ? 0 : examBenchmark.negMarks;
+                const negVal = isBoardExamActive ? 0 : sectionScheme.negMarks;
                 const negStr = Number.isInteger(negVal) ? negVal.toFixed(1) : negVal.toFixed(2);
                 return (
                   <span

@@ -76,6 +76,29 @@ const LANG_OPTIONS: Array<{ id: MentorLanguage; shortLabel: string }> = [
 
 const INTAKE_STORAGE_PREFIX = "pp_planner_intake_v2_";
 
+function parsePlanSummaryAndIntake(rawSummary: string | null | undefined): {
+  cleanSummary: string | null;
+  embeddedIntake: Partial<StudyPlannerIntake> | null;
+} {
+  if (!rawSummary) return { cleanSummary: null, embeddedIntake: null };
+  const match = rawSummary.match(/<!--INTAKE:([\s\S]*?)-->/);
+  let embeddedIntake: Partial<StudyPlannerIntake> | null = null;
+  if (match && match[1]) {
+    try {
+      embeddedIntake = JSON.parse(match[1]);
+    } catch {}
+  }
+  const cleanSummary = rawSummary.replace(/\s*<!--INTAKE:[\s\S]*?-->\s*/g, "").trim();
+  return { cleanSummary: cleanSummary || null, embeddedIntake };
+}
+
+function getTodayOffsetFromCreatedAt(createdAt?: string | null): number {
+  if (!createdAt) return 0;
+  const ms = new Date(createdAt).getTime();
+  if (!Number.isFinite(ms)) return 0;
+  return Math.min(6, Math.max(0, Math.floor((Date.now() - ms) / 86_400_000)));
+}
+
 const STAGE_LABELS: Record<string, string> = {
   BEGINNER: "Starting Basics",
   BUILDING: "Building Base",
@@ -230,7 +253,15 @@ export default function StudyPlanPage() {
         const isWorkflowCountdown = urlParams?.get("workflow") === "1";
 
         if (data.success && data.plan) {
-          setPlan(data.plan);
+          const { cleanSummary, embeddedIntake } = parsePlanSummaryAndIntake(
+            data.plan.aiSummary
+          );
+          const cleanPlan = { ...data.plan, aiSummary: cleanSummary };
+          setPlan(cleanPlan);
+          setSelectedDay(getTodayOffsetFromCreatedAt(data.plan.createdAt));
+          if (embeddedIntake) {
+            setSavedIntake((prev) => ({ ...embeddedIntake, ...prev }));
+          }
           const planLang = ["English", "Hindi", "Hinglish"].includes(
             data.plan.language
           )
@@ -354,11 +385,13 @@ export default function StudyPlanPage() {
         throw new Error(data.error || "Could not generate study plan.");
       }
 
-      setPlan(data.plan);
+      const { cleanSummary } = parsePlanSummaryAndIntake(data.plan.aiSummary);
+      const cleanPlan = { ...data.plan, aiSummary: cleanSummary };
+      setPlan(cleanPlan);
       setSelectedDay(0);
 
       const summaryNote =
-        data.plan.aiSummary ||
+        cleanSummary ||
         `Your tailored ${data.plan.dailyMinutes}-min/day 7-day schedule for **${targetExam}** is ready!`;
 
       setBubbles((prev) => [
@@ -541,10 +574,15 @@ export default function StudyPlanPage() {
     return plan.tasks.filter((t) => t.dayOffset === selectedDay);
   }, [plan, selectedDay]);
 
+  const todayDayOffset = useMemo(
+    () => getTodayOffsetFromCreatedAt(plan?.createdAt),
+    [plan?.createdAt]
+  );
+
   const todayPreviewTasks = useMemo(() => {
     if (!plan?.tasks) return [];
-    return plan.tasks.filter((t) => t.dayOffset === 0);
-  }, [plan]);
+    return plan.tasks.filter((t) => t.dayOffset === todayDayOffset);
+  }, [plan, todayDayOffset]);
 
   const activeDayMinutes = useMemo(
     () => activeDayTasks.reduce((acc, t) => acc + t.allocatedMinutes, 0),
@@ -949,7 +987,7 @@ export default function StudyPlanPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">
-                  {dayIdx === 0 ? "Today" : `Day ${dayIdx + 1}`}
+                  {dayIdx === todayDayOffset ? "Today" : `Day ${dayIdx + 1}`}
                 </span>
                 {allDone && (
                   <CheckCircle2
@@ -979,7 +1017,7 @@ export default function StudyPlanPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
-            {selectedDay === 0
+            {selectedDay === todayDayOffset
               ? "Today's Personalized Study Blocks"
               : `Day ${selectedDay + 1} Study Blocks`}
           </h2>

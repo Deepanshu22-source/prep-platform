@@ -115,83 +115,51 @@ export function evaluateAnswerCorrectness(
   const sel = String(selectedOption).trim();
   const ans = String(question.correctAnswer).trim();
 
-  // 1. Numerical Comparison
+  // 1. Numerical Comparison (strips LaTeX $, HTML/MathML tags, units, and supports NTA range keys)
   if (question.type === "NUMERICAL") {
-    if (sel === ans) return true;
-    const nSel = Number(sel);
-    const nAns = Number(ans);
-    return !isNaN(nSel) && !isNaN(nAns) && Math.abs(nSel - nAns) < 0.0001;
+    const cleanNum = (v: string) =>
+      v
+        .replace(/<[^>]*>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .replace(/[\$,\s]/g, "")
+        .trim();
+    const cSel = cleanNum(sel);
+    const cAns = cleanNum(ans);
+    if (cSel === cAns) return true;
+
+    const nSel = Number(cSel);
+    if (isNaN(nSel)) return false;
+
+    const rangeMatch = cAns.match(
+      /^(-?\d+(?:\.\d+)?)(?:to|–|\.\.|-)(?=-?\d)(-?\d+(?:\.\d+)?)$/i
+    );
+    if (rangeMatch) {
+      const low = Math.min(Number(rangeMatch[1]), Number(rangeMatch[2]));
+      const high = Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]));
+      return nSel >= low - 0.005 && nSel <= high + 0.005;
+    }
+
+    const nAns = Number(cAns);
+    if (isNaN(nAns)) return false;
+    const isIntegerKey = Number.isInteger(nAns) && !cAns.includes(".");
+    const tol = isIntegerKey ? 0.0001 : Math.max(0.015, Math.abs(nAns) * 0.005);
+    return Math.abs(nSel - nAns) <= tol;
   }
 
-  // Normalize potential prefixes (e.g. "Option A" -> "A", "Option 1" -> "A")
-  const normAns = normalizeOfficialKey(ans);
-  const normSel = normalizeOfficialKey(sel);
-  if (normAns.letter && normSel.letter && normAns.letter === normSel.letter) {
-    return true;
-  }
-
-  // 2. Direct exact or case-insensitive match
-  if (sel === ans) return true;
-  if (sel.toLowerCase() === ans.toLowerCase()) return true;
-
-  // 3. Option text match against official letter key (A/B/C/D/E)
-  const ansUpper = normAns.letter || ans.toUpperCase();
   const optA = (question.optA || "").trim();
   const optB = (question.optB || "").trim();
   const optC = (question.optC || "").trim();
   const optD = (question.optD || "").trim();
   const optE = (question.optE || "").trim();
+  const optsEn = [optA, optB, optC, optD, optE];
 
-  if (ansUpper === "A" && (sel === optA || sel.toLowerCase() === optA.toLowerCase())) return true;
-  if (ansUpper === "B" && (sel === optB || sel.toLowerCase() === optB.toLowerCase())) return true;
-  if (ansUpper === "C" && (sel === optC || sel.toLowerCase() === optC.toLowerCase())) return true;
-  if (ansUpper === "D" && (sel === optD || sel.toLowerCase() === optD.toLowerCase())) return true;
-  if (ansUpper === "E" && (sel === optE || sel.toLowerCase() === optE.toLowerCase())) return true;
-
-  // 4. Option text match against official numeric key (1/2/3/4 - NTA standard format)
-  if (ans === "1" && (sel === optA || sel.toLowerCase() === optA.toLowerCase())) return true;
-  if (ans === "2" && (sel === optB || sel.toLowerCase() === optB.toLowerCase())) return true;
-  if (ans === "3" && (sel === optC || sel.toLowerCase() === optC.toLowerCase())) return true;
-  if (ans === "4" && (sel === optD || sel.toLowerCase() === optD.toLowerCase())) return true;
-
-  // 5. Reverse: Selected option is a Letter ("A"/"B"/"C"/"D") and ans is the option text
-  const selUpper = sel.toUpperCase();
-  if (selUpper === "A" && (ans === optA || ans.toLowerCase() === optA.toLowerCase())) return true;
-  if (selUpper === "B" && (ans === optB || ans.toLowerCase() === optB.toLowerCase())) return true;
-  if (selUpper === "C" && (ans === optC || ans.toLowerCase() === optC.toLowerCase())) return true;
-  if (selUpper === "D" && (ans === optD || ans.toLowerCase() === optD.toLowerCase())) return true;
-  if (selUpper === "E" && (ans === optE || ans.toLowerCase() === optE.toLowerCase())) return true;
-
-  // 6. Reverse: Selected option is a Number ("1"/"2"/"3"/"4") and ans is the option text
-  if (sel === "1" && (ans === optA || ans.toLowerCase() === optA.toLowerCase())) return true;
-  if (sel === "2" && (ans === optB || ans.toLowerCase() === optB.toLowerCase())) return true;
-  if (sel === "3" && (ans === optC || ans.toLowerCase() === optC.toLowerCase())) return true;
-  if (sel === "4" && (ans === optD || ans.toLowerCase() === optD.toLowerCase())) return true;
-
-  // 7. Hindi option variants
   const optA_hi = (question.optA_hi || "").trim();
   const optB_hi = (question.optB_hi || "").trim();
   const optC_hi = (question.optC_hi || "").trim();
   const optD_hi = (question.optD_hi || "").trim();
   const optE_hi = (question.optE_hi || "").trim();
+  const optsHi = [optA_hi, optB_hi, optC_hi, optD_hi, optE_hi];
 
-  if (optA_hi && (sel === optA_hi || ans === optA_hi)) {
-    if (ansUpper === "A" || ans === "1" || sel === optA || sel === optA_hi) return true;
-  }
-  if (optB_hi && (sel === optB_hi || ans === optB_hi)) {
-    if (ansUpper === "B" || ans === "2" || sel === optB || sel === optB_hi) return true;
-  }
-  if (optC_hi && (sel === optC_hi || ans === optC_hi)) {
-    if (ansUpper === "C" || ans === "3" || sel === optC || sel === optC_hi) return true;
-  }
-  if (optD_hi && (sel === optD_hi || ans === optD_hi)) {
-    if (ansUpper === "D" || ans === "4" || sel === optD || sel === optD_hi) return true;
-  }
-  if (optE_hi && (sel === optE_hi || ans === optE_hi)) {
-    if (ansUpper === "E" || sel === optE || sel === optE_hi) return true;
-  }
-
-  // 8. Normalized text comparison (stripping HTML tags, MathML, and LaTeX formatting)
   const stripFormatting = (str: string) =>
     str
       .replace(/<[^>]*>/g, "")
@@ -204,23 +172,81 @@ export function evaluateAnswerCorrectness(
       .trim()
       .toLowerCase();
 
+  const hasMcqOptions = optsEn.some(Boolean) || optsHi.some(Boolean);
+
+  if (hasMcqOptions) {
+    // Resolve authoritative official option index (0..4) using full option list context
+    let normAns = normalizeOfficialKey(ans, optsEn);
+    if (normAns.index === null && optsHi.some(Boolean)) {
+      normAns = normalizeOfficialKey(ans, optsHi);
+    }
+
+    if (normAns.index !== null) {
+      const targetIdx = normAns.index;
+      const rightEn = optsEn[targetIdx] || "";
+      const rightHi = optsHi[targetIdx] || "";
+
+      // A. Direct match against the winning option text (English or Hindi)
+      if (
+        (rightEn &&
+          (sel === rightEn ||
+            sel.toLowerCase() === rightEn.toLowerCase() ||
+            (stripFormatting(sel) !== "" &&
+              stripFormatting(sel) === stripFormatting(rightEn)))) ||
+        (rightHi &&
+          (sel === rightHi ||
+            sel.toLowerCase() === rightHi.toLowerCase() ||
+            (stripFormatting(sel) !== "" &&
+              stripFormatting(sel) === stripFormatting(rightHi))))
+      ) {
+        return true;
+      }
+
+      // B. Collision Guard: If `sel` literally equals one of the OTHER option texts (e.g. optC = "2" when key = "B"),
+      // and `sel` is NOT an explicit "Option X" label, it is a wrong option value—never reinterpret "2" as Option B!
+      const isExplicitOptionTag = /^(?:option|choice)\s*[A-E1-5]$/i.test(sel);
+      if (!isExplicitOptionTag) {
+        const matchesWrongOptionText = optsEn.some(
+          (o, idx) =>
+            idx !== targetIdx &&
+            Boolean(o) &&
+            (sel === o || sel.toLowerCase() === o.toLowerCase())
+        ) ||
+          optsHi.some(
+            (o, idx) =>
+              idx !== targetIdx &&
+              Boolean(o) &&
+              (sel === o || sel.toLowerCase() === o.toLowerCase())
+          );
+
+        // Only block single-char letter ("A".."E") if ALL 4 options are themselves single letters ("A","B","C","D")
+        const allOptionsAreSingleLetters =
+          optsEn.filter(Boolean).length >= 2 &&
+          optsEn.filter(Boolean).every((o) => /^[A-Ea-e]$/.test(o));
+
+        if (matchesWrongOptionText) {
+          const isPureLetterKey = /^[A-Ea-e]$/.test(sel);
+          if (!isPureLetterKey || allOptionsAreSingleLetters) {
+            return false;
+          }
+        }
+      }
+
+      // C. Pure option key check ("A".."E", "Option A", or NTA "1".."5" when options don't collide)
+      const selTag = normalizeOfficialKey(sel);
+      if (selTag.index !== null && selTag.index === targetIdx) {
+        return true;
+      }
+
+      return false;
+    }
+  }
+
+  // Fallback direct / stripped text comparison when options array is absent
+  if (sel === ans || sel.toLowerCase() === ans.toLowerCase()) return true;
   const cleanSel = stripFormatting(sel);
   const cleanAns = stripFormatting(ans);
-
-  if (cleanSel && cleanAns && cleanSel === cleanAns) return true;
-
-  if (ansUpper === "A" && cleanSel === stripFormatting(optA)) return true;
-  if (ansUpper === "B" && cleanSel === stripFormatting(optB)) return true;
-  if (ansUpper === "C" && cleanSel === stripFormatting(optC)) return true;
-  if (ansUpper === "D" && cleanSel === stripFormatting(optD)) return true;
-  if (ansUpper === "E" && cleanSel === stripFormatting(optE)) return true;
-
-  if (ans === "1" && cleanSel === stripFormatting(optA)) return true;
-  if (ans === "2" && cleanSel === stripFormatting(optB)) return true;
-  if (ans === "3" && cleanSel === stripFormatting(optC)) return true;
-  if (ans === "4" && cleanSel === stripFormatting(optD)) return true;
-
-  return false;
+  return Boolean(cleanSel && cleanAns && cleanSel === cleanAns);
 }
 
 /**

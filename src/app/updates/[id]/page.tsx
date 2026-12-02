@@ -40,8 +40,11 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const update = await prisma.examUpdate.findUnique({
-    where: { id },
+  const update = await prisma.examUpdate.findFirst({
+    where: {
+      id,
+      status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+    },
   });
 
   if (!update) {
@@ -106,13 +109,27 @@ export const revalidate = 60;
 
 export default async function NoticeDetailPage({ params }: PageProps) {
   const { id } = await params;
-  const update = await prisma.examUpdate.findUnique({
-    where: { id },
+  const update = await prisma.examUpdate.findFirst({
+    where: {
+      id,
+      status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+    },
   });
 
   if (!update) {
     notFound();
   }
+
+  const portalHost = (update.sourcePortal || "ssc.gov.in")
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .trim();
+  const safeOfficialHref =
+    !update.cloudMirrorUrl &&
+    !update.pdfText &&
+    (update.officialUrl || "").toLowerCase().endsWith(".pdf")
+      ? `https://${portalHost}`
+      : update.officialUrl || `https://${portalHost}`;
 
   const origin = getCanonicalOrigin();
   const canonicalUrl = `${origin}/updates/${update.id}`;
@@ -281,20 +298,19 @@ export default async function NoticeDetailPage({ params }: PageProps) {
               </a>
             ) : (
               <a
-                href={update.officialUrl}
+                href={safeOfficialHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white text-black hover:bg-zinc-200 text-sm font-semibold rounded-xl transition-all"
               >
-                <Download className="w-4 h-4" />
-                <span>Download from Official Portal</span>
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-600" />
+                <ExternalLink className="w-4 h-4" />
+                <span>Visit Official Portal ({portalHost})</span>
               </a>
             )}
 
             {update.officialUrl && update.cloudMirrorUrl && (
               <a
-                href={update.officialUrl}
+                href={safeOfficialHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 hover:text-white transition-colors"
@@ -304,6 +320,14 @@ export default async function NoticeDetailPage({ params }: PageProps) {
                 <ExternalLink className="w-3 h-3 text-zinc-500" />
               </a>
             )}
+
+            <Link
+              href={`/library?exam=${encodeURIComponent(update.examName)}`}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-all"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Practice {update.examName} PYQs</span>
+            </Link>
 
             {/* Direct Roll Check CTA Button if Result */}
             {isResult && (

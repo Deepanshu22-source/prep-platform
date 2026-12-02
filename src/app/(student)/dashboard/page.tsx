@@ -94,7 +94,8 @@ export default function DashboardPage() {
       const dismissed = sessionStorage.getItem("pp_dismissed_urgent_notice");
       if (dismissed) setDismissedNoticeId(dismissed);
 
-      const cachedRaw = localStorage.getItem(STATS_CACHE_KEY);
+      const scopedCacheKey = `${STATS_CACHE_KEY}_${activeUserId || "guest"}_${targetExam}`;
+      const cachedRaw = localStorage.getItem(scopedCacheKey);
       if (cachedRaw) {
         const cached = JSON.parse(cachedRaw);
         if (cached && typeof cached === "object") {
@@ -106,7 +107,7 @@ export default function DashboardPage() {
         }
       }
     } catch {}
-  }, []);
+  }, [activeUserId, targetExam]);
 
   // 2. Single consolidated background fetch
   const loadData = useCallback(
@@ -129,7 +130,7 @@ export default function DashboardPage() {
         if (activityRes.stats) {
           try {
             localStorage.setItem(
-              STATS_CACHE_KEY,
+              `${STATS_CACHE_KEY}_${userId}_${exam}`,
               JSON.stringify({
                 timestamp: Date.now(),
                 stats: activityRes.stats,
@@ -230,8 +231,8 @@ export default function DashboardPage() {
         <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
           <Link
             href={
-              urgentNotice.slug
-                ? `/updates/${urgentNotice.slug}`
+              urgentNotice.id
+                ? `/updates/${urgentNotice.id}`
                 : `/updates?category=${encodeURIComponent(targetExam)}`
             }
             className="flex items-center gap-2 min-w-0 flex-1 text-amber-800 dark:text-amber-200 font-semibold hover:underline"

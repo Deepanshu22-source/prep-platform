@@ -27,6 +27,7 @@ export interface GeminiCallOptions {
   tier?: GeminiModelTier;
   temperature?: number;
   maxOutputTokens?: number;
+  enableThinking?: boolean;
 }
 
 export interface GeminiTextResult {
@@ -103,9 +104,11 @@ export async function callGeminiText(
         config: {
           systemInstruction: opts.systemInstruction || undefined,
           temperature: opts.temperature ?? 0.25,
-          maxOutputTokens: opts.maxOutputTokens ?? 4096,
-          ...(!modelName.includes("lite")
-            ? { thinkingConfig: { thinkingBudget: 256 } }
+          maxOutputTokens: opts.maxOutputTokens ?? 2048,
+          ...(opts.enableThinking && !modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 128 } }
+            : !modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 0 } }
             : {}),
         },
       });

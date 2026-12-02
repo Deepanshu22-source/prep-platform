@@ -60,16 +60,30 @@ export default function AiCopilotLoopCard({
       .then((data) => {
         if (cancelled) return;
         if (data.success && data.plan?.tasks?.length) {
+          const createdMs = data.plan.createdAt
+            ? new Date(data.plan.createdAt).getTime()
+            : Date.now();
+          const todayDayOffset = Math.min(
+            6,
+            Math.max(0, Math.floor((Date.now() - createdMs) / 86_400_000))
+          );
           const todayTasks = data.plan.tasks.filter(
-            (t: any) => t.dayOffset === 0
+            (t: any) => t.dayOffset === todayDayOffset
           );
           const pending =
             todayTasks.find((t: any) => !t.completed) || todayTasks[0];
           if (pending) {
+            const rawUrl = String(pending.actionUrl || "/study-plan");
+            const sep = rawUrl.includes("?") ? "&" : "?";
+            const trackedUrl = rawUrl.includes("planTaskId=")
+              ? rawUrl
+              : `${rawUrl}${sep}planTaskId=${encodeURIComponent(
+                  pending.id
+                )}&targetCount=${pending.questionCount || 15}`;
             setNextTask({
               title: pending.title,
               allocatedMinutes: pending.allocatedMinutes,
-              actionUrl: pending.actionUrl,
+              actionUrl: trackedUrl,
               completedCount: todayTasks.filter((t: any) => t.completed).length,
               totalToday: todayTasks.length,
             });

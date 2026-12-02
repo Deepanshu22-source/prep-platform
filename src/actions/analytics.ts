@@ -246,6 +246,7 @@ export async function getDashboardSummaryAction(
             select: {
               timeSpent: true,
               isCorrect: true,
+              studentAnswer: true,
               question: {
                 select: {
                   idealTime: true,
@@ -262,6 +263,7 @@ export async function getDashboardSummaryAction(
     ]);
 
     const subjects = phaseMeta.phase?.subjects || [];
+    const phaseSubjectIds = new Set<string>(subjects.map((s: any) => s.id));
     const totalBankQuestions = subjects.reduce(
       (sum: number, s: any) => sum + (s._count?.questions || 0),
       0
@@ -283,7 +285,16 @@ export async function getDashboardSummaryAction(
       solvedInChapter: 0,
     };
 
-    if (attempts.length === 0) {
+    const scopedAttempts =
+      phaseSubjectIds.size > 0
+        ? attempts.filter((att) =>
+            att.telemetry.some(
+              (t) => t.question?.subject?.id && phaseSubjectIds.has(t.question.subject.id)
+            )
+          )
+        : attempts;
+
+    if (scopedAttempts.length === 0) {
       return {
         success: true,
         hasData: false,
@@ -302,8 +313,21 @@ export async function getDashboardSummaryAction(
     let wasted = 0;
     let blindGuess = 0;
 
-    for (const attempt of attempts) {
+    for (const attempt of scopedAttempts) {
       for (const log of attempt.telemetry) {
+        if (
+          phaseSubjectIds.size > 0 &&
+          (!log.question?.subject?.id || !phaseSubjectIds.has(log.question.subject.id))
+        ) {
+          continue;
+        }
+        const isAnswered =
+          log.isCorrect ||
+          (log.studentAnswer !== null &&
+            log.studentAnswer !== undefined &&
+            String(log.studentAnswer).trim() !== "");
+        if (!isAnswered) continue;
+
         totalQuestions++;
         const idealTime = log.question?.idealTime || 60;
         const blindThreshold = Math.max(3, idealTime * 0.2);
@@ -324,7 +348,7 @@ export async function getDashboardSummaryAction(
       return {
         success: true,
         hasData: false,
-        totalAttempts: attempts.length,
+        totalAttempts: scopedAttempts.length,
         totalQuestions: 0,
         accuracy: 0,
         probability: "0.0",
@@ -337,17 +361,22 @@ export async function getDashboardSummaryAction(
     const rawAccuracy = (totalCorrect / totalQuestions) * 100;
     const wastedPenalty = (wasted / totalQuestions) * 10;
     const blindPenalty = (blindGuess / totalQuestions) * 20;
-    const volumeBonus = Math.min((totalQuestions / 100) * 5, 5);
-
-    let probability = rawAccuracy - wastedPenalty - blindPenalty + volumeBonus;
+    const rawReadiness = Math.max(5, Math.min(96, rawAccuracy - wastedPenalty - blindPenalty));
+    const sampleConfidence = Math.min(1, totalQuestions / 60);
+    let probability = 10 * (1 - sampleConfidence) + rawReadiness * sampleConfidence;
     if (!Number.isFinite(probability)) {
-      probability = 0;
+      probability = 5;
     } else {
-      probability = Math.max(5, Math.min(99, probability));
+      probability = Math.max(5, Math.min(97, probability));
     }
 
     let upNext = defaultUpNext;
-    const lastQ = attempts[0]?.telemetry?.[0]?.question;
+    const lastScopedTelemetry = scopedAttempts[0]?.telemetry?.find((t) =>
+      phaseSubjectIds.size > 0
+        ? Boolean(t.question?.subject?.id && phaseSubjectIds.has(t.question.subject.id))
+        : Boolean(t.question?.subject && t.question?.chapter)
+    );
+    const lastQ = lastScopedTelemetry?.question;
     if (lastQ?.subject && lastQ?.chapter) {
       const chapterId = lastQ.chapter.id;
       const cachedChapter = (phaseMeta.chapters || []).find(
@@ -361,6 +390,7 @@ export async function getDashboardSummaryAction(
           where: {
             attempt: { userId },
             question: { chapterId },
+            studentAnswer: { not: null },
           },
         }),
       ]);
@@ -377,7 +407,7 @@ export async function getDashboardSummaryAction(
     return {
       success: true,
       hasData: true,
-      totalAttempts: attempts.length,
+      totalAttempts: scopedAttempts.length,
       totalQuestions,
       accuracy: Math.round(rawAccuracy) || 0,
       probability: probability.toFixed(1),

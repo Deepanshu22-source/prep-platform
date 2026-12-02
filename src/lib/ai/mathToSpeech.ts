@@ -2,6 +2,7 @@ import { normalizeTutorLanguage, type TutorLanguage } from "./indicLanguages";
 
 interface SpokenMathVocab {
   over: string;
+  ratio: string;
   squared: string;
   cubed: string;
   power: string;
@@ -20,6 +21,7 @@ interface SpokenMathVocab {
 const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   English: {
     over: " over ",
+    ratio: " to ",
     squared: " squared",
     cubed: " cubed",
     power: " to the power ",
@@ -36,6 +38,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Hinglish: {
     over: " batta ",
+    ratio: " ratio ",
     squared: " square",
     cubed: " cube",
     power: " ki power ",
@@ -52,6 +55,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Hindi: {
     over: " बटा ",
+    ratio: " अनुपात ",
     squared: " का वर्ग",
     cubed: " का घन",
     power: " की घात ",
@@ -68,6 +72,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Bhojpuri: {
     over: " बटा ",
+    ratio: " अनुपात ",
     squared: " के स्क्वायर",
     cubed: " के क्यूब",
     power: " के पावर ",
@@ -84,6 +89,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Marathi: {
     over: " छेद ",
+    ratio: " चे गुणोत्तर ",
     squared: " चा वर्ग",
     cubed: " चा घन",
     power: " चा घात ",
@@ -100,6 +106,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Bengali: {
     over: " ভাগ ",
+    ratio: " অনুপাত ",
     squared: " বর্গ",
     cubed: " ঘন",
     power: " ঘাত ",
@@ -116,6 +123,7 @@ const VOCAB_BY_LANG: Record<TutorLanguage, SpokenMathVocab> = {
   },
   Tamil: {
     over: " பை ",
+    ratio: " விகிதம் ",
     squared: " வர்க்கம்",
     cubed: " கனம்",
     power: " அடுக்கு ",
@@ -152,11 +160,17 @@ function convertLatexFragment(expr: string, v: SpokenMathVocab): string {
     s = s.replace(/\\sqrt\{([^{}]+)\}/g, (_, inner) => ` ${v.sqrt}${inner.trim()} `);
   }
 
-  // Powers x^2, x^3, x^{n}
+  // Powers x^2, x^3, x^{n} & Subscripts S_1, x_{2}
   s = s.replace(/\^\{2\}|\^2\b/g, v.squared);
   s = s.replace(/\^\{3\}|\^3\b/g, v.cubed);
   s = s.replace(/\^\{([^{}]+)\}/g, (_, p) => `${v.power}${p}`);
   s = s.replace(/\^([0-9a-zA-Z]+)/g, (_, p) => `${v.power}${p}`);
+  s = s.replace(/_\{([^{}]+)\}/g, " $1 ");
+  s = s.replace(/_([0-9a-zA-Z]+)/g, " $1 ");
+
+  // Ratios (3:4) & inline slash fractions (a/b, 1/2)
+  s = s.replace(/\b([0-9a-zA-Z]+)\s*:\s*([0-9a-zA-Z]+)\b/g, (_, a, b) => `${a}${v.ratio}${b}`);
+  s = s.replace(/\b([0-9a-zA-Z]+)\s*\/\s*([0-9a-zA-Z]+)\b/g, (_, a, b) => `${a}${v.over}${b}`);
 
   // Common math operators & Greek letters
   s = s

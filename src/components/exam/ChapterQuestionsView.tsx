@@ -14,6 +14,7 @@ import {
   type ChapterWorkstationResult,
 } from "@/actions/chapterWorkstation";
 import { getExamQuestions } from "@/actions/exam";
+import { getExamBenchmark } from "@/lib/analytics/examBenchmarks";
 import { formatExamShiftMetadata } from "@/lib/examUtils";
 import { triggerHaptic } from "@/lib/haptics";
 import { readOfflinePack, writeOfflinePack } from "@/lib/offlineCache";
@@ -165,9 +166,9 @@ export default function ChapterQuestionsView({
           } catch {}
 
           try {
-            const firstQ = res.questions[0];
             const rawP = localStorage.getItem(`pp_ch_progress_${chapterId}`);
             const prog = rawP ? JSON.parse(rawP) : null;
+            const solvedCountVal = prog?.solved || Object.keys(res.dbQuestionStatus).length;
             localStorage.setItem(
               "pp_last_practiced",
               JSON.stringify({
@@ -176,8 +177,8 @@ export default function ChapterQuestionsView({
                 subjectName: subjectName || "General",
                 examName,
                 totalCount: res.totalCount || totalQuestionCount,
-                solved: prog?.solved || Object.keys(res.dbQuestionStatus).length,
-                lastQuestionIndex: prog?.lastQuestionIndex || (firstQ ? 1 : 1),
+                solved: solvedCountVal,
+                lastQuestionIndex: prog?.lastQuestionIndex ?? solvedCountVal,
                 timestamp: Date.now(),
               })
             );
@@ -504,9 +505,10 @@ export default function ChapterQuestionsView({
     params.set("chapterId", chapterId);
     params.set("exam", examName);
     params.set("count", String(testCount));
+    params.set("duration", String(selectedDuration));
     params.set("mode", "test");
-    if (testPool === "UNATTEMPTED" && nextUnattemptedPracticeIdx > 0) {
-      params.set("offset", String(nextUnattemptedPracticeIdx));
+    if (testPool === "UNATTEMPTED") {
+      params.set("filter", "unattempted");
     }
     router.push(`/exam?${params.toString()}`);
   };
@@ -1453,7 +1455,12 @@ export default function ChapterQuestionsView({
             <div className="p-3 rounded-2xl bg-zinc-100/70 dark:bg-white/[0.04] border border-zinc-200/60 dark:border-white/[0.06] space-y-1 text-xs text-zinc-600 dark:text-zinc-400 font-mono text-[11px]">
               <div className="flex items-center justify-between">
                 <span>Duration & Marking:</span>
-                <span className="font-bold text-zinc-900 dark:text-white">{selectedDuration} Mins • +2.0 / -0.5</span>
+                <span className="font-bold text-zinc-900 dark:text-white">
+                  {(() => {
+                    const bm = getExamBenchmark(examName);
+                    return `${selectedDuration} Mins • +${bm.posMarks.toFixed(1)} / -${bm.negMarks}`;
+                  })()}
+                </span>
               </div>
               <div className="flex items-center justify-between text-zinc-500">
                 <span>Solutions:</span>

@@ -212,10 +212,13 @@ export default function LibraryPage() {
     };
   }, [selectedChapterView]);
 
-  // Sync targetExam and tab from URL query parameters
+  // Sync targetExam, tab, and incomingPlanTaskId from URL query parameters
+  const [incomingPlanTaskId, setIncomingPlanTaskId] = useState<string>("");
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const pid = params.get("planTaskId") || "";
+      if (pid) setIncomingPlanTaskId(pid);
       const examParam = params.get("exam");
       if (examParam) {
         const clean = decodeURIComponent(examParam).replace(/_/g, " ").trim();
@@ -1098,11 +1101,15 @@ export default function LibraryPage() {
                     const durationText = getExamDuration(targetExam || "", qCount);
                     const formatted = formatPaperDisplay(paper, targetExam || "");
                     const isLatest = idx === 0 && !searchQuery.trim() && selectedYearFilter === "ALL";
+                    const paperUrlWithPlan =
+                      incomingPlanTaskId && !paper.url.includes("planTaskId=")
+                        ? `${paper.url}${paper.url.includes("?") ? "&" : "?"}planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                        : paper.url;
 
                     return (
                       <div
                         key={`${paper.year}-${paper.shift}-${idx}`}
-                        onClick={() => router.push(paper.url)}
+                        onClick={() => router.push(paperUrlWithPlan)}
                         className="px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-center justify-between hover:bg-zinc-50/80 dark:hover:bg-white/[0.03] transition-colors group cursor-pointer gap-2.5 sm:gap-4"
                       >
                         {/* Left: Square Number Badge & Paper Name */}
@@ -1177,7 +1184,7 @@ export default function LibraryPage() {
 
                           {/* Launch Simulation Button */}
                           <Link
-                            href={paper.url}
+                            href={paperUrlWithPlan}
                             onClick={(e) => e.stopPropagation()}
                             className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer"
                           >
@@ -1457,7 +1464,11 @@ export default function LibraryPage() {
                         onClick={() => {
                           if (activeMode === "SECTIONAL") {
                             if (chap.tests?.[0]?.url && chap.tests[0].url !== "#") {
-                              router.push(chap.tests[0].url);
+                              const secUrl =
+                                incomingPlanTaskId && !chap.tests[0].url.includes("planTaskId=")
+                                  ? `${chap.tests[0].url}${chap.tests[0].url.includes("?") ? "&" : "?"}planTaskId=${encodeURIComponent(incomingPlanTaskId)}`
+                                  : chap.tests[0].url;
+                              router.push(secUrl);
                             }
                           } else if (chap.id && !chap.id.startsWith("section-") && !chap.id.startsWith("subject-")) {
                             setSelectedChapterView({

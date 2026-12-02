@@ -2,7 +2,12 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { getLanguageConfig, normalizeTutorLanguage } from "@/lib/ai/indicLanguages";
 import { mathToSpeech } from "@/lib/ai/mathToSpeech";
-import { ensureActorUserRow, recordAiUsage, resolveAiActor } from "@/lib/ai/usageGuard";
+import {
+  checkSpeechQuota,
+  ensureActorUserRow,
+  recordAiUsage,
+  resolveAiActor,
+} from "@/lib/ai/usageGuard";
 
 export const runtime = "nodejs";
 export const maxDuration = 25;
@@ -172,7 +177,19 @@ export async function POST(req: Request) {
 
     try {
       const actor = await resolveAiActor(req, body.guestId || null);
-      const dbUserId = await ensureActorUserRow(actor);
+      const [speechQuota, dbUserId] = await Promise.all([
+        checkSpeechQuota(actor, "SARVAM_TTS"),
+        ensureActorUserRow(actor),
+      ]);
+      if (!speechQuota.allowed) {
+        return NextResponse.json({
+          success: true,
+          provider: "browser_fallback",
+          spokenText,
+          langCode: langConfig.webSpeechLang,
+          cached: false,
+        });
+      }
 
       const synth = await synthesizeWithSarvam({
         spokenText,

@@ -220,12 +220,16 @@ function SettingsContent() {
                   <h2 className="text-base font-bold text-zinc-900 dark:text-white truncate">
                     {name || "Student Aspirant"}
                   </h2>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold">
-                    ACTIVE ASPIRANT
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
+                    user
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
+                  }`}>
+                    {user ? "VERIFIED ACCOUNT" : "GUEST SESSION"}
                   </span>
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5 font-mono">
-                  {email || "Supabase Verified Student"}
+                  {user?.email || "Local Device Profile • Sign in to sync across devices"}
                 </p>
               </div>
             </div>
@@ -464,24 +468,39 @@ function SettingsContent() {
             </div>
           </div>
 
-          {/* DANGER ZONE / SIGN OUT */}
+          {/* DANGER ZONE / SIGN IN OR SIGN OUT */}
           <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-rose-500 px-1 font-mono">
+            <div className={`text-[11px] font-bold uppercase tracking-wider px-1 font-mono ${user ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}`}>
               Account Security
             </div>
-            <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-rose-500/20 shadow-xs overflow-hidden">
-              <button 
-                type="button"
-                onClick={handleSignOut}
-                className="w-full flex items-center justify-between px-4 py-3.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/5 transition-colors cursor-pointer text-left"
-              >
-                <span className="flex items-center gap-2">
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign Out Securely</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-rose-400" />
-              </button>
-            </div>
+            {user ? (
+              <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-rose-500/20 shadow-xs overflow-hidden">
+                <button 
+                  type="button"
+                  onClick={handleSignOut}
+                  className="w-full flex items-center justify-between px-4 py-3.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/5 transition-colors cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out Securely</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-rose-400" />
+                </button>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-[#0c0d14] rounded-2xl border border-emerald-500/25 shadow-xs overflow-hidden">
+                <Link
+                  href="/login"
+                  className="w-full flex items-center justify-between px-4 py-3.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/5 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <User className="w-4 h-4" />
+                    <span>Sign In to Sync Progress Across Devices</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-emerald-500" />
+                </Link>
+              </div>
+            )}
           </div>
 
         </div>

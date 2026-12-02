@@ -40,23 +40,23 @@ export default function ResumePracticeCard({
     if (typeof window === "undefined") return;
 
     try {
-      // 1. Try reading the real last practiced session from local storage ledger
+      // 1. Try reading the real last practiced session from local storage ledger (strictly matching targetExam!)
       const raw = localStorage.getItem("pp_last_practiced");
       if (raw) {
         const parsed: LastPracticedSession = JSON.parse(raw);
-        if (parsed.chapterId) {
+        if (parsed.chapterId && (!parsed.examName || parsed.examName === targetExam)) {
           const rawP = localStorage.getItem(`pp_ch_progress_${parsed.chapterId}`);
           if (rawP) {
             const prog = JSON.parse(rawP);
             parsed.solved = typeof prog.solved === "number" ? prog.solved : parsed.solved;
-            if (prog.lastQuestionIndex) {
+            if (typeof prog.lastQuestionIndex === "number") {
               parsed.lastQuestionIndex = prog.lastQuestionIndex;
             }
           }
+          setSession(parsed);
+          setIsHydrated(true);
+          return;
         }
-        setSession(parsed);
-        setIsHydrated(true);
-        return;
       }
 
       // 2. Use real database analytics "upNext"
@@ -69,13 +69,14 @@ export default function ResumePracticeCard({
           subjectName: upNextFromAnalytics.subject,
           totalCount: upNextFromAnalytics.totalInChapter || 0,
           solved: upNextFromAnalytics.solvedInChapter || 0,
-          lastQuestionIndex: (upNextFromAnalytics.solvedInChapter || 0) + 1,
+          lastQuestionIndex: upNextFromAnalytics.solvedInChapter || 0,
           timestamp: Date.now(),
         });
         setIsHydrated(true);
         return;
       }
 
+      setSession(null);
       setIsHydrated(true);
     } catch {
       setIsHydrated(true);
@@ -118,9 +119,13 @@ export default function ResumePracticeCard({
   const solved = session.solved || 0;
   const total = session.totalCount || 0;
   const percentage = total > 0 ? Math.min(100, Math.round((solved / total) * 100 * 10) / 10) : 0;
-  const nextQNum = total > 0 ? Math.min(total, (session.lastQuestionIndex || solved) + 1) : 1;
+  const baseZeroBasedIdx =
+    typeof session.lastQuestionIndex === "number" && session.lastQuestionIndex >= 0
+      ? session.lastQuestionIndex
+      : solved;
+  const nextQNum = total > 0 ? Math.min(total, Math.max(1, baseZeroBasedIdx + 1)) : 1;
 
-  const practiceUrl = `/exam?type=chapter&chapterId=${encodeURIComponent(session.chapterId)}&startIndex=${Math.max(0, nextQNum - 1)}`;
+  const practiceUrl = `/exam?type=chapter&chapterId=${encodeURIComponent(session.chapterId)}&exam=${encodeURIComponent(targetExam)}&startIndex=${Math.max(0, nextQNum - 1)}`;
   const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}&chapterId=${encodeURIComponent(session.chapterId)}`;
 
   return (

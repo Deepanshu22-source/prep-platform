@@ -10,12 +10,7 @@ export async function getLatestAttempt(userId?: string, attemptId?: string) {
     } else if (userId) {
       whereClause = { userId: userId };
     } else {
-      const latest = await prisma.attempt.findFirst({
-        orderBy: { createdAt: "desc" },
-        select: { id: true }
-      });
-      if (!latest) return { error: "No attempts found" };
-      whereClause = { id: latest.id };
+      return { error: "No attempts found" };
     }
 
     const attempt = await prisma.attempt.findFirst({

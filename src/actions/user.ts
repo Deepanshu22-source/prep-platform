@@ -78,25 +78,26 @@ export async function getCommunityLeaderboardAction(currentUserId?: string): Pro
   myStanding: MyStandingData | null;
 }> {
   try {
+    const activeAspirantWhere = {
+      attempts: { some: {} },
+    };
+
     const [topUsers, totalParticipants] = await Promise.all([
       prisma.user.findMany({
-        where: {
-          OR: [{ walletCoins: { gt: 0 } }, { attempts: { some: {} } }],
-        },
+        where: activeAspirantWhere,
         select: {
           id: true,
           name: true,
           walletCoins: true,
           targetExam: true,
+          createdAt: true,
           _count: { select: { attempts: true } },
         },
         orderBy: [{ walletCoins: "desc" }, { createdAt: "asc" }],
         take: 50,
       }),
       prisma.user.count({
-        where: {
-          OR: [{ walletCoins: { gt: 0 } }, { attempts: { some: {} } }],
-        },
+        where: activeAspirantWhere,
       }),
     ]);
 
@@ -107,11 +108,21 @@ export async function getCommunityLeaderboardAction(currentUserId?: string): Pro
         ? "Silver League"
         : "Bronze League";
 
+    const formatLeaderName = (rawName: string | null | undefined, id: string) => {
+      const clean = (rawName || "").trim();
+      if (
+        !clean ||
+        clean.startsWith("Guest") ||
+        clean.toLowerCase() === "student" ||
+        clean.toLowerCase() === "aspirant"
+      ) {
+        return `Aspirant #${id.substring(0, 4).toUpperCase()}`;
+      }
+      return clean;
+    };
+
     const leaderboard: LeaderboardEntry[] = topUsers.map((u, idx) => {
-      const displayName =
-        u.name && !u.name.startsWith("Guest")
-          ? u.name
-          : `Aspirant #${u.id.substring(0, 4).toUpperCase()}`;
+      const displayName = formatLeaderName(u.name, u.id);
       return {
         rank: idx + 1,
         name: displayName,
@@ -131,18 +142,25 @@ export async function getCommunityLeaderboardAction(currentUserId?: string): Pro
           name: true,
           walletCoins: true,
           targetExam: true,
+          createdAt: true,
           _count: { select: { attempts: true } },
         },
       });
 
-      if (me && (me._count.attempts > 0 || me.walletCoins > 0)) {
+      if (me && me._count.attempts > 0) {
         const higherCount = await prisma.user.count({
-          where: { walletCoins: { gt: me.walletCoins } },
+          where: {
+            attempts: { some: {} },
+            OR: [
+              { walletCoins: { gt: me.walletCoins } },
+              { walletCoins: me.walletCoins, createdAt: { lt: me.createdAt } },
+            ],
+          },
         });
         const myRank = higherCount + 1;
         myStanding = {
           rank: myRank,
-          name: me.name || "You",
+          name: formatLeaderName(me.name, me.id),
           pts: me.walletCoins,
           attemptsCount: me._count.attempts,
           badge: computeBadge(myRank - 1),

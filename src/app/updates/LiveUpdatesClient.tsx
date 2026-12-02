@@ -69,10 +69,16 @@ export default function LiveUpdatesClient({
   const [userGoalName, setUserGoalName] = useState<string | null>(null);
   const [hindiToggledMap, setHindiToggledMap] = useState<Record<string, boolean>>({});
 
-  // Detect active goal or category from URL or localStorage to provide goal-scoped feed
+  // Detect active goal, search query (?q=), or category from URL or localStorage to provide goal-scoped feed
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const qParam = params.get("q");
+      if (qParam && qParam.trim()) {
+        setSearch(decodeURIComponent(qParam).trim());
+        setSelectedCategory("All Categories");
+        return;
+      }
       const catParam = params.get("category");
       if (catParam) {
         const decoded = decodeURIComponent(catParam);
@@ -271,58 +277,22 @@ export default function LiveUpdatesClient({
   return (
     <div className="space-y-8">
       
-      {/* 0. TELEGRAM & WHATSAPP STUDENT BROADCAST RING BANNER */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-950/40 via-emerald-950/20 to-zinc-900/90 border border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0 text-blue-400">
-            <Send className="w-5 h-5 text-blue-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white tracking-tight">Official Exam Broadcast Ring</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30">
-                0-Sec Push Alerts
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Get immediate push alerts for admit cards, answer keys, cutoff marks &amp; merit lists directly on Telegram &amp; WhatsApp.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <a
-            href="https://t.me/PrepPlatformAlerts"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/20 hover:scale-[1.02]"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>Telegram Channel</span>
-          </a>
-          <a
-            href="https://whatsapp.com/channel/0029Vb1uPrepPlatform"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-lg shadow-emerald-600/20 hover:scale-[1.02]"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>WhatsApp Channel</span>
-          </a>
-        </div>
-      </div>
-
       {/* Unified Alert Preferences CTA -> /settings?tab=alerts */}
-      <div className="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+      <div className="p-4 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-3 flex-wrap shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
             <Zap className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">
-              Instant Lockscreen &amp; Email Alerts for Admit Cards &amp; Results
-            </p>
-            <p className="text-[11px] text-zinc-400 truncate">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-xs sm:text-sm font-bold text-white truncate">
+                Instant Lockscreen &amp; Email Alerts for Admit Cards &amp; Results
+              </p>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30">
+                Real-Time Push
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-400 truncate mt-0.5">
               Choose exact exams and notification types in one place without affecting your study goal.
             </p>
           </div>
@@ -521,10 +491,12 @@ export default function LiveUpdatesClient({
                   </span>
                 </div>
 
-                {/* Headline */}
-                <h2 className="text-lg sm:text-xl font-bold text-white group-hover:text-blue-300 transition-colors tracking-tight leading-snug">
-                  {notice.title}
-                </h2>
+                {/* Headline (Links directly to Canonical Notice Detail Page /updates/[id]) */}
+                <Link href={`/updates/${notice.id}`} className="block group/title">
+                  <h2 className="text-lg sm:text-xl font-bold text-white group-hover/title:text-emerald-400 transition-colors tracking-tight leading-snug">
+                    {notice.title}
+                  </h2>
+                </Link>
 
                 {/* Exam Name Subhead */}
                 <p className="text-xs text-zinc-400 mt-1 font-medium">
@@ -608,20 +580,34 @@ export default function LiveUpdatesClient({
                       </a>
                     )}
 
+                    {/* Canonical Notice Detail Link */}
+                    <Link
+                      href={`/updates/${notice.id}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white text-black font-bold hover:bg-zinc-200 text-xs transition-all shadow-sm"
+                    >
+                      <span>View Full Notice</span>
+                      <ArrowRight className="w-3 h-3 text-zinc-700" />
+                    </Link>
+
                     {/* Official Government Portal Link */}
                     {notice.officialUrl && (
                       <a
-                        href={notice.officialUrl}
+                        href={
+                          !notice.cloudMirrorUrl &&
+                          !notice.pdfText &&
+                          notice.officialUrl.toLowerCase().endsWith(".pdf")
+                            ? `https://${(notice.sourcePortal || "ssc.gov.in")
+                                .replace(/^https?:\/\//i, "")
+                                .split("/")[0]
+                                .trim()}`
+                            : notice.officialUrl
+                        }
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all ${
-                          notice.cloudMirrorUrl
-                            ? "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800/80 font-medium"
-                            : "bg-white text-black font-bold hover:bg-zinc-200 shadow-sm"
-                        }`}
-                        title="Direct link to official government portal notice"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800/80 font-medium"
+                        title="Direct link to official government portal"
                       >
-                        <span>{notice.cloudMirrorUrl ? "🏛️ Official Govt Portal" : "Download Official PDF"}</span>
+                        <span>🏛️ Official Portal ({notice.sourcePortal})</span>
                         <ExternalLink className="w-3 h-3 text-zinc-400" />
                       </a>
                     )}
@@ -641,7 +627,7 @@ export default function LiveUpdatesClient({
                     {/* 1-Tap Share to X (Twitter) Button */}
                     <a
                       href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
-                        `🚨 [OFFICIAL UPDATE] ${notice.examName}: ${notice.title}\n\nDetails on PrepPlatform:\nhttps://prepplatform.in/updates\n\n#${notice.examName.replace(/[^a-zA-Z0-9]/g, "")} #ExamAlert #PrepPlatform`
+                        `🚨 [OFFICIAL UPDATE] ${notice.examName}: ${notice.title}\n\nDetails on PrepPlatform:\nhttps://prep-platform-gray.vercel.app/updates/${notice.id}\n\n#${notice.examName.replace(/[^a-zA-Z0-9]/g, "")} #ExamAlert #PrepPlatform`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -655,15 +641,13 @@ export default function LiveUpdatesClient({
                     </a>
                   </div>
 
-                  {notice.examPhaseId && (
-                    <Link
-                      href="/mock-test"
-                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white transition-colors"
-                    >
-                      <span>Practice {notice.examName} PYQs</span>
-                      <ArrowRight className="w-3 h-3 text-zinc-500" />
-                    </Link>
-                  )}
+                  <Link
+                    href={`/library?exam=${encodeURIComponent(notice.examName)}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+                  >
+                    <span>Practice {notice.examName} PYQs</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
                 </div>
               </article>
             );

@@ -421,10 +421,27 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
     });
     const qMap = new Map(dbQuestions.map(q => [q.id, q]));
 
+    const isBoard = isBoardExam(targetExam);
     let recalculatedScore = 0;
     const verifiedTelemetry = telemetryPayload.map(t => {
       const dbQ = qMap.get(t.questionId);
       const studentAns = t.selectedOption ?? t.studentAnswer ?? null;
+      const isSubj =
+        dbQ?.type === "SUBJECTIVE" ||
+        (isBoard && dbQ && (!dbQ.optA || !dbQ.optB));
+
+      if (isSubj) {
+        return {
+          questionId: t.questionId,
+          timeSpent: t.timeSpent || 0,
+          visits: t.visits || 1,
+          answerSwaps: t.swaps || 0,
+          isCorrect: Boolean(studentAns),
+          isMarkedReview: Boolean(t.isMarkedReview ?? t.markedReview),
+          studentAnswer: studentAns,
+        };
+      }
+
       const isCorrect = dbQ ? evaluateAnswerCorrectness(dbQ, studentAns) : Boolean(t.isCorrect);
 
       const { posMarks: qPosMarks, negMarks: qNegMarks } = getQuestionMarkingScheme(
@@ -444,7 +461,7 @@ export async function submitExamAttempt(userId: string, targetExam: string, tele
         visits: t.visits || 1,
         answerSwaps: t.swaps || 0,
         isCorrect,
-        isMarkedReview: Boolean(t.isMarkedReview),
+        isMarkedReview: Boolean(t.isMarkedReview ?? t.markedReview),
         studentAnswer: studentAns
       };
     });
@@ -610,7 +627,7 @@ export async function getReattemptQuestionsAction(options: ReattemptOptions) {
               ...(whereClause.question.chapter || {}),
               name: chapter
             };
-            examTitle = `${chapter} Re-attempt`;
+            examTitle = `${chapter} Re-attempt (${matchedPhases[0].name})`;
           }
         } else {
           whereClause.question = { examPhaseId: "__none__" };

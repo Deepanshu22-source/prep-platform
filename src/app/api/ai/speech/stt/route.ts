@@ -5,7 +5,12 @@ import {
   normalizeTutorLanguage,
   type TutorLanguage,
 } from "@/lib/ai/indicLanguages";
-import { ensureActorUserRow, recordAiUsage, resolveAiActor } from "@/lib/ai/usageGuard";
+import {
+  checkSpeechQuota,
+  ensureActorUserRow,
+  recordAiUsage,
+  resolveAiActor,
+} from "@/lib/ai/usageGuard";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -203,7 +208,19 @@ export async function POST(req: Request) {
 
     const currentLanguage = normalizeTutorLanguage(rawCurrentLang);
     const actor = await resolveAiActor(req, guestId);
-    const dbUserId = await ensureActorUserRow(actor);
+    const [speechQuota, dbUserId] = await Promise.all([
+      checkSpeechQuota(actor, "SARVAM_STT"),
+      ensureActorUserRow(actor),
+    ]);
+    if (!speechQuota.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Daily voice limit reached (${speechQuota.dailyLimit} voice clips/day). You can keep typing unlimited doubts below!`,
+        },
+        { status: 429 }
+      );
+    }
 
     const arrayBuffer = await blob.arrayBuffer();
     const audioBuffer = Buffer.from(arrayBuffer);

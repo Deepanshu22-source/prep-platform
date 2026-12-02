@@ -661,7 +661,8 @@ function buildScopeBundle(
   meta: CachedPhaseMetadata,
   scopedAttempts: RawAttemptRecord[],
   benchmark: ExamBenchmarkConfig,
-  now: Date
+  now: Date,
+  scopeKind: "ALL" | "MOCK" | "DRILL" = "ALL"
 ): DeepScopeBundle {
   const subjectIds = new Set(meta.subjects.map((s) => s.id));
   const subjectNameMap = new Map(meta.subjects.map((s) => [s.id, s.name]));
@@ -694,10 +695,18 @@ function buildScopeBundle(
 
   const accuracy = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
   const avgTimePerQ = totalAttempted > 0 ? Math.round(totalTimeAttempted / totalAttempted) : 0;
-  const grossEarnedMarks = Number((totalCorrect * benchmark.posMarks).toFixed(1));
-  const negativeMarksLost = Number((totalWrong * benchmark.negMarks).toFixed(1));
+  const mockDivisor =
+    scopeKind === "MOCK" && scopedAttempts.length > 1 ? scopedAttempts.length : 1;
+  const grossEarnedMarks = Number(
+    ((totalCorrect * benchmark.posMarks) / mockDivisor).toFixed(1)
+  );
+  const negativeMarksLost = Number(
+    ((totalWrong * benchmark.negMarks) / mockDivisor).toFixed(1)
+  );
   const netScore = Number((grossEarnedMarks - negativeMarksLost).toFixed(1));
-  const maxAttemptedMarks = Number((totalAttempted * benchmark.posMarks).toFixed(1));
+  const maxAttemptedMarks = Number(
+    ((totalAttempted * benchmark.posMarks) / mockDivisor).toFixed(1)
+  );
 
   const pacingInputs = scopedLogs.map((t) => ({
     questionId: t.questionId,
@@ -800,9 +809,15 @@ function buildScopeBundle(
       else wrongCount++;
     }
 
-    const attNet = Number(
+    const computedNet = Number(
       (corrCount * benchmark.posMarks - wrongCount * benchmark.negMarks).toFixed(1)
     );
+    const attNet =
+      typeof a.totalScore === "number" &&
+      Number.isFinite(a.totalScore) &&
+      logs.length === a.telemetry.length
+        ? Number(a.totalScore.toFixed(1))
+        : computedNet;
     const maxPossible = Number(
       (Math.max(1, attCount + skipCount) * benchmark.posMarks).toFixed(1)
     );
@@ -933,9 +948,9 @@ export function computeDeepAnalyticsBundles(
   const mockAttempts = examRelevantAttempts.filter((a) => resolveScope(a) === "MOCK");
   const drillAttempts = examRelevantAttempts.filter((a) => resolveScope(a) === "DRILL");
 
-  const allBundle = buildScopeBundle(meta, examRelevantAttempts, benchmark, now);
-  const mockBundle = buildScopeBundle(meta, mockAttempts, benchmark, now);
-  const drillBundle = buildScopeBundle(meta, drillAttempts, benchmark, now);
+  const allBundle = buildScopeBundle(meta, examRelevantAttempts, benchmark, now, "ALL");
+  const mockBundle = buildScopeBundle(meta, mockAttempts, benchmark, now, "MOCK");
+  const drillBundle = buildScopeBundle(meta, drillAttempts, benchmark, now, "DRILL");
 
   return {
     success: true,

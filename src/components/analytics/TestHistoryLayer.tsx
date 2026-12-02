@@ -198,7 +198,11 @@ export default function TestHistoryLayer({
                       </td>
 
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        {isCleared ? (
+                        {att.mode !== "MOCK" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-white/[0.08]">
+                            <span>Practice ({att.percentage}%)</span>
+                          </span>
+                        ) : isCleared ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                             <ShieldCheck className="w-3 h-3 text-emerald-500" />
                             <span>Cleared</span>
@@ -206,7 +210,7 @@ export default function TestHistoryLayer({
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20">
                             <ShieldAlert className="w-3 h-3 text-rose-500" />
-                            <span>-{Math.abs(cutoffMarks - att.netScore)}m to Cutoff</span>
+                            <span>-{Number(Math.abs(cutoffMarks - att.netScore).toFixed(1))}m to Cutoff</span>
                           </span>
                         )}
                       </td>
@@ -249,7 +253,7 @@ export default function TestHistoryLayer({
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <Link
-                          href={`/results?sessionToken=${encodeURIComponent(att.id)}`}
+                          href={`/results?attemptId=${encodeURIComponent(att.id)}`}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.06] dark:hover:bg-white/10 text-zinc-900 dark:text-white text-xs font-semibold transition-all group-hover:border-zinc-300 dark:group-hover:border-white/20"
                         >
                           <span>Review</span>

@@ -132,25 +132,41 @@ export async function generatePersonalizedStudyPlan(params: {
 
   const maxPyqs = Math.max(...populated.map((c) => c._count.questions), 1);
 
-  // 2. Load student's past telemetry in this exam phase (0 LLM cost)
-  const attempts = await prisma.attempt.findMany({
-    where: {
-      userId: actor.userId,
-      telemetry: { some: { question: { examPhaseId } } },
-    },
-    select: {
-      createdAt: true,
-      telemetry: {
-        select: {
-          isCorrect: true,
-          studentAnswer: true,
-          question: { select: { chapterId: true } },
+  // 2. Load student's past telemetry + saved/mistake counts in this exam phase (0 LLM cost)
+  const [attempts, bookmarkCount, mistakeCount] = await Promise.all([
+    prisma.attempt.findMany({
+      where: {
+        userId: actor.userId,
+        telemetry: { some: { question: { examPhaseId } } },
+      },
+      select: {
+        createdAt: true,
+        telemetry: {
+          select: {
+            isCorrect: true,
+            studentAnswer: true,
+            question: { select: { chapterId: true } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 40,
-  });
+      orderBy: { createdAt: "desc" },
+      take: 40,
+    }),
+    prisma.bookmark.count({
+      where: {
+        userId: actor.userId,
+        question: { examPhaseId },
+      },
+    }),
+    prisma.telemetry.count({
+      where: {
+        attempt: { userId: actor.userId },
+        question: { examPhaseId },
+        isCorrect: false,
+        studentAnswer: { not: null },
+      },
+    }),
+  ]);
 
   const statsByChapter = new Map<
     string,
@@ -387,22 +403,41 @@ export async function generatePersonalizedStudyPlan(params: {
     // Beginner Day-7 Consolidation (when skipping full mocks in Week 1)
     if (skipMocks && day === 6) {
       const ch = orderedQueue[0];
+      const chAlt = orderedQueue[1 % orderedQueue.length];
       const rev1 = Math.round(intake.dailyMinutes * 0.5);
       const rev2 = intake.dailyMinutes - rev1;
 
-      plannedTasks.push({
-        dayOffset: day,
-        subjectName: ch.subjectName,
-        chapterId: ch.chapterId,
-        chapterName: ch.chapterName,
-        taskType: "REVISION",
-        title: "Week-1 Formula & Revision Vault Flashcards",
-        reason: "Beginner-friendly consolidation before full mocks",
-        priorityScore: 0.9,
-        allocatedMinutes: rev1,
-        questionCount: 15,
-        actionUrl: "/revision?tab=saved",
-      });
+      if (bookmarkCount > 0) {
+        plannedTasks.push({
+          dayOffset: day,
+          subjectName: ch.subjectName,
+          chapterId: ch.chapterId,
+          chapterName: ch.chapterName,
+          taskType: "REVISION",
+          title: "Week-1 Formula & Revision Vault Flashcards",
+          reason: "Beginner-friendly consolidation before full mocks",
+          priorityScore: 0.9,
+          allocatedMinutes: rev1,
+          questionCount: 15,
+          actionUrl: "/revision?tab=saved",
+        });
+      } else {
+        plannedTasks.push({
+          dayOffset: day,
+          subjectName: chAlt.subjectName,
+          chapterId: chAlt.chapterId,
+          chapterName: chAlt.chapterName,
+          taskType: "PRACTICE",
+          title: `Week-1 Consolidation Sprint (15 PYQs): ${chAlt.chapterName}`,
+          reason: "Build Week-1 PYQ confidence & bookmark key formulas",
+          priorityScore: chAlt.priorityScore,
+          allocatedMinutes: rev1,
+          questionCount: 15,
+          actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
+            chAlt.chapterId
+          )}&exam=${encodeURIComponent(examName)}&count=15`,
+        });
+      }
 
       plannedTasks.push({
         dayOffset: day,
@@ -417,7 +452,7 @@ export async function generatePersonalizedStudyPlan(params: {
         questionCount: 15,
         actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
           ch.chapterId
-        )}&exam=${encodeURIComponent(examName)}`,
+        )}&exam=${encodeURIComponent(examName)}&count=15`,
       });
       continue;
     }
@@ -462,7 +497,7 @@ export async function generatePersonalizedStudyPlan(params: {
         questionCount: qCount,
         actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
           ch.chapterId
-        )}&exam=${encodeURIComponent(examName)}`,
+        )}&exam=${encodeURIComponent(examName)}&count=${qCount}`,
       });
     } else {
       // 3-block personalized day (90m – 360m/day)
@@ -509,11 +544,11 @@ export async function generatePersonalizedStudyPlan(params: {
         questionCount: qCount1,
         actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
           ch1.chapterId
-        )}&exam=${encodeURIComponent(examName)}`,
+        )}&exam=${encodeURIComponent(examName)}&count=${qCount1}`,
       });
 
-      // Block 3 adapts directly to `primaryBlocker` on alternating days!
-      if (day % 2 === 1 && intake.primaryBlocker === "ACCURACY_TRAPS") {
+      // Block 3 adapts directly to `primaryBlocker` on alternating days (with empty-state protection)!
+      if (day % 2 === 1 && intake.primaryBlocker === "ACCURACY_TRAPS" && mistakeCount > 0) {
         plannedTasks.push({
           dayOffset: day,
           subjectName: ch2.subjectName,
@@ -527,7 +562,7 @@ export async function generatePersonalizedStudyPlan(params: {
           questionCount: 15,
           actionUrl: "/revision?tab=mistakes",
         });
-      } else if (day % 2 === 1 && intake.primaryBlocker === "RETENTION") {
+      } else if (day % 2 === 1 && intake.primaryBlocker === "RETENTION" && bookmarkCount > 0) {
         plannedTasks.push({
           dayOffset: day,
           subjectName: ch2.subjectName,
@@ -557,7 +592,7 @@ export async function generatePersonalizedStudyPlan(params: {
           questionCount: qCount2,
           actionUrl: `/exam?type=chapter&chapterId=${encodeURIComponent(
             ch2.chapterId
-          )}&exam=${encodeURIComponent(examName)}`,
+          )}&exam=${encodeURIComponent(examName)}&count=${qCount2}`,
         });
       }
     }
@@ -638,7 +673,10 @@ Keep it warm, specific, and plain text (no markdown headings).`,
     }
   }
 
-  // Encode compact profile tags inside examDate/aiSummary metadata cleanly (0 schema changes!)
+  // Encode compact profile tags inside aiSummary metadata cleanly (0 schema changes!)
+  const intakeMetaComment = `\n<!--INTAKE:${JSON.stringify(intake)}-->`;
+  const storedSummary = `${aiSummary}${intakeMetaComment}`;
+
   const createdPlan = await prisma.$transaction(async (tx) => {
     await tx.studyPlan.updateMany({
       where: {
@@ -656,7 +694,7 @@ Keep it warm, specific, and plain text (no markdown headings).`,
         dailyMinutes: intake.dailyMinutes,
         language: intake.language,
         status: "ACTIVE",
-        aiSummary,
+        aiSummary: storedSummary,
         tasks: {
           create: plannedTasks,
         },

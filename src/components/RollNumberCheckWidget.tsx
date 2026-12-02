@@ -8,6 +8,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Search,
   CheckCircle2,
@@ -69,8 +70,12 @@ export default function RollNumberCheckWidget({
 
   const shareQualification = (res: RollNumberCheckResult) => {
     const targetExam = res.examName || examName || "Official Exam";
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://prep-platform-gray.vercel.app";
     const text = encodeURIComponent(
-      `🎉 I am QUALIFIED for ${targetExam}!\n\nRoll Number: ${res.searchedRollNumber}\nCheck your result instantly on PrepPlatform:\nhttps://prepplatform.in/updates`
+      `🎉 I am QUALIFIED for ${targetExam}!\n\nRoll Number: ${res.searchedRollNumber}\nCheck your result instantly on PrepPlatform:\n${origin}/updates/${updateId}`
     );
     window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };
@@ -244,8 +249,8 @@ export default function RollNumberCheckWidget({
                   </button>
                 )}
 
-                <a
-                  href="/mock-test"
+                <Link
+                  href={`/library?exam=${encodeURIComponent(examName || "SSC CGL (Tier 1)")}`}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                     isDark
                       ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
@@ -255,7 +260,7 @@ export default function RollNumberCheckWidget({
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Practice Next Stage PYQs</span>
                   <ArrowRight className="w-3 h-3" />
-                </a>
+                </Link>
               </div>
             </div>
           </div>

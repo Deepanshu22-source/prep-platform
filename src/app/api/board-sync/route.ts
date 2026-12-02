@@ -12,10 +12,21 @@ interface SyncPayload {
 
 const SYNC_JOB_TYPE = "BOARD_SYNC";
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const MAX_PAYLOAD_BYTES = 1.5 * 1024 * 1024; // 1.5 MB hard cap to strictly protect 500 MB Supabase DB quota
+const MAX_BULK_IMAGES = 6;
+const VALID_TOKEN_REGEX = /^bsess_[a-z0-9]{4,32}$/i;
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const rawBodyText = await req.text();
+    if (Buffer.byteLength(rawBodyText, "utf8") > MAX_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        { error: "Payload exceeds 1.5 MB sync limit. Please upload compressed photos." },
+        { status: 413 }
+      );
+    }
+
+    const body = JSON.parse(rawBodyText);
     const { sessionToken, questionId, imageUrl, studentNotes, bulkImages } = body;
 
     if (!sessionToken || !questionId) {
@@ -24,6 +35,17 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (!VALID_TOKEN_REGEX.test(String(sessionToken))) {
+      return NextResponse.json(
+        { error: "Invalid board session token format." },
+        { status: 400 }
+      );
+    }
+
+    const safeBulkImages = Array.isArray(bulkImages)
+      ? bulkImages.slice(0, MAX_BULK_IMAGES)
+      : undefined;
 
     const key = `${String(sessionToken).slice(0, 128)}:${String(questionId).slice(0, 128)}`;
 
@@ -51,7 +73,7 @@ export async function POST(req: NextRequest) {
       imageUrl: imageUrl || prevPayload.imageUrl,
       studentNotes:
         studentNotes !== undefined ? studentNotes : prevPayload.studentNotes,
-      bulkImages: bulkImages || prevPayload.bulkImages,
+      bulkImages: safeBulkImages || prevPayload.bulkImages,
       uploadedAt: Date.now(),
     };
 

@@ -9,6 +9,8 @@ const VOICE_ENGINE_STORAGE_KEY = "pp_voice_engine_v1";
 let activeAudioElement: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let activeGenerationId = 0;
+// Retain references to active SpeechSynthesisUtterance objects so V8 GC never drops `onend`
+let activeBrowserUtterances: SpeechSynthesisUtterance[] = [];
 
 export function getSavedVoiceEngine(): VoiceEngineMode {
   if (typeof window === "undefined") return "sarvam_hd";
@@ -29,6 +31,7 @@ export function setSavedVoiceEngine(mode: VoiceEngineMode): void {
 
 export function stopActiveSpeech(): void {
   activeGenerationId += 1;
+  activeBrowserUtterances = [];
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
@@ -49,63 +52,118 @@ export function stopActiveSpeech(): void {
   }
 }
 
-function playBrowserUtterance(
+async function resolveBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return [];
+  }
+  const initial = window.speechSynthesis.getVoices?.() || [];
+  if (initial.length > 0) return initial;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve(window.speechSynthesis.getVoices?.() || []);
+    };
+    const timer = setTimeout(finish, 260);
+    window.speechSynthesis.addEventListener?.(
+      "voiceschanged",
+      () => {
+        clearTimeout(timer);
+        finish();
+      },
+      { once: true }
+    );
+  });
+}
+
+/**
+ * Plays browser TTS sentence-by-sentence (<150 chars per chunk) with GC-safe references,
+ * preventing Chrome's ~15-second long-utterance freeze so `onEnd` always fires reliably.
+ */
+async function playBrowserUtteranceQueue(
   text: string,
   langCode: string,
   pace: number,
   genId: number,
   onEnd?: () => void
-): void {
+): Promise<void> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     if (genId === activeGenerationId) onEnd?.();
     return;
   }
 
   try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = langCode || "en-IN";
-    utterance.rate = Math.min(Math.max(pace, 0.8), 1.5);
+    const voices = await resolveBrowserVoices();
+    if (genId !== activeGenerationId) return;
 
-    const voices = window.speechSynthesis.getVoices?.() || [];
     const exactVoice =
       voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ||
       voices.find((v) =>
         v.lang.toLowerCase().startsWith(langCode.split("-")[0].toLowerCase())
       ) ||
       voices.find((v) => v.lang.toLowerCase() === "en-in");
-    if (exactVoice) {
-      utterance.voice = exactVoice;
-    }
 
-    utterance.onend = () => {
-      if (genId === activeGenerationId) onEnd?.();
+    const chunks = text
+      .split(/(?<=[.!?।])\s+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const safeChunks = chunks.length > 0 ? chunks : [text];
+
+    window.speechSynthesis.cancel();
+    activeBrowserUtterances = [];
+
+    const speakIndex = (idx: number) => {
+      if (genId !== activeGenerationId) return;
+      if (idx >= safeChunks.length) {
+        activeBrowserUtterances = [];
+        onEnd?.();
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(safeChunks[idx]);
+      utterance.lang = langCode || "en-IN";
+      utterance.rate = Math.min(Math.max(pace, 0.8), 1.5);
+      if (exactVoice) utterance.voice = exactVoice;
+      activeBrowserUtterances.push(utterance);
+
+      utterance.onend = () => speakIndex(idx + 1);
+      utterance.onerror = () => speakIndex(idx + 1);
+      window.speechSynthesis.speak(utterance);
     };
-    utterance.onerror = () => {
-      if (genId === activeGenerationId) onEnd?.();
-    };
-    window.speechSynthesis.speak(utterance);
+
+    speakIndex(0);
   } catch {
     if (genId === activeGenerationId) onEnd?.();
   }
 }
 
 /**
- * Splits a response into [firstSentence, remainder] so Sarvam TTS can synthesize
- * Sentence 1 (~90 chars, ~250ms) and prefetch Sentence 2 in parallel—cutting
- * perceived time-to-first-audio in half just like ChatGPT Voice & Gemini Live.
+ * Splits a response into [firstSentence, remainder] ONLY at a LaTeX-safe sentence boundary
+ * (even number of `$` delimiters before split) so math expressions are never cut mid-formula.
  */
 function splitFirstSentenceForFastStart(raw: string): [string, string | null] {
   const cleaned = raw.trim();
   if (cleaned.length < 150) return [cleaned, null];
 
-  const match = cleaned.slice(0, 200).match(/^(.{35,170}?[.!?।])\s+([\s\S]+)$/);
-  if (!match) return [cleaned, null];
+  const regex = /[.!?।]\s+/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(cleaned)) !== null) {
+    const splitEnd = match.index + 1;
+    if (splitEnd < 35) continue;
+    if (splitEnd > 210) break;
 
-  const first = match[1].trim();
-  const rest = (match[2] + cleaned.slice(200)).trim();
-  if (!rest || rest.length < 15) return [cleaned, null];
-  return [first, rest.slice(0, 360)];
+    const candidateFirst = cleaned.slice(0, splitEnd).trim();
+    const dollarCount = (candidateFirst.match(/\$/g) || []).length;
+    if (dollarCount % 2 !== 0) continue; // Inside an inline/display math block — keep scanning!
+
+    const rest = cleaned.slice(match.index + match[0].length).trim();
+    if (!rest || rest.length < 15) return [cleaned, null];
+    return [candidateFirst, rest];
+  }
+
+  return [cleaned, null];
 }
 
 async function fetchTtsChunk(params: {
@@ -218,7 +276,7 @@ export async function speakVernacularText(params: {
         return { provider: "browser_fallback", cached: false };
       }
       params.onStart?.("browser_fallback");
-      playBrowserUtterance(
+      await playBrowserUtteranceQueue(
         fullData.spokenText || params.text,
         fullData.langCode || "en-IN",
         pace,
@@ -280,7 +338,7 @@ export async function speakVernacularText(params: {
       return { provider: "sarvam", cached: Boolean(firstData.cached) };
     }
 
-    // Fallback when SARVAM_API_KEY is not set: speak combined normalized text cleanly once
+    // Fallback when SARVAM_API_KEY is not set: normalize & play sentence-queued Web Speech
     const secondData = await secondPromise;
     if (myGenId !== activeGenerationId) {
       return { provider: "browser_fallback", cached: false };
@@ -293,7 +351,7 @@ export async function speakVernacularText(params: {
       .join(" ");
 
     params.onStart?.("browser_fallback");
-    playBrowserUtterance(
+    await playBrowserUtteranceQueue(
       combinedSpoken || params.text,
       firstData.langCode || "en-IN",
       pace,
@@ -304,7 +362,7 @@ export async function speakVernacularText(params: {
   } catch {
     if (myGenId === activeGenerationId) {
       params.onStart?.("browser_fallback");
-      playBrowserUtterance(
+      await playBrowserUtteranceQueue(
         params.text,
         "en-IN",
         pace,

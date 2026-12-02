@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { Difficulty } from "@prisma/client";
+import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
 import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 import { sortFullPaperQuestions } from "@/lib/examUtils";
 
@@ -86,15 +87,18 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
       return { success: false, error: "Exam phase name is required", questions: [], examName: "" };
     }
 
+    const resolvedPhase = await resolveExamPhaseRecord(examPhaseName);
     const effectiveName = ALIAS_MAP[examPhaseName] || examPhaseName;
-    const examPhase = await prisma.examPhase.findFirst({
-      where: {
-        OR: [
-          { name: { equals: effectiveName, mode: "insensitive" } },
-          { name: { contains: effectiveName, mode: "insensitive" } }
-        ]
-      }
-    });
+    const examPhase = resolvedPhase
+      ? await prisma.examPhase.findUnique({ where: { id: resolvedPhase.id } })
+      : await prisma.examPhase.findFirst({
+          where: {
+            OR: [
+              { name: { equals: effectiveName, mode: "insensitive" } },
+              { name: { contains: effectiveName, mode: "insensitive" } },
+            ],
+          },
+        });
 
     if (!examPhase) {
       return { success: false, error: `Exam phase not found: ${examPhaseName}`, questions: [], examName: "" };
@@ -102,7 +106,7 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
 
     // Build Prisma where clause
     const whereClause: any = {
-      examPhaseId: examPhase.id
+      examPhaseId: examPhase.id,
     };
 
     if (chapterIds && chapterIds.length > 0) {
@@ -122,25 +126,58 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
 
     const limit = Math.max(5, Math.min(100, questionCount));
 
-    // Fetch questions
-    let questions = await prisma.question.findMany({
-      where: whereClause,
-      include: {
-        chapter: true,
-        subject: true
-      },
-      take: limit * 2 // Overfetch slightly so we can randomize
-    });
+    // True stratified random sampling across the entire question bank (prevents repeating first 20 heap rows!)
+    const totalMatching = await prisma.question.count({ where: whereClause });
+    let questions: any[] = [];
 
-    // Fallback if strict filter yields too few questions
-    if (questions.length === 0) {
+    if (totalMatching > 0) {
+      if (!shuffle || totalMatching <= limit * 3) {
+        questions = await prisma.question.findMany({
+          where: whereClause,
+          include: { chapter: true, subject: true },
+          take: Math.min(totalMatching, limit * 3),
+        });
+      } else {
+        const slices = 4;
+        const perSlice = Math.ceil((limit * 2) / slices);
+        const bandSize = Math.floor(totalMatching / slices);
+        const slicePromises = Array.from({ length: slices }, (_, sIdx) => {
+          const bandStart = sIdx * bandSize;
+          const maxOffsetInBand = Math.max(0, bandSize - perSlice);
+          const randomSkip =
+            bandStart + Math.floor(Math.random() * (maxOffsetInBand + 1));
+          return prisma.question.findMany({
+            where: whereClause,
+            include: { chapter: true, subject: true },
+            skip: randomSkip,
+            take: perSlice,
+          });
+        });
+        const chunks = await Promise.all(slicePromises);
+        const seen = new Set<string>();
+        for (const chunk of chunks) {
+          for (const q of chunk) {
+            if (!seen.has(q.id)) {
+              seen.add(q.id);
+              questions.push(q);
+            }
+          }
+        }
+      }
+    }
+
+    // Relax ONLY year/difficulty (never silently discard selected chapters!) if strict filter matched 0
+    if (questions.length === 0 && (years?.length || (difficulty && difficulty !== "ALL"))) {
+      const relaxedWhere: any = {
+        examPhaseId: examPhase.id,
+        ...(chapterIds?.length ? { chapterId: { in: chapterIds } } : {}),
+        ...(subjectIds?.length ? { subjectId: { in: subjectIds } } : {}),
+        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+      };
       questions = await prisma.question.findMany({
-        where: { examPhaseId: examPhase.id, NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER },
-        include: {
-          chapter: true,
-          subject: true
-        },
-        take: limit
+        where: relaxedWhere,
+        include: { chapter: true, subject: true },
+        take: limit * 2,
       });
     }
 
@@ -159,21 +196,19 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
       finalQuestions = sortFullPaperQuestions(finalQuestions, examPhase.name);
     }
 
-    // Generate Human-friendly title
-    let titlePrefix = mode === "drill" ? "Custom Drill" : "Custom Mock";
+    // Preserve canonical examPhase.name in examTitle so official marking schemes (+4/-1, +2/-0.5, +1/-0.33, 0 neg) always resolve!
+    const titlePrefix = mode === "drill" ? "Custom Drill" : "Custom Mock";
     let scopeDesc = "";
 
     if (chapterIds && chapterIds.length === 1 && finalQuestions[0]?.chapter?.name) {
-      scopeDesc = `: ${finalQuestions[0].chapter.name}`;
+      scopeDesc = ` • ${finalQuestions[0].chapter.name}`;
     } else if (chapterIds && chapterIds.length > 1) {
-      scopeDesc = `: ${chapterIds.length} Chapters (${examPhase.name.split("(")[0].trim()})`;
+      scopeDesc = ` • ${chapterIds.length} Chapters`;
     } else if (subjectIds && subjectIds.length === 1 && finalQuestions[0]?.subject?.name) {
-      scopeDesc = `: ${finalQuestions[0].subject.name}`;
-    } else {
-      scopeDesc = `: ${examPhase.name.split("(")[0].trim()}`;
+      scopeDesc = ` • ${finalQuestions[0].subject.name}`;
     }
 
-    const examTitle = `${titlePrefix}${scopeDesc} (${finalQuestions.length} Qs)`;
+    const examTitle = `${examPhase.name} • ${titlePrefix}${scopeDesc} (${finalQuestions.length} Qs)`;
 
     return {
       success: true,

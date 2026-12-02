@@ -28,7 +28,8 @@ import { EXAM_CATEGORIES } from "@/components/SearchableDropdown";
 import { urlBase64ToUint8Array } from "@/lib/sentinel/web-push-formatter";
 
 export default function NotificationPreferencesSection() {
-  const { user, targetExam, setTargetExam } = useUser();
+  const { user, activeUserId, targetExam, setTargetExam } = useUser();
+  const resolvedActorId = user?.id || activeUserId;
   const [isPending, startTransition] = useTransition();
 
   const [targetExams, setTargetExams] = useState<string[]>([targetExam]);
@@ -85,7 +86,7 @@ export default function NotificationPreferencesSection() {
     startTransition(async () => {
       const examsToSave = overrides.targetExams ?? targetExams;
       const res = await saveStudentAlertPreferencesAction({
-        userId: user?.id || "anonymous-student",
+        userId: resolvedActorId || "guest-device",
         targetExams: examsToSave,
         notifyResults: overrides.notifyResults ?? notifyResults,
         notifyAdmitCards: overrides.notifyAdmitCards ?? notifyAdmitCards,
@@ -106,14 +107,14 @@ export default function NotificationPreferencesSection() {
         setErrorMessage(res.error || "Failed to save alert preferences.");
       }
     });
-  }, [user?.id, targetExams, targetExam, setTargetExam, notifyResults, notifyAdmitCards, notifyExamDates, notifyAnswerKeys, notifySyllabusChanges, inAppEnabled, pushEnabled, emailEnabled, emailAddress]);
+  }, [resolvedActorId, targetExams, targetExam, setTargetExam, notifyResults, notifyAdmitCards, notifyExamDates, notifyAnswerKeys, notifySyllabusChanges, inAppEnabled, pushEnabled, emailEnabled, emailAddress]);
 
-  // Hydrate preferences from database
+  // Hydrate preferences from database (scoped to user or isolated guest UUID)
   useEffect(() => {
-    if (!user?.id) return;
+    if (!resolvedActorId) return;
     let isMounted = true;
 
-    getStudentAlertPreferencesAction(user.id).then((res) => {
+    getStudentAlertPreferencesAction(resolvedActorId).then((res) => {
       if (isMounted && res.success && res.data) {
         const d = res.data;
         if (d.targetExams && d.targetExams.length > 0) {
@@ -136,7 +137,7 @@ export default function NotificationPreferencesSection() {
     return () => {
       isMounted = false;
     };
-  }, [user?.id, targetExam]);
+  }, [resolvedActorId, targetExam]);
 
   // Handle Push Toggle
   const handleTogglePush = async (enable: boolean) => {
