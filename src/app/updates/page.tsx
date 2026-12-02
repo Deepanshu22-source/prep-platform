@@ -87,24 +87,25 @@ export default async function LiveUpdatesPage() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             <Link
-              href="/"
-              className="text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+              href="/dashboard"
+              className="hidden sm:inline text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >
-              Home
+              Dashboard
             </Link>
             <Link
               href="/library"
-              className="text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+              className="hidden md:inline text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >
               Question Bank
             </Link>
             <Link
               href="/library?tab=full"
-              className="text-xs px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-xs"
+              className="text-xs px-2.5 sm:px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-xs whitespace-nowrap"
             >
-              Take Mock Test
+              <span className="sm:hidden">PYQ Mocks</span>
+              <span className="hidden sm:inline">Take Mock Test</span>
             </Link>
             <ThemeToggle />
           </div>

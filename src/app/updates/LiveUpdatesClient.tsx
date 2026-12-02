@@ -68,6 +68,11 @@ export default function LiveUpdatesClient({
   const [selectedType, setSelectedType] = useState("ALL");
   const [userGoalName, setUserGoalName] = useState<string | null>(null);
   const [hindiToggledMap, setHindiToggledMap] = useState<Record<string, boolean>>({});
+  const [hydratedNowMs, setHydratedNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setHydratedNowMs(Date.now());
+  }, []);
 
   // Detect active goal, search query (?q=), or category from URL or localStorage to provide goal-scoped feed
   useEffect(() => {
@@ -224,17 +229,20 @@ export default function LiveUpdatesClient({
   const formatRelativeTime = (dateInput: Date | string | null) => {
     if (!dateInput) return "Recently";
     const date = new Date(dateInput);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const utcDateStr = `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+    if (hydratedNowMs === null) return utcDateStr;
+
+    const diffMs = hydratedNowMs - date.getTime();
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);
 
-    if (diffMins < 1) return "Just now";
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffMins >= 0 && diffMins < 1) return "Just now";
+    if (diffMins >= 1 && diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours >= 1 && diffHours < 24) return `${diffHours}h ago`;
     if (diffDays === 1) return "Yesterday";
-    return date.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+    return utcDateStr;
   };
 
   const getTypeStyle = (type: string) => {

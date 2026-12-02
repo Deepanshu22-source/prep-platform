@@ -243,11 +243,11 @@ export default async function NoticeDetailPage({ params }: PageProps) {
             <span className="text-xs text-zinc-500 font-mono flex items-center gap-1 ml-auto">
               <Calendar className="w-3 h-3" />
               {update.publishedAt
-                ? new Date(update.publishedAt).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })
+                ? (() => {
+                    const d = new Date(update.publishedAt);
+                    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                    return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+                  })()
                 : "Live Update"}
             </span>
           </div>
