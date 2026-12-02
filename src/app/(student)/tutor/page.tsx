@@ -25,15 +25,37 @@ import {
   CalendarCheck,
   BarChart2,
   Pin,
+  Mic,
+  Volume2,
+  Square,
+  Check,
+  Globe,
+  ChevronDown,
+  Activity,
+  BellRing,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
+import {
+  DIALECT_TUTOR_LANGUAGES,
+  PRIMARY_TUTOR_LANGUAGES,
+  getLanguageConfig,
+  normalizeTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  getSavedVoiceEngine,
+  setSavedVoiceEngine,
+  speakVernacularText,
+  stopActiveSpeech,
+  type VoiceEngineMode,
+} from "@/lib/ai/speechClient";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
-type TutorLanguage = "English" | "Hindi" | "Hinglish";
+type VoiceComposerState = "idle" | "recording" | "transcribing";
 
 interface PyqCitation {
   id: string;
@@ -98,16 +120,6 @@ const MODE_OPTIONS: Array<{
   { id: "PRACTICE", label: "Quiz Me", icon: Target },
 ];
 
-const LANGUAGE_OPTIONS: Array<{
-  id: TutorLanguage;
-  shortLabel: string;
-  fullLabel: string;
-}> = [
-  { id: "English", shortLabel: "EN", fullLabel: "English" },
-  { id: "Hindi", shortLabel: "हिं", fullLabel: "हिंदी" },
-  { id: "Hinglish", shortLabel: "Hinglish", fullLabel: "Hinglish" },
-];
-
 const ISSUE_REASONS = [
   { id: "INCORRECT", label: "Wrong Answer" },
   { id: "POOR", label: "Unclear Steps" },
@@ -132,12 +144,23 @@ function TutorWorkspaceInner() {
     initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH"
   );
   const [language, setLanguage] = useState<TutorLanguage>("English");
+  const [dialectMenuOpen, setDialectMenuOpen] = useState(false);
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
+  const [autoSpeak, setAutoSpeak] = useState(false);
+
+  const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [speakingProvider, setSpeakingProvider] = useState<
+    "sarvam" | "browser_fallback" | null
+  >(null);
+  const [speechPace, setSpeechPace] = useState<1 | 1.2>(1);
+
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [pinnedQuestion, setPinnedQuestion] = useState<PinnedQuestionContext | null>(
-    null
-  );
+  const [pinnedQuestion, setPinnedQuestion] =
+    useState<PinnedQuestionContext | null>(null);
   const [loadingPinnedQuestion, setLoadingPinnedQuestion] = useState(
     Boolean(initialQuestionId)
   );
@@ -154,26 +177,138 @@ function TutorWorkspaceInner() {
   } | null>(null);
 
   const [openFlagMenuFor, setOpenFlagMenuFor] = useState<string | null>(null);
-  const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>(
+    {}
+  );
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const dialectMenuRef = useRef<HTMLDivElement | null>(null);
   const autoTriggeredKeyRef = useRef<string>("");
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const cancelRecordingRef = useRef(false);
+  const speechRecognitionRef = useRef<any>(null);
+
+  const activeLangConfig = getLanguageConfig(language);
+  const isDialectActive = activeLangConfig.isDialect;
 
   useEffect(() => {
     setMounted(true);
     try {
-      const savedLang = localStorage.getItem("pp_ai_lang") as TutorLanguage | null;
-      if (savedLang && ["English", "Hindi", "Hinglish"].includes(savedLang)) {
-        setLanguage(savedLang);
+      const savedLang = localStorage.getItem("pp_ai_lang");
+      if (savedLang) {
+        setLanguage(normalizeTutorLanguage(savedLang));
       }
+      const savedAutoSpeak = localStorage.getItem("pp_ai_autospeak");
+      if (savedAutoSpeak === "1") {
+        setAutoSpeak(true);
+      }
+      setVoiceEngine(getSavedVoiceEngine());
     } catch {}
+
+    return () => {
+      stopActiveSpeech();
+      cleanupRecordingHardware();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    function onDocClick(e: MouseEvent) {
+      if (
+        dialectMenuRef.current &&
+        !dialectMenuRef.current.contains(e.target as Node)
+      ) {
+        setDialectMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const cleanupRecordingHardware = () => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.abort();
+      } catch {}
+      speechRecognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    mediaRecorderRef.current = null;
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        try {
+          track.stop();
+        } catch {}
+      }
+      mediaStreamRef.current = null;
+    }
+  };
 
   const handleSelectLanguage = (lang: TutorLanguage) => {
     setLanguage(lang);
+    setDialectMenuOpen(false);
     try {
       localStorage.setItem("pp_ai_lang", lang);
     } catch {}
+  };
+
+  const handleToggleAutoSpeak = () => {
+    setAutoSpeak((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("pp_ai_autospeak", next ? "1" : "0");
+      } catch {}
+      if (!next) {
+        stopActiveSpeech();
+        setSpeakingMsgId(null);
+      }
+      return next;
+    });
+  };
+
+  const handleChangeVoiceEngine = (nextMode: VoiceEngineMode) => {
+    setVoiceEngine(nextMode);
+    setSavedVoiceEngine(nextMode);
+  };
+
+  const handleSpeakMessage = async (
+    msgId: string,
+    text: string,
+    overridePace?: 1 | 1.2
+  ) => {
+    if (speakingMsgId === msgId && !overridePace) {
+      stopActiveSpeech();
+      setSpeakingMsgId(null);
+      setSpeakingProvider(null);
+      return;
+    }
+
+    const usePace = overridePace ?? speechPace;
+    setSpeakingMsgId(msgId);
+    await speakVernacularText({
+      text,
+      language,
+      pace: usePace,
+      forceLocal: voiceEngine === "local_free",
+      guestId: activeUserId,
+      onStart: (prov) => setSpeakingProvider(prov),
+      onEnd: () => {
+        setSpeakingMsgId((curr) => (curr === msgId ? null : curr));
+        setSpeakingProvider(null);
+      },
+    });
   };
 
   // Load history, quota, AND optional ₹0 pinned PYQ doubt context in a single lightweight GET
@@ -226,9 +361,13 @@ function TutorWorkspaceInner() {
     const promptText = (opts.text ?? input).trim();
     const effectiveQuestionId = opts.questionId ?? pinnedQuestion?.id;
     const effectiveStudentAnswer =
-      opts.studentAnswer ?? (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
+      opts.studentAnswer ??
+      (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
 
     if ((!promptText && !effectiveQuestionId) || sending) return;
+
+    stopActiveSpeech();
+    setSpeakingMsgId(null);
 
     // ── ₹0 Client-Side Handoff to Canonical Surfaces (0 LLM cost, 0 quota burned!) ──
     if (!effectiveQuestionId && promptText) {
@@ -245,7 +384,7 @@ function TutorWorkspaceInner() {
             id: `a-handoff-${Date.now() + 1}`,
             role: "assistant",
             content:
-              language === "Hindi"
+              language === "Hindi" || language === "Bhojpuri"
                 ? `आपका **7-डे पर्सनलाइज़्ड स्टडी प्लान** हमारे समर्पित **Study Planner** में बनता है ताकि आपकी रोज़ाना की पढ़ाई के घंटे, कमज़ोर विषय और मॉक लक्ष्य साफ़ तरीके से सेट हों।`
                 : language === "Hinglish"
                 ? `Aapka **7-Day Personalized Study Plan** dedicated **Study Planner** mein banta hai jahan hum 1-by-1 aapke daily hours, weak subjects aur mock target set karte hain.`
@@ -345,7 +484,6 @@ function TutorWorkspaceInner() {
         setQuota(data.quota);
       }
 
-      // Closed-Loop Study Plan Auto-Completion when finishing an AI Tutor lesson from /study-plan
       if (initialPlanTaskId && activeUserId && !planTaskMarkedRef.current) {
         planTaskMarkedRef.current = true;
         fetch("/api/ai/study-plan", {
@@ -369,6 +507,7 @@ function TutorWorkspaceInner() {
       const displayWidgets: AgentWidgetPayload[] = Array.isArray(data.widgets)
         ? data.widgets
         : [];
+      const assistantMsgId = data.messageId || `assistant-${Date.now()}`;
 
       setMessages((prev) => {
         const updated = prev.map((m) =>
@@ -379,7 +518,7 @@ function TutorWorkspaceInner() {
         return [
           ...updated,
           {
-            id: data.messageId || `assistant-${Date.now()}`,
+            id: assistantMsgId,
             role: "assistant",
             content: data.answer,
             sources: Array.isArray(data.sources) ? data.sources : [],
@@ -390,6 +529,10 @@ function TutorWorkspaceInner() {
           },
         ];
       });
+
+      if (autoSpeak && data.answer) {
+        handleSpeakMessage(assistantMsgId, data.answer);
+      }
 
       if (activeUserId) {
         fetch(`/api/ai/tutor?guestId=${encodeURIComponent(activeUserId)}`, {
@@ -411,7 +554,255 @@ function TutorWorkspaceInner() {
     }
   };
 
-  // Auto-trigger ONLY for explicit topic lessons from /study-plan or /analytics (NOT for ?questionId=, which preloads at ₹0!)
+  // ── VOICE RECORDING STATE MACHINE (MediaRecorder -> Sarvam Saaras + ₹0 Browser Speech Option) ──
+  const handleStartVoiceRecording = async () => {
+    if (sending || voiceState !== "idle") return;
+    setErrorMsg(null);
+    stopActiveSpeech();
+    setSpeakingMsgId(null);
+
+    // Tier-3 ₹0 Local Browser SpeechRecognition when user explicitly chose "₹0 Local" engine
+    const SpeechRecCtor =
+      typeof window !== "undefined"
+        ? (window as any).SpeechRecognition ||
+          (window as any).webkitSpeechRecognition
+        : null;
+
+    if (voiceEngine === "local_free" && SpeechRecCtor) {
+      try {
+        const recognition = new SpeechRecCtor();
+        speechRecognitionRef.current = recognition;
+        recognition.lang = activeLangConfig.webSpeechLang;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+
+        let finalTranscript = "";
+        setRecordingSeconds(0);
+        setVoiceState("recording");
+        recordTimerRef.current = setInterval(() => {
+          setRecordingSeconds((s) => {
+            if (s >= 24) {
+              try {
+                recognition.stop();
+              } catch {}
+              return 25;
+            }
+            return s + 1;
+          });
+        }, 1000);
+
+        recognition.onresult = (event: any) => {
+          let combined = "";
+          for (let i = 0; i < event.results.length; i++) {
+            combined += event.results[i][0].transcript + " ";
+          }
+          finalTranscript = combined.trim();
+        };
+
+        recognition.onerror = () => {
+          cleanupRecordingHardware();
+          setVoiceState("idle");
+          setErrorMsg(
+            "Browser voice dictation wasn't available—switch Voice Engine to Sarvam HD or allow microphone access."
+          );
+        };
+
+        recognition.onend = () => {
+          if (recordTimerRef.current) {
+            clearInterval(recordTimerRef.current);
+            recordTimerRef.current = null;
+          }
+          speechRecognitionRef.current = null;
+          if (cancelRecordingRef.current) {
+            cancelRecordingRef.current = false;
+            setVoiceState("idle");
+            return;
+          }
+          setVoiceState("idle");
+          if (finalTranscript) {
+            if (autoSpeak) {
+              sendTutorQuery({ text: finalTranscript });
+            } else {
+              setInput((prev) =>
+                prev ? `${prev} ${finalTranscript}`.trim() : finalTranscript
+              );
+            }
+          }
+        };
+
+        cancelRecordingRef.current = false;
+        recognition.start();
+        return;
+      } catch {
+        // Fall through to standard MediaRecorder -> /api/ai/speech/stt
+      }
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setErrorMsg("Microphone recording is not supported on this browser.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      cancelRecordingRef.current = false;
+
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      const supportedMime =
+        candidates.find((c) => {
+          try {
+            return MediaRecorder.isTypeSupported(c);
+          } catch {
+            return false;
+          }
+        }) || "";
+
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (recordTimerRef.current) {
+          clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        if (mediaStreamRef.current) {
+          for (const t of mediaStreamRef.current.getTracks()) {
+            try {
+              t.stop();
+            } catch {}
+          }
+          mediaStreamRef.current = null;
+        }
+
+        if (cancelRecordingRef.current) {
+          cancelRecordingRef.current = false;
+          audioChunksRef.current = [];
+          setVoiceState("idle");
+          return;
+        }
+
+        const finalMime = recorder.mimeType || supportedMime || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type: finalMime });
+        audioChunksRef.current = [];
+
+        if (blob.size < 200) {
+          setVoiceState("idle");
+          setErrorMsg("Recording was too short. Hold or speak for at least 1 second.");
+          return;
+        }
+
+        setVoiceState("transcribing");
+        try {
+          const fd = new FormData();
+          const ext = finalMime.includes("mp4") ? "m4a" : "webm";
+          fd.append("audio", blob, `doubt.${ext}`);
+          fd.append("language", language);
+          if (activeUserId) fd.append("guestId", activeUserId);
+
+          const sttRes = await fetch("/api/ai/speech/stt", {
+            method: "POST",
+            headers: activeUserId ? { "x-guest-uid": activeUserId } : undefined,
+            body: fd,
+          });
+          const sttData = await sttRes.json();
+          setVoiceState("idle");
+
+          if (!sttRes.ok || !sttData?.success || !sttData.transcript) {
+            setErrorMsg(
+              sttData?.error || "Could not transcribe voice clearly. Please try again."
+            );
+            return;
+          }
+
+          const cleanText = String(sttData.transcript).trim();
+          if (autoSpeak) {
+            sendTutorQuery({ text: cleanText });
+          } else {
+            setInput((prev) =>
+              prev ? `${prev} ${cleanText}`.trim() : cleanText
+            );
+          }
+        } catch {
+          setVoiceState("idle");
+          setErrorMsg("Voice upload failed. Check connection or type your doubt.");
+        }
+      };
+
+      setRecordingSeconds(0);
+      setVoiceState("recording");
+      recorder.start();
+
+      recordTimerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => {
+          if (s >= 24) {
+            if (
+              mediaRecorderRef.current &&
+              mediaRecorderRef.current.state === "recording"
+            ) {
+              try {
+                mediaRecorderRef.current.stop();
+              } catch {}
+            }
+            return 25;
+          }
+          return s + 1;
+        });
+      }, 1000);
+    } catch {
+      cleanupRecordingHardware();
+      setVoiceState("idle");
+      setErrorMsg(
+        "Microphone permission was denied. Allow mic access in browser settings to speak."
+      );
+    }
+  };
+
+  const handleFinishVoiceRecording = () => {
+    cancelRecordingRef.current = false;
+    if (speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.stop();
+      } catch {}
+      return;
+    }
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state === "recording"
+    ) {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    } else {
+      setVoiceState("idle");
+    }
+  };
+
+  const handleCancelVoiceRecording = () => {
+    cancelRecordingRef.current = true;
+    cleanupRecordingHardware();
+    setVoiceState("idle");
+  };
+
+  // Auto-trigger ONLY for explicit topic lessons from /study-plan or /analytics
   useEffect(() => {
     if (!activeUserId || initialQuestionId || !initialTopic) return;
     const key = `topic::${initialTopic}`;
@@ -435,6 +826,8 @@ function TutorWorkspaceInner() {
     setHistoryOpen(false);
     setErrorMsg(null);
     setPinnedQuestion(null);
+    stopActiveSpeech();
+    setSpeakingMsgId(null);
     try {
       const res = await fetch(
         `/api/ai/tutor?conversationId=${encodeURIComponent(
@@ -446,8 +839,8 @@ function TutorWorkspaceInner() {
       if (data.success && data.conversation) {
         setConversationId(data.conversation.id);
         setMode(data.conversation.mode === "PRACTICE" ? "PRACTICE" : "TEACH");
-        if (["English", "Hindi", "Hinglish"].includes(data.conversation.language)) {
-          setLanguage(data.conversation.language as TutorLanguage);
+        if (data.conversation.language) {
+          setLanguage(normalizeTutorLanguage(data.conversation.language));
         }
         setMessages(
           (data.messages || []).map((m: any) => ({
@@ -468,6 +861,8 @@ function TutorWorkspaceInner() {
   };
 
   const handleNewChat = () => {
+    stopActiveSpeech();
+    setSpeakingMsgId(null);
     setConversationId(null);
     setMessages([]);
     setErrorMsg(null);
@@ -522,14 +917,14 @@ function TutorWorkspaceInner() {
             prompt: `Explain Time, Speed & Distance ratios with a 30-second exam shortcut and 1 official ${targetExam} PYQ`,
           },
           {
-            badge: "🛡️ Trap Fix",
-            label: "Eliminate option traps & negative marks",
-            prompt: `Show me how toppers spot option traps and avoid negative marks in ${targetExam} PYQs`,
+            badge: "🇮🇳 Vernacular",
+            label: "चक्रवृद्धि ब्याज की 30-सेकंड PYQ ट्रिक समझाओ",
+            prompt: `मुझे ${targetExam} के चक्रवृद्धि ब्याज (Compound Interest) की 30-सेकंड PYQ शॉर्टकट ट्रिक उदाहरण सहित समझाओ`,
           },
           {
-            badge: "🇮🇳 हिंदी",
-            label: "महत्वपूर्ण सूत्र और PYQ शॉर्टकट समझाओ",
-            prompt: `मुझे ${targetExam} के महत्वपूर्ण सूत्र और 30-सेकंड PYQ शॉर्टकट ट्रिक सरल हिंदी में समझाओ`,
+            badge: "🏛️ Official",
+            label: `Check ${targetExam} admit card & official exam circulars`,
+            prompt: `Check official admit card, exam date, and government notification updates for ${targetExam}`,
           },
         ];
 
@@ -562,74 +957,11 @@ function TutorWorkspaceInner() {
     : [];
 
   return (
-    <div className="h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.25rem)] w-full max-w-6xl mx-auto flex lg:gap-4 overflow-hidden">
-      {/* ── DESKTOP HISTORY SIDEBAR (lg+) ── */}
-      <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col rounded-2xl bg-zinc-50/90 dark:bg-[#10121C] border border-zinc-200/80 dark:border-white/[0.08] p-3.5 h-full">
-        <button
-          type="button"
-          onClick={handleNewChat}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer active:scale-[0.98]"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Doubt</span>
-        </button>
-
-        <div className="mt-4 mb-2 px-1 flex items-center justify-between">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            Recent Threads
-          </span>
-          <span className="text-[10px] font-mono text-zinc-400">
-            {conversations.length}
-          </span>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5">
-          {conversations.length === 0 ? (
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 px-2 py-6 text-center leading-relaxed">
-              Your saved PYQ doubt sessions will appear here.
-            </div>
-          ) : (
-            conversations.map((c) => {
-              const active = c.id === conversationId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleLoadConversation(c.id)}
-                  className={`w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
-                    active
-                      ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
-                      : "bg-transparent border-transparent hover:bg-zinc-200/60 dark:hover:bg-white/[0.05] text-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  <p className="text-xs font-semibold truncate">{c.title}</p>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono text-zinc-400">
-                    <span className="truncate">
-                      {c.mode === "PRACTICE" ? "Quiz" : "Doubt"}
-                    </span>
-                    <span>•</span>
-                    <span>{c.language}</span>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-
-        {quota && (
-          <div className="pt-3 mt-2 border-t border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-            <span>Daily Quota</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">
-              {quota.remaining}/{quota.dailyLimit} left
-            </span>
-          </div>
-        )}
-      </aside>
-
-      {/* ── EDGE-TO-EDGE MOBILE / CLEAN CARD DESKTOP CHAT CANVAS ── */}
+    <div className="h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.25rem)] w-full max-w-4xl mx-auto flex overflow-hidden">
+      {/* ── UNIFIED SINGLE-PANE CHAT WORKSPACE (100% MOBILE & DESKTOP PARITY) ── */}
       <section className="flex-1 min-h-0 h-full flex flex-col bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] lg:rounded-2xl lg:border lg:border-zinc-200/80 lg:dark:border-white/[0.08] overflow-hidden">
-        {/* 1. Single Slim Top Sub-Bar */}
-        <div className="shrink-0 h-11 px-3 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
+        {/* 1. Single Slim Top Sub-Bar (Zero Overflow on 360px) */}
+        <div className="shrink-0 h-11 px-2.5 sm:px-5 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             {initialQuestionId || initialTopic ? (
               <button
@@ -645,38 +977,43 @@ function TutorWorkspaceInner() {
                 type="button"
                 onClick={() => setHistoryOpen(true)}
                 aria-label="Open chat history"
-                className="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                title="Saved Doubt Threads"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
               >
                 <History className="w-4 h-4" />
               </button>
             )}
 
-            <h1 className="text-[15px] font-bold tracking-tight text-zinc-900 dark:text-white whitespace-nowrap">
+            <h1 className="text-[14px] sm:text-[15px] font-bold tracking-tight text-zinc-900 dark:text-white whitespace-nowrap">
               AI Tutor
             </h1>
 
             {planTaskCompleted ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                 <CheckCircle2 className="w-3 h-3" />
                 <span>Plan Block ✓</span>
               </span>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                Doubt Solver &amp; PYQ Coach
+              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                Voice &amp; PYQ Agent
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="flex items-center bg-zinc-100 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
-              {LANGUAGE_OPTIONS.map((lang) => {
+          {/* Progressive 7-Language Selector + New Chat */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div
+              ref={dialectMenuRef}
+              className="relative flex items-center bg-zinc-100 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]"
+            >
+              {PRIMARY_TUTOR_LANGUAGES.map((lang) => {
                 const active = language === lang.id;
                 return (
                   <button
                     key={lang.id}
                     type="button"
                     onClick={() => handleSelectLanguage(lang.id)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] transition-all cursor-pointer ${
+                    className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[11px] transition-all cursor-pointer whitespace-nowrap ${
                       active
                         ? "bg-white dark:bg-emerald-500 text-zinc-950 dark:text-zinc-950 font-bold shadow-2xs"
                         : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
@@ -687,6 +1024,84 @@ function TutorWorkspaceInner() {
                   </button>
                 );
               })}
+
+              {/* Regional Dialect & Voice Engine Popover Trigger */}
+              <button
+                type="button"
+                onClick={() => setDialectMenuOpen((p) => !p)}
+                aria-label="Regional Indian languages and voice settings"
+                className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-md text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+                  isDialectActive
+                    ? "bg-white dark:bg-emerald-500 text-zinc-950 dark:text-zinc-950 font-bold shadow-2xs"
+                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
+                }`}
+              >
+                <Globe className="w-3 h-3 shrink-0" />
+                {isDialectActive ? (
+                  <span>{activeLangConfig.shortLabel}</span>
+                ) : (
+                  <span className="hidden sm:inline">भाषा</span>
+                )}
+                <ChevronDown className="w-2.5 h-2.5 opacity-70 shrink-0" />
+              </button>
+
+              {dialectMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-56 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2 z-50 space-y-2">
+                  <div className="px-2 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
+                    Regional Dialects (Bharat)
+                  </div>
+                  <div className="space-y-0.5">
+                    {DIALECT_TUTOR_LANGUAGES.map((d) => {
+                      const active = language === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => handleSelectLanguage(d.id)}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                            active
+                              ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold"
+                              : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          <span>{d.fullLabel}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-1.5 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-1.5">
+                    <div className="px-2 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
+                      Voice Engine
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05]">
+                      <button
+                        type="button"
+                        onClick={() => handleChangeVoiceEngine("sarvam_hd")}
+                        className={`py-1 px-2 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                          voiceEngine === "sarvam_hd"
+                            ? "bg-white dark:bg-emerald-500 text-zinc-950 shadow-2xs"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      >
+                        Sarvam HD
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeVoiceEngine("local_free")}
+                        className={`py-1 px-2 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                          voiceEngine === "local_free"
+                            ? "bg-white dark:bg-emerald-500 text-zinc-950 shadow-2xs"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      >
+                        ₹0 Local
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
@@ -694,9 +1109,10 @@ function TutorWorkspaceInner() {
               onClick={handleNewChat}
               aria-label="Start new chat"
               title="New Doubt"
-              className="lg:hidden w-8 h-8 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+              className="w-8 h-8 sm:w-auto sm:px-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center gap-1 hover:opacity-90 transition-opacity cursor-pointer shrink-0 text-xs font-bold"
             >
               <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">New</span>
             </button>
           </div>
         </div>
@@ -707,7 +1123,8 @@ function TutorWorkspaceInner() {
             <div className="flex items-center gap-1.5 min-w-0">
               <Pin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                {pinnedQuestion.exam} ({pinnedQuestion.year}) • {pinnedQuestion.chapter}
+                {pinnedQuestion.exam} ({pinnedQuestion.year}) •{" "}
+                {pinnedQuestion.chapter}
               </span>
             </div>
             <button
@@ -721,7 +1138,7 @@ function TutorWorkspaceInner() {
         )}
 
         {/* 2. Scrollable Conversation / ₹0 Preloaded PYQ Doubt Context / Minimalist Empty State */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 py-4">
           {messages.length === 0 && !sending ? (
             loadingPinnedQuestion ? (
               <div className="min-h-full flex items-center justify-center text-xs text-zinc-500 gap-2">
@@ -763,7 +1180,7 @@ function TutorWorkspaceInner() {
                     Which step or option confused you?
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Tap a focused prompt below or type your exact doubt — zero quota is used until you ask.
+                    Tap a focused prompt below, type, or tap the mic — zero quota is used until you ask.
                   </p>
                 </div>
 
@@ -802,7 +1219,11 @@ function TutorWorkspaceInner() {
                     What should we solve?
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Official PYQ-grounded doubt solver &amp; quiz coach for{" "}
+                    Speak or type in{" "}
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {activeLangConfig.nativeName}
+                    </span>{" "}
+                    • PYQ-grounded coach for{" "}
                     <span className="font-semibold text-zinc-700 dark:text-zinc-200">
                       {targetExam}
                     </span>
@@ -844,8 +1265,10 @@ function TutorWorkspaceInner() {
                   );
                 }
 
-                const hasSources = Array.isArray(msg.sources) && msg.sources.length > 0;
+                const hasSources =
+                  Array.isArray(msg.sources) && msg.sources.length > 0;
                 const isSourcesOpen = Boolean(expandedSources[msg.id]);
+                const isThisSpeaking = speakingMsgId === msg.id;
 
                 return (
                   <div
@@ -876,7 +1299,8 @@ function TutorWorkspaceInner() {
                             {isSourcesOpen ? "▲" : "▾"}
                           </span>
                         </button>
-                      ) : !msg.handoffCta ? (
+                      ) : !msg.handoffCta &&
+                        !(Array.isArray(msg.widgets) && msg.widgets.length > 0) ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25">
                           <AlertTriangle className="w-3 h-3" />
                           <span>Concept Mode</span>
@@ -932,7 +1356,9 @@ function TutorWorkspaceInner() {
                                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                                   {src.year}
                                 </span>
-                                <span className="truncate max-w-[160px]">{src.chapter}</span>
+                                <span className="truncate max-w-[160px]">
+                                  {src.chapter}
+                                </span>
                                 <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
                               </Link>
                             ))}
@@ -948,11 +1374,12 @@ function TutorWorkspaceInner() {
                                   <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
                                     PYQ #{sIdx + 1} • {src.year} • {src.chapter}
                                   </span>
-                                  {src.correctAnswer && src.correctAnswer.length <= 12 && (
-                                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                                      Key: {src.correctAnswer}
-                                    </span>
-                                  )}
+                                  {src.correctAnswer &&
+                                    src.correctAnswer.length <= 12 && (
+                                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                        Key: {src.correctAnswer}
+                                      </span>
+                                    )}
                                 </div>
                                 <div className="text-xs text-zinc-700 dark:text-zinc-300 line-clamp-3">
                                   <MathText content={src.text} />
@@ -975,9 +1402,51 @@ function TutorWorkspaceInner() {
                       </div>
                     )}
 
+                    {/* Per-Message Vernacular Voice Bar + Feedback + Follow-up */}
                     {!msg.handoffCta && (
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="flex items-center gap-1">
+                      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSpeakMessage(msg.id, msg.content)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                              isThisSpeaking
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                                : "bg-zinc-100 dark:bg-white/[0.05] border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300 hover:border-emerald-500/35"
+                            }`}
+                          >
+                            {isThisSpeaking ? (
+                              <>
+                                <Square className="w-3 h-3 fill-current" />
+                                <span>Stop</span>
+                                {speakingProvider === "sarvam" && (
+                                  <span className="text-[9px] font-mono uppercase px-1 rounded bg-emerald-500/20">
+                                    HD
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>Listen</span>
+                              </>
+                            )}
+                          </button>
+
+                          {isThisSpeaking && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextPace: 1 | 1.2 = speechPace === 1 ? 1.2 : 1;
+                                setSpeechPace(nextPace);
+                                handleSpeakMessage(msg.id, msg.content, nextPace);
+                              }}
+                              className="px-2 py-1 rounded-full text-[10px] font-mono font-bold bg-zinc-100 dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                            >
+                              {speechPace}x
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleFeedback(msg.id, "HELPFUL")}
@@ -1068,16 +1537,19 @@ function TutorWorkspaceInner() {
           )}
         </div>
 
-        {/* 3. Always-Visible Docked Bottom Composer (2 Clean Modes: Learn / Doubt | Quiz Me) */}
+        {/* 3. Always-Visible Voice-First Docked Bottom Composer */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            sendTutorQuery({});
+            if (voiceState === "idle") {
+              sendTutorQuery({});
+            }
           }}
           className="shrink-0 px-3 sm:px-5 pt-2 pb-2.5 bg-white dark:bg-[#060813] lg:dark:bg-[#10121C] border-t border-black/[0.06] dark:border-white/[0.06]"
         >
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5">
+          {/* Mode Strip + Auto-Speak Toggle + Quota */}
+          <div className="flex items-center justify-between gap-1.5 mb-2">
+            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
               {MODE_OPTIONS.map((m) => {
                 const Icon = m.icon;
                 const active = mode === m.id;
@@ -1086,7 +1558,7 @@ function TutorWorkspaceInner() {
                     key={m.id}
                     type="button"
                     onClick={() => setMode(m.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
                       active
                         ? "bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold"
                         : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
@@ -1097,54 +1569,134 @@ function TutorWorkspaceInner() {
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() =>
+                  sendTutorQuery({
+                    text: `Check official admit card, exam date, and government notification updates for ${targetExam}`,
+                  })
+                }
+                disabled={sending}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] border bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium transition-all cursor-pointer whitespace-nowrap"
+              >
+                <BellRing className="w-3 h-3 text-amber-500 shrink-0" />
+                <span>Exam Alerts</span>
+              </button>
             </div>
 
-            {quota && (
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
-                {quota.remaining}/{quota.dailyLimit} left
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleAutoSpeak}
+                title="Hands-free Speech-to-Speech loop: automatically speaks new AI answers aloud"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
+                  autoSpeak
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                    : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                <Volume2 className="w-3 h-3 shrink-0" />
+                <span>Auto</span>
+                <span className="hidden sm:inline">{autoSpeak ? "ON" : "OFF"}</span>
+              </button>
+
+              {quota && (
+                <span className="hidden xs:inline text-[10px] font-mono text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                  {quota.remaining}/{quota.dailyLimit}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-4 pr-1.5 py-1.5 flex items-end gap-2 transition-colors">
-            <textarea
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendTutorQuery({});
+          {/* Progressive 3-State Composer Pill */}
+          {voiceState === "recording" ? (
+            <div className="rounded-[24px] bg-rose-500/[0.08] dark:bg-rose-500/[0.12] border border-rose-500/40 pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                <span className="text-xs font-mono font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                  0:{String(recordingSeconds).padStart(2, "0")}
+                </span>
+                <span className="text-xs text-zinc-700 dark:text-zinc-200 truncate">
+                  {activeLangConfig.listeningLabel}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCancelVoiceRecording}
+                  aria-label="Cancel voice recording"
+                  className="w-8 h-8 rounded-full bg-white/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center hover:bg-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFinishVoiceRecording}
+                  aria-label="Finish and transcribe voice"
+                  className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center hover:bg-emerald-400 transition-colors cursor-pointer"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+          ) : voiceState === "transcribing" ? (
+            <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-emerald-500/35 px-4 py-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200">
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
+              <span className="truncate">
+                Transcribing {activeLangConfig.nativeName} voice...
+              </span>
+            </div>
+          ) : (
+            <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-3.5 pr-1.5 py-1.5 flex items-end gap-1.5 transition-colors">
+              <textarea
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendTutorQuery({});
+                  }
+                }}
+                placeholder={
+                  pinnedQuestion
+                    ? "Ask your specific doubt on this PYQ..."
+                    : activeLangConfig.placeholder
                 }
-              }}
-              placeholder={
-                pinnedQuestion
-                  ? "Ask your specific doubt on this PYQ..."
-                  : language === "Hindi"
-                  ? "कोई भी टॉपिक या PYQ डाउट पूछें..."
-                  : language === "Hinglish"
-                  ? "Koi bhi topic ya PYQ doubt pucho..."
-                  : "Ask any topic or PYQ doubt..."
-              }
-              className="flex-1 bg-transparent resize-none max-h-28 py-1 text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
-            />
-            <button
-              type="submit"
-              disabled={sending || !input.trim()}
-              aria-label="Send message"
-              className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
-            >
-              <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-            </button>
-          </div>
+                className="flex-1 min-w-0 bg-transparent resize-none max-h-28 py-1 text-[14px] sm:text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
+              />
+
+              <button
+                type="button"
+                onClick={handleStartVoiceRecording}
+                disabled={sending}
+                aria-label={`Speak doubt in ${activeLangConfig.fullLabel}`}
+                title={`Speak in ${activeLangConfig.fullLabel}`}
+                className="w-8 h-8 rounded-full bg-white dark:bg-white/[0.08] hover:bg-emerald-500/15 text-zinc-700 dark:text-zinc-200 border border-black/[0.06] dark:border-white/[0.08] disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                aria-label="Send message"
+                className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+              >
+                <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+          )}
         </form>
       </section>
 
-      {/* ── PORTALED FULL-HEIGHT MOBILE HISTORY DRAWER ── */}
+      {/* ── PORTALED SLIDE-OVER HISTORY DRAWER (SHARED ON MOBILE & DESKTOP) ── */}
       {mounted &&
         historyOpen &&
         createPortal(
-          <div className="lg:hidden fixed inset-0 z-[100] flex">
+          <div className="fixed inset-0 z-[100] flex">
             <div
               onClick={() => setHistoryOpen(false)}
               className="fixed inset-0 bg-black/55 backdrop-blur-xs"
@@ -1192,7 +1744,7 @@ function TutorWorkspaceInner() {
                       className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
                         c.id === conversationId
                           ? "bg-emerald-500/12 border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
-                          : "border-zinc-200/70 dark:border-white/[0.06] text-zinc-700 dark:text-zinc-300"
+                          : "border-zinc-200/70 dark:border-white/[0.06] text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100/70 dark:hover:bg-white/[0.04]"
                       }`}
                     >
                       <p className="text-xs font-semibold truncate">{c.title}</p>
@@ -1202,6 +1754,28 @@ function TutorWorkspaceInner() {
                     </button>
                   ))
                 )}
+              </div>
+
+              <div className="pt-3 mt-2 border-t border-zinc-200 dark:border-white/10 space-y-2">
+                {quota && (
+                  <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                    <span>Daily AI Quota</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      {quota.remaining}/{quota.dailyLimit} left
+                    </span>
+                  </div>
+                )}
+                <Link
+                  href="/ai-evals"
+                  onClick={() => setHistoryOpen(false)}
+                  className="w-full py-2 px-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05] hover:bg-emerald-500/12 border border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Live AI Evals &amp; Cost</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 opacity-70" />
+                </Link>
               </div>
             </aside>
           </div>,

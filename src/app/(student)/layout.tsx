@@ -171,7 +171,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                   title="Launch 10-Question Daily Mixed PYQ Sprint"
                 >
                   <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                  <span className="hidden xs:inline">10Q Sprint</span>
+                  <span className="hidden sm:inline">10Q Sprint</span>
                 </Link>
 
                 <ThemeToggle variant="toggle" />
@@ -184,7 +184,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         {isExamPage ? (
           <div className="flex-1 w-full">{children}</div>
         ) : isTutorPage ? (
-          <main className="flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto px-0 lg:px-8 pt-0 lg:pt-4 pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-5 overflow-hidden">
+          <main className="flex-1 min-h-0 flex flex-col w-full max-w-5xl mx-auto px-0 lg:px-6 pt-0 lg:pt-4 pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-5 overflow-hidden">
             <div className="flex-1 min-h-0 flex flex-col w-full">{children}</div>
           </main>
         ) : (

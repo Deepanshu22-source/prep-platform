@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { GeminiTurnMessage } from "@/lib/ai/geminiClient";
+import { normalizeTutorLanguage, type TutorLanguage } from "@/lib/ai/indicLanguages";
 import { runBoundedTutorAgent } from "@/lib/ai/tutorAgent";
 import {
   checkAiQuota,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/ai/usageGuard";
 
 export type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
-export type TutorLanguage = "English" | "Hindi" | "Hinglish";
+export type { TutorLanguage };
 
 function unpackStoredSources(raw: any) {
   if (Array.isArray(raw)) {
@@ -174,11 +175,7 @@ export async function POST(req: Request) {
     const mode: TutorMode = ["TEACH", "EXPLAIN_PYQ", "PRACTICE"].includes(body.mode)
       ? body.mode
       : "TEACH";
-    const language: TutorLanguage = ["English", "Hindi", "Hinglish"].includes(
-      body.language
-    )
-      ? body.language
-      : "English";
+    const language: TutorLanguage = normalizeTutorLanguage(body.language);
     const targetExam = String(body.targetExam || "SSC CGL (Tier 1)").trim();
     const conversationId = body.conversationId
       ? String(body.conversationId).trim()

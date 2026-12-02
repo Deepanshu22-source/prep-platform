@@ -2,7 +2,13 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/utils/supabase/server";
 
-export type AiEndpointType = "TUTOR" | "EXPLAIN_PYQ" | "ANALYST" | "STUDY_PLAN";
+export type AiEndpointType =
+  | "TUTOR"
+  | "EXPLAIN_PYQ"
+  | "ANALYST"
+  | "STUDY_PLAN"
+  | "SARVAM_STT"
+  | "SARVAM_TTS";
 
 export interface AiActor {
   userId: string;
@@ -130,6 +136,7 @@ export async function checkAiQuota(actor: AiActor): Promise<AiQuotaStatus> {
     where: {
       userId: actor.userId,
       status: "SUCCESS",
+      endpoint: { notIn: ["SARVAM_TTS", "SARVAM_STT"] },
       createdAt: { gte: since },
     },
   });

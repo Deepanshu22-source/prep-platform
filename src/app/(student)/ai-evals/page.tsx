@@ -1,0 +1,453 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  Cpu,
+  Database,
+  Globe,
+  IndianRupee,
+  Loader2,
+  Mic,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+  Zap,
+} from "lucide-react";
+import { AppleBadge, AppleCard } from "@/components/ui";
+import { INDIC_LANGUAGES } from "@/lib/ai/indicLanguages";
+import {
+  getSavedVoiceEngine,
+  setSavedVoiceEngine,
+  speakVernacularText,
+  stopActiveSpeech,
+  type VoiceEngineMode,
+} from "@/lib/ai/speechClient";
+
+interface EvalsData {
+  generatedAt: string;
+  kpis: {
+    totalVerifiedPyqs: number;
+    activeIndianExams: number;
+    supportedLanguagesCount: number;
+    publishedOfficialCirculars: number;
+    totalAiCalls: number;
+    overallAvgLatencyMs: number;
+    groundingRatePct: number;
+    helpfulRatePct: number;
+    totalFeedbackCount: number;
+    totalSpendInr: number;
+    avgCostPerTurnInr: number;
+  };
+  providers: {
+    sarvamStt: {
+      name: string;
+      status: string;
+      languages: string;
+      rateLabel: string;
+    };
+    sarvamTts: {
+      name: string;
+      status: string;
+      languages: string;
+      rateLabel: string;
+    };
+    boundedAgent: {
+      name: string;
+      status: string;
+      tools: string[];
+      rateLabel: string;
+    };
+  };
+  endpointsBreakdown: Array<{
+    endpoint: string;
+    calls: number;
+    avgLatencyMs: number;
+    inputTokens: number;
+    outputTokens: number;
+    totalCostInr: number;
+    avgCostPerCallInr: number;
+  }>;
+}
+
+export default function AiEvalsObservatoryPage() {
+  const [data, setData] = useState<EvalsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
+  const [testingLang, setTestingLang] = useState<string | null>(null);
+
+  useEffect(() => {
+    setVoiceEngine(getSavedVoiceEngine());
+    fetch("/api/ai/evals")
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success) setData(res);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+
+    return () => {
+      stopActiveSpeech();
+    };
+  }, []);
+
+  const handleEngineSwitch = (mode: VoiceEngineMode) => {
+    setVoiceEngine(mode);
+    setSavedVoiceEngine(mode);
+  };
+
+  const handleTestVoiceSample = async (langId: (typeof INDIC_LANGUAGES)[number]["id"]) => {
+    if (testingLang === langId) {
+      stopActiveSpeech();
+      setTestingLang(null);
+      return;
+    }
+
+    const samples: Record<string, string> = {
+      English:
+        "Shortcut: When distance is constant, speed ratio $3:4$ means time ratio is $4:3$.",
+      Hindi:
+        "शॉर्टकट ट्रिक: जब दूरी समान हो, तो चाल का अनुपात $3:4$ होने पर समय का अनुपात $4:3$ होता है।",
+      Hinglish:
+        "Topper trick: Jab distance constant ho, toh speed ratio $3:4$ ka ulta time ratio $4:3$ hota hai.",
+      Bhojpuri:
+        "देखीं एकदम आसान ट्रिक बा: जब दूरी बराबर होखे, त चाल के अनुपात $3:4$ से समय के अनुपात $4:3$ हो जाला।",
+      Marathi:
+        "सोपी युक्ती: जेव्हा अंतर समान असते, तेव्हा वेगाचे गुणोत्तर $3:4$ असल्यास वेळेचे गुणोत्तर $4:3$ होते.",
+      Bengali:
+        "শর্টকাট ট্রিক: দূরত্ব স্থির থাকলে গতিবেগের অনুপাত $3:4$ হলে সময়ের অনুপাত $4:3$ হয়।",
+      Tamil:
+        "எளிய வழிமுறை: தூரம் மாறாமல் இருந்தால், வேக விகிதம் $3:4$ எனில் நேர விகிதம் $4:3$ ஆகும்.",
+    };
+
+    setTestingLang(langId);
+    await speakVernacularText({
+      text: samples[langId] || samples.English,
+      language: langId,
+      forceLocal: voiceEngine === "local_free",
+      onEnd: () => setTestingLang((curr) => (curr === langId ? null : curr)),
+    });
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto py-1 pb-24 space-y-5 font-sans">
+      {/* 1. Header */}
+      <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap pb-4 border-b border-zinc-200/80 dark:border-white/[0.06]">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              href="/tutor"
+              className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.08] flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:opacity-80 transition-opacity shrink-0"
+              aria-label="Back to AI Tutor"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              AI Evals &amp; Bharat Telemetry
+            </h1>
+            <AppleBadge variant="emerald" size="sm" dot>
+              Live PostgreSQL
+            </AppleBadge>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Real-time grounding, latency, regional speech stack, and INR unit economics across PrepPlatform.
+          </p>
+        </div>
+
+        {/* Global Voice Engine Preference Switch */}
+        <div className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/80 dark:border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => handleEngineSwitch("sarvam_hd")}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              voiceEngine === "sarvam_hd"
+                ? "bg-white dark:bg-emerald-500 text-zinc-950 shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400"
+            }`}
+          >
+            Sarvam HD
+          </button>
+          <button
+            type="button"
+            onClick={() => handleEngineSwitch("local_free")}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              voiceEngine === "local_free"
+                ? "bg-white dark:bg-emerald-500 text-zinc-950 shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400"
+            }`}
+          >
+            ₹0 Local Saver
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="py-16 flex items-center justify-center gap-2 text-xs text-zinc-500">
+          <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+          <span>Aggregating live PostgreSQL telemetry...</span>
+        </div>
+      ) : data ? (
+        <>
+          {/* 2. 4 Bento KPI Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <AppleCard padding="sm" className="space-y-1">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span className="text-[10px] font-mono uppercase font-bold">
+                  Verified PYQs
+                </span>
+                <Database className="w-3.5 h-3.5 text-emerald-500" />
+              </div>
+              <div className="text-lg sm:text-xl font-extrabold font-mono text-zinc-900 dark:text-white">
+                {data.kpis.totalVerifiedPyqs.toLocaleString("en-IN")}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Across {data.kpis.activeIndianExams} Indian exams
+              </div>
+            </AppleCard>
+
+            <AppleCard padding="sm" className="space-y-1">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span className="text-[10px] font-mono uppercase font-bold">
+                  PYQ Grounding
+                </span>
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+              </div>
+              <div className="text-lg sm:text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
+                {data.kpis.groundingRatePct}%
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {data.kpis.helpfulRatePct}% student helpful rating
+              </div>
+            </AppleCard>
+
+            <AppleCard padding="sm" className="space-y-1">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span className="text-[10px] font-mono uppercase font-bold">
+                  Avg Latency
+                </span>
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+              </div>
+              <div className="text-lg sm:text-xl font-extrabold font-mono text-zinc-900 dark:text-white">
+                {data.kpis.overallAvgLatencyMs}ms
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {data.kpis.totalAiCalls} logged AI executions
+              </div>
+            </AppleCard>
+
+            <AppleCard padding="sm" className="space-y-1">
+              <div className="flex items-center justify-between text-zinc-400">
+                <span className="text-[10px] font-mono uppercase font-bold">
+                  Unit Cost
+                </span>
+                <IndianRupee className="w-3.5 h-3.5 text-sky-500" />
+              </div>
+              <div className="text-lg sm:text-xl font-extrabold font-mono text-zinc-900 dark:text-white">
+                ₹{data.kpis.avgCostPerTurnInr.toFixed(2)}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Avg / turn (₹{data.kpis.totalSpendInr.toFixed(2)} total)
+              </div>
+            </AppleCard>
+          </div>
+
+          {/* 3. Vernacular Speech & Agent Provider Matrix */}
+          <AppleCard padding="md" className="space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-emerald-500" />
+                <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                  Track 1 Vernacular &amp; Agentic Stack Status
+                </h2>
+              </div>
+              <AppleBadge variant="sky" size="sm">
+                {data.kpis.publishedOfficialCirculars} Govt Circulars Tracked
+              </AppleBadge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.07] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                    <Mic className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Speech-to-Text</span>
+                  </span>
+                  <AppleBadge
+                    variant={
+                      data.providers.sarvamStt.status === "LIVE_SARVAM_HD"
+                        ? "emerald"
+                        : "amber"
+                    }
+                    size="sm"
+                  >
+                    {data.providers.sarvamStt.status === "LIVE_SARVAM_HD"
+                      ? "Sarvam HD"
+                      : "Auto-Fallback"}
+                  </AppleBadge>
+                </div>
+                <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                  {data.providers.sarvamStt.name}
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {data.providers.sarvamStt.languages}
+                </p>
+                <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                  {data.providers.sarvamStt.rateLabel}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.07] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Math-to-Speech TTS</span>
+                  </span>
+                  <AppleBadge
+                    variant={
+                      data.providers.sarvamTts.status === "LIVE_SARVAM_HD"
+                        ? "emerald"
+                        : "amber"
+                    }
+                    size="sm"
+                  >
+                    {data.providers.sarvamTts.status === "LIVE_SARVAM_HD"
+                      ? "Sarvam HD"
+                      : "Local Ready"}
+                  </AppleBadge>
+                </div>
+                <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                  {data.providers.sarvamTts.name}
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {data.providers.sarvamTts.languages}
+                </p>
+                <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                  {data.providers.sarvamTts.rateLabel}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.07] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>5-Tool Agent</span>
+                  </span>
+                  <AppleBadge variant="emerald" size="sm">
+                    Active
+                  </AppleBadge>
+                </div>
+                <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                  {data.providers.boundedAgent.name}
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {data.providers.boundedAgent.tools.length} bounded tools + auto self-correction
+                </p>
+                <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                  {data.providers.boundedAgent.rateLabel}
+                </p>
+              </div>
+            </div>
+          </AppleCard>
+
+          {/* 4. Interactive 7-Language Math-to-Speech Audition Strip */}
+          <AppleCard padding="md" className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Globe className="w-4 h-4 text-emerald-500" />
+                <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                  Live 7-Language Math-to-Speech Test Bench
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-zinc-400">
+                Converts LaTeX (a/b, x², 3:4 → 4:3) into natural Indic speech
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {INDIC_LANGUAGES.map((lang) => {
+                const active = testingLang === lang.id;
+                return (
+                  <button
+                    key={lang.id}
+                    type="button"
+                    onClick={() => handleTestVoiceSample(lang.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      active
+                        ? "bg-emerald-500 text-zinc-950 border-emerald-500"
+                        : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/40"
+                    }`}
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>{lang.nativeName}</span>
+                    <span className="text-[10px] font-mono opacity-70">
+                      ({lang.sarvamCode})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </AppleCard>
+
+          {/* 5. Per-Endpoint Telemetry Table */}
+          <AppleCard padding="md" className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-emerald-500" />
+              <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                Endpoint Telemetry &amp; INR Unit Cost Breakdown
+              </h2>
+            </div>
+
+            {data.endpointsBreakdown.length === 0 ? (
+              <p className="text-xs text-zinc-500">
+                No AI calls logged yet in this window. Run a query in AI Tutor to populate live telemetry.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-200 dark:border-white/[0.08] text-[10px] font-mono uppercase text-zinc-400">
+                      <th className="py-2 pr-3">Endpoint</th>
+                      <th className="py-2 px-2">Calls</th>
+                      <th className="py-2 px-2">Avg Latency</th>
+                      <th className="py-2 pl-2 text-right">Est. Cost / Call</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
+                    {data.endpointsBreakdown.map((row) => (
+                      <tr key={row.endpoint}>
+                        <td className="py-2.5 pr-3 font-mono font-bold text-zinc-900 dark:text-white">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>{row.endpoint}</span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 font-mono text-zinc-600 dark:text-zinc-300">
+                          {row.calls}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono text-zinc-600 dark:text-zinc-300">
+                          {row.avgLatencyMs}ms
+                        </td>
+                        <td className="py-2.5 pl-2 font-mono font-bold text-right text-emerald-700 dark:text-emerald-400">
+                          ₹{row.avgCostPerCallInr.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </AppleCard>
+        </>
+      ) : (
+        <AppleCard padding="md">
+          <p className="text-xs text-rose-600 dark:text-rose-400">
+            Could not load telemetry right now.
+          </p>
+        </AppleCard>
+      )}
+    </div>
+  );
+}

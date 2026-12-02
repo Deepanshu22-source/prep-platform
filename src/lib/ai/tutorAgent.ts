@@ -3,6 +3,7 @@ import { BookmarkTag } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "./examResolver";
 import { callGeminiText, GeminiTurnMessage } from "./geminiClient";
+import { buildLanguageRule, type TutorLanguage } from "./indicLanguages";
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
 import { getStudentTelemetrySummary } from "./telemetrySummary";
 
@@ -38,6 +39,26 @@ export type AgentWidgetPayload =
       chapter: string;
       tag: string;
       note?: string | null;
+    }
+  | {
+      type: "WORKFLOW_BRIEF";
+      examName: string;
+      hasUrgentAlert: boolean;
+      exactExamMatch: boolean;
+      notices: Array<{
+        id: string;
+        title: string;
+        examName: string;
+        updateType: string;
+        importance: string;
+        summaryEn: string;
+        summaryHi: string | null;
+        sourcePortal: string;
+        officialUrl: string;
+        detectedAt: string;
+      }>;
+      recalibrateUrl: string;
+      allUpdatesUrl: string;
     };
 
 export interface BoundedAgentResult {
@@ -129,22 +150,30 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       required: ["tag"],
     },
   },
+  {
+    name: "check_official_exam_workflow",
+    description:
+      "Check live official government exam circulars, admit card releases, exam dates, answer keys, cutoffs, and syllabus notifications from PostgreSQL ExamUpdate records, and render an actionable Citizen Exam Workflow card.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        examKeyword: {
+          type: Type.STRING,
+          description:
+            "Optional exam family keyword (e.g. 'SSC CGL', 'JEE Main', 'RRB NTPC', 'NEET', 'UPSC').",
+        },
+      },
+    },
+  },
 ];
 
-function buildLanguageRule(language: string): string {
-  if (language === "Hindi") {
-    return "LANGUAGE RULE: Respond in clear, student-friendly Hindi (Devanagari script). Keep option letters (A/B/C/D) and LaTeX math ($...$ / $$...$$) in standard notation.";
-  }
-  if (language === "Hinglish") {
-    return "LANGUAGE RULE: Respond in natural Hinglish (Hindi + English in Roman script, like top Indian exam faculty). Keep math in clean LaTeX.";
-  }
-  return "LANGUAGE RULE: Respond in crisp, clear, encouraging Indian competitive-exam English.";
-}
+const WORKFLOW_INTENT_REGEX =
+  /\b(admit\s*card|hall\s*ticket|exam\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|syllabus\s*change|portal\s*update|application\s*form)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|रिजल्ट|आधिकारिक\s*सूचना|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*கார்டு|தேர்வு\s*தேதி/i;
 
 export async function runBoundedTutorAgent(params: {
   rawMessage: string;
   mode: "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
-  language: "English" | "Hindi" | "Hinglish";
+  language: TutorLanguage;
   targetExam: string;
   actorUserId: string;
   dbUserId: string;
@@ -167,6 +196,7 @@ export async function runBoundedTutorAgent(params: {
   let telemetrySummaryBlock = "";
   let quizSummaryBlock = "";
   let vaultSummaryBlock = "";
+  let workflowSummaryBlock = "";
 
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
@@ -201,6 +231,7 @@ Selected Mode: ${params.mode}
 Student Message: "${params.rawMessage}"
 
 Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in this single turn):
+- Call "check_official_exam_workflow" if the student asks about admit cards, exam dates, results, answer keys, cutoffs, syllabus changes, or official government exam portal notifications.
 - Call "inspect_student_telemetry" if the student asks about their weak areas, mistakes, or wants a personalized topic/quiz recommendation.
 - Call "launch_inline_pyq_quiz" if the student asks for a quiz, test, mini-drill, practice questions, OR if Selected Mode is PRACTICE (unless the student is simply replying A/B/C/D to a previous question).
 - Call "save_to_revision_vault" if the student asks to bookmark or save a question to their Revision Hub.
@@ -228,6 +259,17 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
       }
     } catch (err) {
       console.warn("[TutorAgent] Planner fallback to default PYQ search:", err);
+    }
+
+    if (
+      WORKFLOW_INTENT_REGEX.test(params.rawMessage) &&
+      !plannedCalls.some((c) => c.name === "check_official_exam_workflow")
+    ) {
+      plannedCalls.unshift({
+        name: "check_official_exam_workflow",
+        args: { examKeyword: resolvedExamName },
+      });
+      plannedCalls = plannedCalls.slice(0, 3);
     }
 
     if (plannedCalls.length === 0) {
@@ -485,6 +527,114 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           durationMs: Date.now() - tStart,
           selfCorrected,
         });
+      } else if (call.name === "check_official_exam_workflow") {
+        const rawExamKw = String(call.args.examKeyword || resolvedExamName).trim();
+        const familyPrefix =
+          rawExamKw
+            .replace(/\(.*?\)/g, "")
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .join(" ") || resolvedExamName.split(" ")[0];
+
+        let notices = await prisma.examUpdate.findMany({
+          where: {
+            status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+            OR: [
+              ...(phase?.id ? [{ examPhaseId: phase.id }] : []),
+              { examName: { contains: familyPrefix, mode: "insensitive" } },
+              { title: { contains: familyPrefix, mode: "insensitive" } },
+              { category: { contains: familyPrefix.split(" ")[0], mode: "insensitive" } },
+            ],
+          },
+          orderBy: { detectedAt: "desc" },
+          take: 3,
+          select: {
+            id: true,
+            title: true,
+            examName: true,
+            updateType: true,
+            importance: true,
+            summaryEn: true,
+            summaryHi: true,
+            sourcePortal: true,
+            officialUrl: true,
+            detectedAt: true,
+          },
+        });
+
+        let exactExamMatch = notices.length > 0;
+        if (notices.length === 0) {
+          notices = await prisma.examUpdate.findMany({
+            where: { status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] } },
+            orderBy: { detectedAt: "desc" },
+            take: 3,
+            select: {
+              id: true,
+              title: true,
+              examName: true,
+              updateType: true,
+              importance: true,
+              summaryEn: true,
+              summaryHi: true,
+              sourcePortal: true,
+              officialUrl: true,
+              detectedAt: true,
+            },
+          });
+        }
+
+        const hasUrgentAlert = notices.some((n) =>
+          ["ADMIT_CARD", "EXAM_DATE", "RESULT", "ANSWER_KEY", "SYLLABUS_CHANGE"].includes(
+            String(n.updateType)
+          )
+        );
+
+        agentTrace.push({
+          step: stepNum,
+          tool: "check_official_exam_workflow",
+          label: "Checked Official Govt Exam Circulars",
+          argsSummary: `exam="${familyPrefix}"`,
+          resultSummary: exactExamMatch
+            ? `${notices.length} verified official notice(s) found for ${familyPrefix}`
+            : `0 active ${familyPrefix} circulars — loaded ${notices.length} recent portal alerts`,
+          durationMs: Date.now() - tStart,
+        });
+
+        widgets.push({
+          type: "WORKFLOW_BRIEF",
+          examName: resolvedExamName,
+          hasUrgentAlert,
+          exactExamMatch,
+          notices: notices.map((n) => ({
+            id: n.id,
+            title: n.title,
+            examName: n.examName,
+            updateType: String(n.updateType),
+            importance: String(n.importance),
+            summaryEn: n.summaryEn,
+            summaryHi: n.summaryHi,
+            sourcePortal: n.sourcePortal,
+            officialUrl: n.officialUrl,
+            detectedAt: n.detectedAt.toISOString(),
+          })),
+          recalibrateUrl: "/study-plan",
+          allUpdatesUrl: `/updates?q=${encodeURIComponent(familyPrefix)}`,
+        });
+
+        workflowSummaryBlock = exactExamMatch
+          ? `OFFICIAL GOVERNMENT EXAM CIRCULARS RETRIEVED (${notices.length} Verified Updates for ${familyPrefix}):\n` +
+            notices
+              .map(
+                (n, i) =>
+                  `[${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}) — ${n.summaryEn.slice(
+                    0,
+                    220
+                  )}`
+              )
+              .join("\n") +
+            `\nNOTE: An interactive Citizen Exam Workflow card with verified portal links and a 1-tap 'Recalibrate 7-Day Study Plan' button is rendered directly below your answer. Summarize the key update clearly without inventing unverified dates.`
+          : `OFFICIAL GOVERNMENT EXAM CIRCULARS: No new circular specifically matching "${familyPrefix}" is currently active in ExamUpdate; ${notices.length} general portal circulars are shown in the workflow card below. Advise the student truthfully without inventing fake exam dates, and point them to the workflow card below to monitor live alerts or recalibrate their 7-day study plan.`;
       }
     }
   }
@@ -541,6 +691,7 @@ FORMATTING & GROUNDING RULES:
 - Keep your markdown response concise, structured, and scannable.`;
 
   const synthesisPrompt = `${[
+    workflowSummaryBlock,
     telemetrySummaryBlock,
     vaultSummaryBlock,
     quizSummaryBlock,

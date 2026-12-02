@@ -12,6 +12,10 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  BellRing,
+  ExternalLink,
+  CalendarCheck,
+  ShieldCheck,
 } from "lucide-react";
 import MathText from "@/components/MathText";
 import { evaluateAnswerCorrectness } from "@/lib/examUtils";
@@ -348,6 +352,142 @@ function InlinePyqQuizWidget({
   );
 }
 
+function WorkflowBriefWidget({
+  widget,
+}: {
+  widget: Extract<AgentWidgetPayload, { type: "WORKFLOW_BRIEF" }>;
+}) {
+  const [langTab, setLangTab] = useState<"en" | "hi">("en");
+  const hasAnyHindi = widget.notices.some((n) => Boolean(n.summaryHi?.trim()));
+
+  return (
+    <div
+      className={`rounded-2xl p-3.5 sm:p-4 space-y-3 border ${
+        widget.hasUrgentAlert && widget.exactExamMatch
+          ? "bg-amber-500/[0.06] dark:bg-[#14131D] border-amber-500/35"
+          : "bg-zinc-50 dark:bg-[#111420] border-emerald-500/30"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <BellRing
+            className={`w-3.5 h-3.5 shrink-0 ${
+              widget.hasUrgentAlert && widget.exactExamMatch
+                ? "text-amber-500"
+                : "text-emerald-500"
+            }`}
+          />
+          <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+            Official Exam Workflow • {widget.examName}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {hasAnyHindi && (
+            <div className="inline-flex rounded-lg p-0.5 bg-white dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setLangTab("en")}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                  langTab === "en"
+                    ? "bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLangTab("hi")}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                  langTab === "hi"
+                    ? "bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                हिं
+              </button>
+            </div>
+          )}
+
+          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+            <ShieldCheck className="w-3 h-3" />
+            <span>Verified</span>
+          </span>
+        </div>
+      </div>
+
+      {widget.notices.length === 0 ? (
+        <p className="text-xs text-zinc-600 dark:text-zinc-300">
+          No active government circulars queued right now. Enable live alerts on Exam Pulse to get instant admit card &amp; schedule notifications.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {widget.notices.slice(0, 2).map((n) => (
+            <div
+              key={n.id}
+              className="p-2.5 rounded-xl bg-white dark:bg-[#161926] border border-zinc-200/80 dark:border-white/[0.07] space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-300">
+                  {n.updateType.replace(/_/g, " ")}
+                </span>
+                <span className="text-[10px] font-mono text-zinc-400 truncate">
+                  {n.sourcePortal}
+                </span>
+              </div>
+              <p className="text-xs font-bold text-zinc-900 dark:text-white leading-snug">
+                {n.title}
+              </p>
+              <p className="text-[11.5px] text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-relaxed">
+                {langTab === "hi" && n.summaryHi ? n.summaryHi : n.summaryEn}
+              </p>
+              <div className="pt-1 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono text-zinc-400">
+                  {new Date(n.detectedAt).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+                {n.officialUrl && (
+                  <a
+                    href={n.officialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  >
+                    <span>Official Portal</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+        <Link
+          href={widget.recalibrateUrl}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold hover:opacity-90 transition-opacity"
+        >
+          <CalendarCheck className="w-3.5 h-3.5" />
+          <span>Recalibrate 7-Day Study Plan →</span>
+        </Link>
+
+        <Link
+          href={widget.allUpdatesUrl}
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400"
+        >
+          <span>Open Exam Pulse</span>
+          <ArrowRight className="w-3 h-3" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function AgentWidgetsList({
   widgets,
   activeUserId,
@@ -368,6 +508,9 @@ export function AgentWidgetsList({
               activeUserId={activeUserId}
             />
           );
+        }
+        if (w.type === "WORKFLOW_BRIEF") {
+          return <WorkflowBriefWidget key={`wf-${idx}`} widget={w} />;
         }
         if (w.type === "VAULT_SAVED") {
           return (

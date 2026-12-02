@@ -8,16 +8,28 @@ import {
   BarChart2,
   ArrowRight,
   CheckCircle2,
+  Volume2,
+  Square,
 } from "lucide-react";
+import {
+  buildDailyBriefScript,
+  normalizeTutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  speakVernacularText,
+  stopActiveSpeech,
+} from "@/lib/ai/speechClient";
 
 interface AiCopilotLoopCardProps {
   activeUserId: string;
   targetExam: string;
+  urgentNoticeTitle?: string | null;
 }
 
 export default function AiCopilotLoopCard({
   activeUserId,
   targetExam,
+  urgentNoticeTitle = null,
 }: AiCopilotLoopCardProps) {
   const [nextTask, setNextTask] = useState<{
     title: string;
@@ -26,6 +38,13 @@ export default function AiCopilotLoopCard({
     completedCount: number;
     totalToday: number;
   } | null>(null);
+  const [playingBrief, setPlayingBrief] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopActiveSpeech();
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeUserId) return;
@@ -68,6 +87,39 @@ export default function AiCopilotLoopCard({
     };
   }, [activeUserId, targetExam]);
 
+  const handleToggleDailyBrief = async () => {
+    if (playingBrief) {
+      stopActiveSpeech();
+      setPlayingBrief(false);
+      return;
+    }
+
+    let savedLang = "English";
+    try {
+      savedLang = localStorage.getItem("pp_ai_lang") || "English";
+    } catch {}
+    const lang = normalizeTutorLanguage(savedLang);
+
+    const script = buildDailyBriefScript({
+      language: lang,
+      targetExam,
+      nextTaskTitle: nextTask?.title || null,
+      allocatedMinutes: nextTask?.allocatedMinutes || null,
+      completedCount: nextTask?.completedCount,
+      totalToday: nextTask?.totalToday,
+      urgentNoticeTitle,
+    });
+
+    setPlayingBrief(true);
+    await speakVernacularText({
+      text: script,
+      language: lang,
+      pace: 1.05,
+      guestId: activeUserId,
+      onEnd: () => setPlayingBrief(false),
+    });
+  };
+
   return (
     <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 shadow-2xs space-y-3.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -80,16 +132,36 @@ export default function AiCopilotLoopCard({
           </span>
         </div>
 
-        {nextTask ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-zinc-600 dark:text-zinc-300">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            Today&apos;s Plan: {nextTask.completedCount}/{nextTask.totalToday} done
-          </span>
-        ) : (
-          <span className="text-[11px] font-mono text-zinc-400">
-            Tutor • Analyst • Adaptive Plan
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {nextTask && (
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-zinc-600 dark:text-zinc-300">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+              Today&apos;s Plan: {nextTask.completedCount}/{nextTask.totalToday} done
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={handleToggleDailyBrief}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+              playingBrief
+                ? "bg-emerald-500 text-zinc-950 border-emerald-500"
+                : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/30"
+            }`}
+          >
+            {playingBrief ? (
+              <>
+                <Square className="w-3 h-3 fill-current" />
+                <span>Stop Brief</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>Listen Brief</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Connected 3-System Tiles */}
@@ -100,10 +172,10 @@ export default function AiCopilotLoopCard({
         >
           <div className="min-w-0">
             <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-              Ask AI Tutor (PYQ RAG)
+              Ask AI Tutor (Voice &amp; PYQ)
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              Concepts & 30s shortcuts in EN/HI
+              7 Indian languages &amp; 30s shortcuts
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
@@ -139,7 +211,7 @@ export default function AiCopilotLoopCard({
               <span>AI Performance Analyst</span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              Weak-topic & negative-mark audit
+              Weak-topic &amp; negative-mark audit
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />

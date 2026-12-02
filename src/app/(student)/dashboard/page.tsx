@@ -466,6 +466,7 @@ export default function DashboardPage() {
             <AiCopilotLoopCard
               activeUserId={activeUserId}
               targetExam={targetExam}
+              urgentNoticeTitle={urgentNotice?.title || null}
             />
           </motion.div>
         )}

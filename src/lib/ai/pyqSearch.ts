@@ -46,8 +46,88 @@ const STOP_WORDS = new Set([
   "questions", "pyq", "pyqs", "solve", "shortcut", "trick", "formula", "concept",
   "topic", "chapter", "give", "practice", "help", "understand", "example",
   "kya", "hai", "kaise", "samjhao", "batao", "aur", "mein", "ke", "ka", "ki",
-  "wala", "wale", "sawal", "mujhe", "hum", "karo", "kare", "hota",
+  "wala", "wale", "sawal", "mujhe", "hum", "karo", "kare", "hota", "ba", "raua",
 ]);
+
+/**
+ * Deterministic Indic & Hinglish -> Canonical English Syllabus Topic Map.
+ * Covers Hindi, Hinglish, Bhojpuri, Marathi, Bengali, and Tamil exam terms at 0ms latency.
+ */
+const INDIC_TOPIC_SYNONYMS: Array<{ patterns: string[]; englishTokens: string[] }> = [
+  {
+    patterns: ["चक्रवृद्धि", "साधारण ब्याज", "ब्याज", "byaj", "vyaj", "व्याज", "चक्रवाढ", "সুদ", "வட்டி"],
+    englishTokens: ["interest", "compound", "simple"],
+  },
+  {
+    patterns: ["लाभ", "हानि", "बट्टा", "छूट", "labh", "hani", "नफा", "तोटा", "सवलत", "লাভ", "ক্ষতি", "இலாப", "நஷ்டம்"],
+    englishTokens: ["profit", "loss", "discount"],
+  },
+  {
+    patterns: ["प्रतिशत", "pratishat", "शेकडेवारी", "टक्केवारी", "শতকরা", "শতাংশ", "சதவீதம்"],
+    englishTokens: ["percentage"],
+  },
+  {
+    patterns: ["चाल", "दूरी", "रेलगाड़ी", "नाव", "धारा", "वेग", "अंतर", "সময় ও দূরত্ব", "গতিবেগ", "வேகம்", "தூரம்"],
+    englishTokens: ["time", "speed", "distance", "train", "boat"],
+  },
+  {
+    patterns: ["समय और कार्य", "कार्य", "पाइप", "टंकी", "kaam", "काळ काम", "সময় ও কার্য", "வேலை"],
+    englishTokens: ["time", "work", "pipe", "cistern"],
+  },
+  {
+    patterns: ["अनुपात", "समानुपात", "मिश्रण", "anupat", "गुणोत्तर", "प्रमाण", "অনুপাত", "விகிதம்"],
+    englishTokens: ["ratio", "proportion", "mixture", "alligation"],
+  },
+  {
+    patterns: ["औसत", "ausat", "सरासरी", "গড়", "சராசரி"],
+    englishTokens: ["average"],
+  },
+  {
+    patterns: ["त्रिकोणमिति", "ऊंचाई और दूरी", "त्रिकोणमिती", "ত্রিকোণমিতি", "முக்கோணவியல்"],
+    englishTokens: ["trigonometry", "height", "distance"],
+  },
+  {
+    patterns: ["ज्यामिति", "त्रिभुज", "वृत्त", "भूमिती", "वर्तुळ", "জ্যামিতি", "বৃত্ত", "வடிவியல்"],
+    englishTokens: ["geometry", "triangle", "circle"],
+  },
+  {
+    patterns: ["क्षेत्रमिति", "क्षेत्रफल", "आयतन", "महत्तम", "परिमिती", "घनफळ", "পরিমিতি", "ক্ষেত্রফল", "அளவியல்"],
+    englishTokens: ["mensuration", "area", "volume"],
+  },
+  {
+    patterns: ["बीजगणित", "समीकरण", "বীজগণিত", "இயற்கணிதம்"],
+    englishTokens: ["algebra", "equation"],
+  },
+  {
+    patterns: ["संख्या पद्धति", "विभाज्यता", "लघुत्तम", "महत्तम", "संख्याज्ञान", "সংখ্যা তত্ত্ব", "எண்"],
+    englishTokens: ["number", "system", "divisibility", "lcm", "hcf"],
+  },
+  {
+    patterns: ["प्रायिकता", "संभाव्यता", "সম্ভাবনা", "நிகழ்தகவு"],
+    englishTokens: ["probability"],
+  },
+  {
+    patterns: ["रक्त संबंध", "रिश्ते", "नातेसंबंध", "রক্তের সম্পর্ক", "இரத்த உறவு"],
+    englishTokens: ["blood", "relation"],
+  },
+  {
+    patterns: ["श्रृंखला", "कोडिंग", "डिकोडिंग", "सादृश्यता", "मालिका", "ক্রম", "தொடர்"],
+    englishTokens: ["series", "coding", "analogy"],
+  },
+];
+
+function expandIndicSynonyms(input: string): string[] {
+  const lower = input.toLowerCase();
+  const matched = new Set<string>();
+  for (const entry of INDIC_TOPIC_SYNONYMS) {
+    if (entry.patterns.some((p) => lower.includes(p.toLowerCase()))) {
+      for (const tok of entry.englishTokens) {
+        matched.add(tok);
+      }
+    }
+  }
+  return Array.from(matched);
+}
 
 function extractCleanTokens(input: string): string[] {
   return input
@@ -228,10 +308,14 @@ export async function searchRelevantPyqs(
     };
   }
 
-  // 3. Deterministic lexical matching on chapter names first
+  // 3. Deterministic lexical + Indic synonym matching on chapter names first
   const queryLower = rawQuery.toLowerCase();
-  const baseTokens = extractCleanTokens(rawQuery);
-  const hasDevanagari = /[\u0900-\u097F]/.test(rawQuery);
+  const synonymTokens = expandIndicSynonyms(rawQuery);
+  const baseTokens = Array.from(
+    new Set([...synonymTokens, ...extractCleanTokens(rawQuery)])
+  ).slice(0, 10);
+  // Detect Devanagari (Hindi/Marathi/Bhojpuri), Bengali, or Tamil scripts
+  const hasIndicScript = /[\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF]/.test(rawQuery);
 
   let matchedChapterObjs = populatedChapters
     .map((c) => {
@@ -252,9 +336,13 @@ export async function searchRelevantPyqs(
   const yearMatch = rawQuery.match(/\b(201[5-9]|202[0-6])\b/);
   if (yearMatch) requestedYear = Number(yearMatch[1]);
 
-  // 4. Semantic Query Expansion via Gemini-Lite whenever query is Hindi/Hinglish,
-  // conversational, or didn't cleanly hit 1-3 specific chapters
-  if (hasDevanagari || matchedChapterObjs.length === 0 || matchedChapterObjs.length > 5) {
+  // 4. Semantic Query Expansion via Gemini-Lite whenever query uses Indic script without deterministic hit,
+  // conversational phrasing, or didn't cleanly hit 1-4 specific chapters
+  if (
+    (hasIndicScript && matchedChapterObjs.length === 0) ||
+    matchedChapterObjs.length === 0 ||
+    matchedChapterObjs.length > 5
+  ) {
     try {
       const catalogPreview = populatedChapters
         .slice(0, 95)
