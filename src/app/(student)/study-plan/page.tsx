@@ -124,9 +124,13 @@ export default function StudyPlanPage() {
 
   useEffect(() => {
     try {
-      const savedLang = localStorage.getItem("pp_ai_lang") as MentorLanguage | null;
-      if (savedLang && ["English", "Hindi", "Hinglish"].includes(savedLang)) {
-        setLanguage(savedLang);
+      const rawLang = localStorage.getItem("pp_ai_lang");
+      if (rawLang === "Hindi" || rawLang === "Bhojpuri" || rawLang === "Marathi") {
+        setLanguage("Hindi");
+      } else if (rawLang === "Hinglish") {
+        setLanguage("Hinglish");
+      } else if (rawLang === "English") {
+        setLanguage("English");
       }
     } catch {}
   }, []);
@@ -148,9 +152,14 @@ export default function StudyPlanPage() {
     lang: MentorLanguage,
     hasPlan: boolean,
     startImmediately = false,
-    subjectsList: string[] = examSubjects
+    subjectsList: string[] = examSubjects,
+    workflowCountdown = false
   ) => {
     const freshDraft = createInitialMentorDraft(lang, startImmediately);
+    if (workflowCountdown && startImmediately) {
+      freshDraft.prepStage = "REVISION";
+      freshDraft.examTimeline = "UNDER_30_DAYS";
+    }
     setDraft(freshDraft);
     setSelectedMulti([]);
     setInputText("");
@@ -165,12 +174,17 @@ export default function StudyPlanPage() {
         subjectsList,
         freshDraft
       );
-      const introPrefix =
-        lang === "Hindi"
-          ? `चलिए **${targetExam}** के लिए आपका नया 7-डे स्टडी प्लान तैयार करते हैं! मैं आपसे एक-एक करके छोटे सवाल पूछूँगा।\n\n`
+      const introPrefix = workflowCountdown
+        ? lang === "Hindi"
+          ? `🏛️ **आधिकारिक परीक्षा काउंटडाउन मोड सक्रिय** — हमने **${targetExam}** के लिए **अंतिम रिवीजन (< 30 दिन)** सेट कर दिया है ताकि अगले 7 दिन उच्च-वेटेज PYQs और मॉक स्पीड पर केंद्रित रहें।\n\n`
           : lang === "Hinglish"
-          ? `Chaliye **${targetExam}** ke liye aapka naya 7-day study plan banate hain! Main 1-by-1 quick questions puchunga.\n\n`
-          : `Let's update your **${targetExam}** 7-day schedule! I'll ask one quick question at a time.\n\n`;
+          ? `🏛️ **Official Exam Countdown Mode Active** — Humne **${targetExam}** ke liye **Final Revision (< 30 Days)** pre-lock kar diya hai taaki agle 7 din high-weightage PYQs aur mocks par focus ho.\n\n`
+          : `🏛️ **Official Exam Countdown Mode Active** — Pre-locked **Final Revision (< 30 Days)** for **${targetExam}** so your next 7 days focus on high-weightage PYQs and mock speed.\n\n`
+        : lang === "Hindi"
+        ? `चलिए **${targetExam}** के लिए आपका नया 7-डे स्टडी प्लान तैयार करते हैं! मैं आपसे एक-एक करके छोटे सवाल पूछूँगा।\n\n`
+        : lang === "Hinglish"
+        ? `Chaliye **${targetExam}** ke liye aapka naya 7-day study plan banate hain! Main 1-by-1 quick questions puchunga.\n\n`
+        : `Let's update your **${targetExam}** 7-day schedule! I'll ask one quick question at a time.\n\n`;
       setBubbles([
         {
           id: `m-init-${Date.now()}`,
@@ -208,9 +222,12 @@ export default function StudyPlanPage() {
         const subjs = Array.isArray(data.examSubjects) ? data.examSubjects : [];
         setExamSubjects(subjs);
 
-        const isReplanRequested =
-          typeof window !== "undefined" &&
-          new URLSearchParams(window.location.search).get("replan") === "1";
+        const urlParams =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search)
+            : null;
+        const isReplanRequested = urlParams?.get("replan") === "1";
+        const isWorkflowCountdown = urlParams?.get("workflow") === "1";
 
         if (data.success && data.plan) {
           setPlan(data.plan);
@@ -222,15 +239,15 @@ export default function StudyPlanPage() {
           setLanguage(planLang);
           if (isReplanRequested) {
             setChatMode(true);
-            initMentorChat(planLang, true, true, subjs);
+            initMentorChat(planLang, true, true, subjs, isWorkflowCountdown);
           } else {
             setChatMode(false);
-            initMentorChat(planLang, true, false, subjs);
+            initMentorChat(planLang, true, false, subjs, false);
           }
         } else {
           setPlan(null);
           setChatMode(true);
-          initMentorChat(language, false, isReplanRequested, subjs);
+          initMentorChat(language, false, isReplanRequested, subjs, isWorkflowCountdown);
         }
       })
       .catch(() => {

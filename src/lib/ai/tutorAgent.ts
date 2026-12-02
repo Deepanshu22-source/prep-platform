@@ -622,7 +622,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
             officialUrl: n.officialUrl,
             detectedAt: n.detectedAt.toISOString(),
           })),
-          recalibrateUrl: "/study-plan",
+          recalibrateUrl: "/study-plan?replan=1&workflow=1",
           allUpdatesUrl: `/updates?q=${encodeURIComponent(familyPrefix)}`,
         });
 
