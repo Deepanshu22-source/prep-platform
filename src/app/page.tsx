@@ -6,6 +6,7 @@ import AspirantPricingBento from "@/components/AspirantPricingBento";
 import BackToTop from "@/components/BackToTop";
 import MobileNav from "@/components/MobileNav";
 import PersonalisedHero from "@/components/PersonalisedHero";
+import ReturningAppRedirect from "@/components/ReturningAppRedirect";
 import {
   ArrowRight,
   ChevronRight,
@@ -66,6 +67,7 @@ export default function Home() {
       className="min-h-screen bg-[#F2F2F7] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 selection:bg-emerald-500/25 selection:text-emerald-300 font-sans relative overflow-x-hidden scroll-smooth transition-colors duration-150"
     >
       {/* ── BACK TO TOP (client, appears after 400px scroll) ── */}
+      <ReturningAppRedirect />
       <BackToTop />
 
       {/* 1. STICKY GLASS NAVIGATION */}

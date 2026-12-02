@@ -532,10 +532,10 @@ export default function ChapterQuestionsView({
   );
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 font-sans antialiased pb-32 sm:pb-28 lg:pb-24">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-2 sm:py-5">
-        {/* ── MOBILE COMPACT HEADER & MARKS SUB-NAV (< lg) ─────────────── */}
-        <div className="lg:hidden space-y-2 mb-3">
+    <div className="min-h-screen bg-white dark:bg-[#060813] text-zinc-900 dark:text-zinc-100 font-sans antialiased pb-32 sm:pb-24">
+      <div className="max-w-4xl mx-auto px-3 sm:px-5 pt-2 sm:py-4">
+        {/* ── UNIFIED HEADER & 3-TAB SUB-NAV (MOBILE & DESKTOP PARITY) ──── */}
+        <div className="space-y-2 mb-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -550,18 +550,25 @@ export default function ChapterQuestionsView({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              <h1 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-                {chapterName}
-              </h1>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight truncate">
+                  {chapterName}
+                </h1>
+                {subjectName && (
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate hidden sm:block">
+                    {examName} • {subjectName}
+                  </p>
+                )}
+              </div>
             </div>
 
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
+            <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
               {solvedCount}/{total} Qs
             </span>
           </div>
 
           {/* 3-Tab Underline Sub-Nav (Consistent across Mobile & Desktop) */}
-          <div className="flex items-center border-b border-zinc-200/80 dark:border-white/[0.08] -mx-3 px-3">
+          <div className="flex items-center border-b border-zinc-200/80 dark:border-white/[0.08] -mx-3 px-3 sm:mx-0 sm:px-0">
             {navTabs.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -582,7 +589,7 @@ export default function ChapterQuestionsView({
                   <Icon className="w-3.5 h-3.5" />
                   <span>{item.shortLabel}</span>
                   {item.count ? (
-                    <span className="text-[10px] font-mono px-1 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-zinc-500">
+                    <span className="text-[10px] font-mono px-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.08] text-zinc-500">
                       {item.count}
                     </span>
                   ) : null}
@@ -592,141 +599,8 @@ export default function ChapterQuestionsView({
           </div>
         </div>
 
-        {/* ── 2-COLUMN WORKSTATION LAYOUT (DESKTOP lg+) ────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-[270px_1fr] xl:grid-cols-[290px_1fr] gap-6 lg:gap-8 items-start">
-          {/* LEFT COLUMN: CHAPTER SUB-NAVIGATOR (Desktop lg+ Only) */}
-          <aside className="hidden lg:block space-y-5 sticky top-20 ui-chrome">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer group"
-            >
-              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-              <span>Back to {subjectName || "Chapters"}</span>
-            </button>
-
-            <div className="space-y-1.5 pb-2 border-b border-zinc-200/80 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-xs font-mono shrink-0">
-                  f(x)
-                </div>
-                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-tight">
-                  {chapterName}
-                </h2>
-              </div>
-              <p className="text-xs text-zinc-500 font-medium pl-9">
-                {examName} • {total} Official PYQs
-              </p>
-            </div>
-
-            <nav className="space-y-1">
-              {navTabs.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                      isActive
-                        ? "bg-[#161b2e] dark:bg-white/[0.1] text-white font-bold shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.04] hover:text-zinc-900 dark:hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-blue-400" : item.alert ? "text-rose-500" : "text-zinc-400"}`} />
-                      <span className="truncate">{item.label}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {item.count !== null && item.count !== undefined && (
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.2 rounded-md ${
-                            item.alert
-                              ? "bg-rose-500/20 text-rose-400 font-bold"
-                              : isActive
-                              ? "bg-white/20 text-white"
-                              : "bg-zinc-200/80 dark:bg-white/[0.06] text-zinc-500"
-                          }`}
-                        >
-                          {item.count}
-                        </span>
-                      )}
-                      <ChevronRight className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-zinc-400"}`} />
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#0c0d14] border border-zinc-200/80 dark:border-white/[0.08] space-y-2">
-              <div className="flex items-center justify-between text-xs font-mono font-medium">
-                <span className="text-zinc-700 dark:text-zinc-300 font-bold">Progress</span>
-                <span className="text-blue-600 dark:text-blue-400 font-bold">{progressPercent}%</span>
-              </div>
-              <div className="w-full h-1.5 bg-zinc-200 dark:bg-white/[0.06] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-blue-500 transition-all duration-300"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
-                <span>{solvedCount} Solved</span>
-                <span>{unattemptedCount} Left</span>
-              </div>
-            </div>
-          </aside>
-
-          {/* ── RIGHT COLUMN: DYNAMIC MARKS WORKSTATION ──────────────────── */}
+        <div className="w-full">
           <main className="space-y-4 min-w-0">
-            {/* Desktop Section Header + Collapsible Search Toggle */}
-            <div className="hidden lg:flex items-center justify-between gap-3">
-              <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight">
-                {activeTab === "ALL"
-                  ? "Questions"
-                  : activeTab === "TOPIC"
-                  ? "Topics & Official Shifts"
-                  : "Chapter Overview"}
-              </h1>
-
-              {showQuestionFeed && (
-                <div className="flex items-center gap-2">
-                  {searchOpen ? (
-                    <div className="relative flex items-center animate-in fade-in duration-150">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
-                      <input
-                        type="text"
-                        autoFocus
-                        placeholder="Search within chapter..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-60 pl-8 pr-8 py-1.5 text-xs rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/[0.1] text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-blue-500/40"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery("");
-                          setSearchOpen(false);
-                        }}
-                        aria-label="Close search"
-                        className="absolute right-2.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSearchOpen(true)}
-                      aria-label="Search chapter questions"
-                      className="w-9 h-9 rounded-full border border-zinc-200 dark:border-white/[0.1] bg-white dark:bg-[#0c0d14] flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer shadow-2xs"
-                    >
-                      <Search className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
 
             {/* ───────────────────────────────────────────────────────────── */}
             {/* VIEW A: CHAPTER OVERVIEW                                     */}
@@ -1210,20 +1084,20 @@ export default function ChapterQuestionsView({
                       </select>
                     </div>
 
-                    {/* Mobile compact search toggle */}
+                    {/* Unified compact search toggle */}
                     <button
                       type="button"
                       onClick={() => setSearchOpen((v) => !v)}
                       aria-label="Toggle chapter search"
-                      className="lg:hidden p-1.5 rounded-xl bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-500 shrink-0 cursor-pointer"
+                      className="p-1.5 rounded-xl bg-white dark:bg-[#12131A] border border-zinc-200 dark:border-white/[0.08] text-zinc-500 hover:text-zinc-900 dark:hover:text-white shrink-0 cursor-pointer transition-colors"
                     >
                       <Search className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  {/* Mobile collapsible search field */}
+                  {/* Unified collapsible search field */}
                   {searchOpen && (
-                    <div className="lg:hidden relative">
+                    <div className="relative">
                       <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"

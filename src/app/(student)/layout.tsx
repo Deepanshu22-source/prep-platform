@@ -130,10 +130,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         {!isExamPage && (
           <header
             className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-[#060813]/92 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors ui-chrome ${
-              inChapterDepth ? "hidden lg:block" : ""
+              inChapterDepth ? "hidden" : ""
             }`}
           >
-            <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-12 lg:h-16 flex items-center justify-between gap-2 sm:gap-4">
+            <div className="max-w-5xl mx-auto px-2.5 sm:px-6 h-12 lg:h-14 flex items-center justify-between gap-2 sm:gap-4">
               {/* Left: Native Goal Pill Selector */}
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 {isResultsPage && (
@@ -189,7 +189,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           </main>
         ) : (
           <main
-            className={`flex-1 w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-6 ${
+            className={`flex-1 w-full max-w-5xl mx-auto px-2.5 sm:px-6 pt-2 sm:pt-5 ${
               showBottomTabs
                 ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
                 : "pb-10 sm:pb-12"

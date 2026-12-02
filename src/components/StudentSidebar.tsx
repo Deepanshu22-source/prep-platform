@@ -38,23 +38,18 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Core",
+    label: "Workspace",
     items: [
       { name: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
       { name: "PYQs", href: "/library", icon: Library, accent: "emerald" },
+      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald" },
       { name: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
       { name: "Revision", href: "/revision", icon: Bookmark, accent: "rose" },
-    ],
-  },
-  {
-    label: "AI Copilot",
-    items: [
-      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald" },
       { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald" },
     ],
   },
   {
-    label: "Tools & Feed",
+    label: "Feed",
     items: [
       { name: "Exam Pulse", href: "/updates", icon: Radio, accent: "emerald" },
       { name: "Community", href: "/community", icon: Users, accent: "emerald" },
@@ -250,7 +245,7 @@ export default function StudentSidebar({
       {/* ── DESKTOP PERSISTENT SIDEBAR RAIL (lg+) ────────────────────────── */}
       <aside
         className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen z-40 bg-white/85 dark:bg-[#0b0d17]/95 backdrop-blur-2xl border-r border-black/[0.08] dark:border-white/[0.08] transition-[width] duration-200 ease-out ${
-          collapsed ? "w-[74px]" : "w-64"
+          collapsed ? "w-[72px]" : "w-56"
         }`}
       >
         <SidebarBody

@@ -153,12 +153,12 @@ export default function AnalyticsPage() {
   const allAttempts = allBundle?.recentAttempts || [];
 
   return (
-    <div className="min-h-full w-full overflow-x-hidden pb-16 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 font-sans space-y-6">
-      {/* ── 1. HEADER & 3-PILLAR SWITCHER ─────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.08] pb-5">
+    <div className="min-h-full w-full overflow-x-hidden pb-16 max-w-4xl mx-auto py-1 font-sans space-y-5">
+      {/* ── 1. HEADER & 3-PILLAR SWITCHER (MOBILE & DESKTOP PARITY) ───────── */}
+      <div className="space-y-3 border-b border-zinc-200/80 dark:border-white/[0.08] pb-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
               Performance Analytics
             </h1>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
@@ -166,7 +166,7 @@ export default function AnalyticsPage() {
               {resolvedExam}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             {pillar === "FULL_PAPER"
               ? "Official shift mock diagnostics, UR cutoff clearance, and score progression."
               : pillar === "CHAPTER_WISE"
@@ -176,7 +176,7 @@ export default function AnalyticsPage() {
         </div>
 
         {/* 3 Clean Non-Overlapping Pillars */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-white/[0.06] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] text-xs font-medium w-full lg:w-auto">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-white/[0.06] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] text-xs font-medium w-full">
           <button
             type="button"
             onClick={() => handlePillarChange("FULL_PAPER")}

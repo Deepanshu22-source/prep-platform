@@ -25,9 +25,7 @@ import {
   ActivityStats,
   ActivityDay,
 } from "@/actions/userActivity";
-import DailyGoalRing from "@/components/DailyGoalRing";
 import ActivityHeatmap from "@/components/ActivityHeatmap";
-import ExamReadinessCard from "@/components/dashboard/ExamReadinessCard";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import AiCopilotLoopCard from "@/components/dashboard/AiCopilotLoopCard";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
@@ -35,23 +33,6 @@ import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { AppleSegmentedControl, SegmentOption } from "@/components/ui";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v5";
-
-function DailyGoalRingSkeleton() {
-  return (
-    <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] p-6 shadow-xs animate-pulse h-[220px]">
-      <div className="flex flex-col sm:flex-row items-center gap-6">
-        <div className="w-[130px] h-[130px] rounded-full border-8 border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center">
-          <div className="w-12 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
-        </div>
-        <div className="flex-1 w-full space-y-4">
-          <div className="w-28 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded-full" />
-          <div className="w-48 h-6 bg-black/[0.06] dark:bg-white/[0.08] rounded" />
-          <div className="w-full max-w-md h-4 bg-black/[0.04] dark:bg-white/[0.05] rounded" />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ActivityHeatmapSkeleton() {
   return (
@@ -238,11 +219,12 @@ export default function DashboardPage() {
     : rawName;
 
   const totalShifts = summary?.totalShifts || 0;
+  const totalBankQs = summary?.totalBankQuestions || 0;
   const showUrgentBanner =
     urgentNotice && urgentNotice.id !== dismissedNoticeId;
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto py-2 font-sans">
+    <div className="space-y-5 max-w-4xl mx-auto py-1 font-sans">
       {/* ── 0. OPTIONAL 1-LINE CRITICAL EXAM NOTICE BANNER (LINKS TO /updates) ── */}
       {showUrgentBanner && (
         <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
@@ -280,7 +262,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ── 1. QUIET, CLEAN HEADER ────────────────────────────────────────── */}
+      {/* ── 1. UNIFIED HEADER (IDENTICAL ON MOBILE & DESKTOP) ─────────────── */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
@@ -291,64 +273,28 @@ export default function DashboardPage() {
             <span className="font-semibold text-zinc-700 dark:text-zinc-200">
               {targetExam}
             </span>
-            {totalShifts > 0 ? (
-              <span className="hidden sm:inline">
-                {" "}
-                • {totalShifts} Official Shifts
-              </span>
-            ) : null}
+            {totalShifts > 0 ? ` • ${totalShifts} Shifts` : ""}
           </p>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
-            <span>{activityStats.currentStreak} Day Streak</span>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono border border-zinc-200/80 dark:border-white/[0.08]">
-            <span>
-              {activityStats.todayCount} / {dailyGoal} Qs Today
-            </span>
-          </div>
-        </div>
-
-        <div className="sm:hidden flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
           <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
-          <span>{activityStats.currentStreak}d</span>
+          <span>{activityStats.currentStreak}d Streak</span>
         </div>
       </div>
 
       {/* ── 2. 2-TAB SEGMENTED DOCK (PRACTICE HUB | HABITS & HEATMAP) ─────── */}
-      <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
+      <div className="border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
         <AppleSegmentedControl
           options={dashboardTabs}
           activeId={activeTab}
           onChange={setActiveTab}
           size="md"
-          className="w-full sm:w-auto min-w-0 flex-1 sm:flex-initial"
+          className="w-full sm:w-auto"
         />
-
-        <div className="hidden sm:flex items-center gap-3 text-xs font-mono shrink-0">
-          <Link
-            href="/analytics"
-            className="inline-flex items-center gap-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white font-sans font-semibold transition-colors"
-          >
-            <span>Full Analytics</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-          <span className="text-zinc-300 dark:text-zinc-700">•</span>
-          <Link
-            href="/updates"
-            className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white font-sans font-semibold transition-colors"
-          >
-            <span>Exam Updates</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
       </div>
 
-      {/* ── 3. TAB VIEWS ──────────────────────────────────────────────────── */}
+      {/* ── 3. TAB VIEWS (100% PARITY BETWEEN MOBILE & DESKTOP) ───────────── */}
       <AnimatePresence mode="wait">
         {activeTab === "practice" && (
           <motion.div
@@ -357,55 +303,29 @@ export default function DashboardPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="space-y-6"
+            className="space-y-4 sm:space-y-5"
           >
             <ResumePracticeCard
               targetExam={targetExam}
               upNextFromAnalytics={summary?.upNext}
             />
 
-            <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-7 h-full">
-                {showSkeleton ? (
-                  <DailyGoalRingSkeleton />
-                ) : (
-                  <DailyGoalRing
-                    stats={activityStats}
-                    activityMap={activityMap}
-                    userId={user?.id}
-                    onGoalChange={handleGoalChange}
-                  />
-                )}
-              </div>
-
-              <div className="lg:col-span-5 h-full">
-                <ExamReadinessCard
-                  targetExam={targetExam}
-                  totalQuestionsSolved={activityStats.totalQuestionsYear}
-                  accuracy={activityStats.accuracyYear}
-                  predictedPercentile={summary?.probability}
-                  totalBankQuestions={summary?.totalBankQuestions}
-                  totalShifts={summary?.totalShifts}
-                />
-              </div>
-            </div>
-
-            {/* Mobile Focus Card */}
-            <div className="md:hidden p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#30D158] flex items-center justify-center font-bold font-mono text-xs shrink-0">
+            {/* Unified Cupertino Focus Card (Mobile + Desktop Parity) */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#30D158] flex items-center justify-center font-bold font-mono text-xs shrink-0 border border-emerald-500/20">
                     {Math.min(
                       100,
                       Math.round((activityStats.todayCount / dailyGoal) * 100)
                     )}
                     %
                   </div>
-                  <div>
-                    <div className="text-xs font-bold text-zinc-900 dark:text-white">
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
                       Today&apos;s Target: {activityStats.todayCount} / {dailyGoal} Qs
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                       {activityStats.todayCount >= dailyGoal
                         ? "Daily Goal Achieved! 🎯"
                         : `${dailyGoal - activityStats.todayCount} questions remaining`}
@@ -414,8 +334,25 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    {summary?.probability || "5%"} Prob.
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08]">
+                    {[20, 30, 50].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => handleGoalChange(g)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                          dailyGoal === g
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                            : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {g}Q
+                      </button>
+                    ))}
+                  </div>
+
+                  <span className="text-[10px] font-mono font-semibold px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                    {summary?.probability || "5.0"}% Prob.
                   </span>
                 </div>
               </div>
@@ -432,22 +369,28 @@ export default function DashboardPage() {
                 />
               </div>
 
-              <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+              <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Target className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                   <span className="truncate">{targetExam}</span>
                 </div>
-                <div className="flex items-center gap-1 font-mono shrink-0">
+                <div className="flex items-center gap-1.5 font-mono shrink-0">
                   <span>
                     {totalShifts > 0
-                      ? `${totalShifts} Official Shifts`
+                      ? `${totalShifts} Shifts`
                       : "Official Shift Bank"}
                   </span>
+                  {totalBankQs > 0 && (
+                    <>
+                      <span>•</span>
+                      <span>{totalBankQs.toLocaleString()} PYQs</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Quick Practice Mode Tiles (2x2 on mobile, 4-col on desktop) */}
+            {/* Quick Practice Mode Tiles (2x2 on mobile, 4-col on sm+) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}&tab=full`}
@@ -534,7 +477,7 @@ export default function DashboardPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="space-y-6"
+            className="space-y-5"
           >
             <div className="rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs p-3.5 sm:p-5">
               <div className="grid grid-cols-3 divide-x divide-zinc-100 dark:divide-white/[0.06] text-center items-center">
