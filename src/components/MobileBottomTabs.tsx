@@ -30,7 +30,7 @@ const PRIMARY_TABS: TabDef[] = [
   { id: "more", label: "More", icon: LayoutGrid, accent: "emerald" },
 ];
 
-const MORE_PATHS = ["/study-plan", "/revision", "/error-log", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
+const MORE_PATHS = ["/exam-guide", "/study-plan", "/revision", "/error-log", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
 
 function isTabActive(pathname: string, tab: TabDef): boolean {
   if (tab.id === "more") {
@@ -55,7 +55,7 @@ export default function MobileBottomTabs({ onOpenMore, moreOpen }: MobileBottomT
   const router = useRouter();
 
   useEffect(() => {
-    const routes = ["/dashboard", "/library", "/tutor", "/analytics", "/study-plan"];
+    const routes = ["/dashboard", "/library", "/tutor", "/exam-guide", "/analytics", "/study-plan"];
     routes.forEach((route) => {
       try {
         router.prefetch(route);

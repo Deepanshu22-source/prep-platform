@@ -764,7 +764,7 @@ function ExamGuideInner() {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col w-full bg-white dark:bg-[#090B14] lg:rounded-2xl lg:border lg:border-zinc-200/80 lg:dark:border-white/[0.08] shadow-xs overflow-hidden font-sans">
+    <div className="h-[calc(100dvh-6.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.25rem)] w-full max-w-4xl mx-auto flex flex-col bg-white dark:bg-[#090B14] lg:rounded-2xl lg:border lg:border-zinc-200/80 lg:dark:border-white/[0.08] shadow-xs overflow-hidden font-sans">
       {/* ── 1. Minimalist Top Bar ── */}
       <div className="shrink-0 h-12 px-3 sm:px-5 border-b border-zinc-200/70 dark:border-white/[0.07] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
