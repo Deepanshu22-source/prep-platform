@@ -616,14 +616,15 @@ export default function ApplePracticeWorkspace({
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onExit}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            aria-label="Exit practice"
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 ${
               paperMode
                 ? "bg-black/[0.04] text-zinc-700 hover:bg-black/[0.08]"
                 : "bg-black/[0.04] dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.08] dark:hover:bg-white/[0.1] hover:text-black dark:hover:text-white border border-black/[0.08] dark:border-white/[0.08]"
             }`}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Exit</span>
+            <span className="hidden sm:inline">Exit</span>
           </button>
 
           <div className="hidden sm:block truncate">
@@ -706,7 +707,7 @@ export default function ApplePracticeWorkspace({
                 setPaperLang(next);
                 setLanguage(next === "Hindi" ? "hi" : "en");
               }}
-              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold"
+              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold max-w-[54px] sm:max-w-none"
             >
               {INDIC_LANGUAGES.map((l) => (
                 <option
