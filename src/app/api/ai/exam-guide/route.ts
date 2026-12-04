@@ -14,6 +14,10 @@ import {
   type OfficialExamDossier,
 } from "@/lib/ai/examKnowledgeBase";
 import {
+  extractAnyIndianExamTopic,
+  fetchLiveExamPulseRss,
+} from "@/lib/ai/liveExamPulse";
+import {
   checkAiQuota,
   ensureActorUserRow,
   recordAiUsage,
@@ -188,61 +192,84 @@ export async function POST(req: Request) {
 
     const searchKeyword =
       resolvedDossier?.shortName.split("(")[0].trim() ||
-      targetExam.replace(/\(.*?\)/g, "").trim();
+      extractAnyIndianExamTopic(rawMessage, targetExam);
 
-    // 3. Query live official circulars in PostgreSQL ExamUpdate for this exam
-    const liveNotices = await prisma.examUpdate.findMany({
-      where: {
-        status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
-        OR: [
-          { examName: { contains: searchKeyword, mode: "insensitive" } },
-          { title: { contains: searchKeyword, mode: "insensitive" } },
-        ],
-      },
-      orderBy: { detectedAt: "desc" },
-      take: 3,
-      select: {
-        id: true,
-        title: true,
-        examName: true,
-        updateType: true,
-        sourcePortal: true,
-        officialUrl: true,
-        summaryEn: true,
-        detectedAt: true,
-      },
+    // 3. Fetch live PostgreSQL .gov.in circulars + ₹0 1-hour cached live RSS news in parallel
+    const [liveNotices, livePulseRss] = await Promise.all([
+      prisma.examUpdate.findMany({
+        where: {
+          status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+          OR: [
+            { examName: { contains: searchKeyword, mode: "insensitive" } },
+            { title: { contains: searchKeyword, mode: "insensitive" } },
+          ],
+        },
+        orderBy: { detectedAt: "desc" },
+        take: 3,
+        select: {
+          id: true,
+          title: true,
+          examName: true,
+          updateType: true,
+          sourcePortal: true,
+          officialUrl: true,
+          summaryEn: true,
+          detectedAt: true,
+        },
+      }),
+      fetchLiveExamPulseRss(searchKeyword),
+    ]);
+
+    const todayStr = new Date().toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
     });
 
     const noticesContext =
       liveNotices.length > 0
-        ? `LIVE OFFICIAL CIRCULARS IN DATABASE FOR ${searchKeyword}:\n` +
+        ? `VERIFIED .GOV.IN CIRCULARS IN DATABASE FOR ${searchKeyword}:\n` +
           liveNotices
             .map(
               (n, i) =>
-                `  [${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}) — ${n.summaryEn}`
+                `  [${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}, ${new Date(
+                  n.detectedAt
+                ).toLocaleDateString("en-IN")}) — ${n.summaryEn}`
             )
             .join("\n")
-        : `LIVE OFFICIAL CIRCULARS IN DATABASE: No new active circular row specifically matching "${searchKeyword}" right now — advise checking ${
-            resolvedDossier?.officialPortal || "the official .gov.in portal"
-          } for exact current cycle dates.`;
+        : `VERIFIED .GOV.IN CIRCULARS IN DATABASE: 0 matching database circulars for "${searchKeyword}".`;
+
+    const rssContext =
+      livePulseRss.length > 0
+        ? `LIVE RECENT EXAM NEWS & PORTAL UPDATES FOR ${searchKeyword} (As of ${todayStr}):\n` +
+          livePulseRss
+            .map(
+              (item, idx) =>
+                `  [${idx + 1}] "${item.title}" — ${item.sourceName} (${item.ageLabel})`
+            )
+            .join("\n")
+        : `LIVE RECENT EXAM NEWS: No major news bulletins found in the last 90 days for "${searchKeyword}".`;
 
     const dossierContext = resolvedDossier
       ? formatDossierContext(resolvedDossier)
-      : `TARGET EXAM: ${targetExam}. Provide accurate official Indian government/NTA exam eligibility, document, and portal guidance without inventing unverified dates.`;
+      : `EXAM REQUESTED: ${searchKeyword}. Provide accurate official Indian government/board eligibility, document requirements, and portal steps for ${searchKeyword}.`;
 
     const systemInstruction = `You are PrepPlatform's "Exam Guide" — India's trusted Citizen Exam & Application Workflow Agent.
-STRICT DOMAIN RULE (NON-NEGOTIABLE):
+TODAY'S REAL DATE (IST): ${todayStr}
+
+STRICT DOMAIN & ANTI-FAKE-NEWS RULES (NON-NEGOTIABLE):
 - You ONLY answer questions about official exam eligibility (age, qualification, category relaxation, attempts), required documents & upload specifications (photo, signature, OBC-NCL/EWS/SC/ST certificates, ID proof), fee & refund rules, exam pattern/marking/syllabus structure, official notifications/dates, and step-by-step form-filling guidance.
 - You NEVER solve academic subject problems (math equations, science questions, reasoning puzzles, grammar questions). If the user asks an academic subject doubt, set "isAcademicDoubt": true.
-- Ground every rule, fee, portal URL, document size, and rejection warning strictly in the VERIFIED OFFICIAL EXAM DOSSIER and LIVE OFFICIAL CIRCULARS below. Never invent fake calendar dates.
-- If the student shares their personal profile (e.g., "Meri age 31 hai aur OBC hoon"), compute their exact eligibility clearly using the dossier's age limit + relaxation!
+- ZERO FAKE OR STALE NEWS: Ground standing rules in the VERIFIED OFFICIAL EXAM DOSSIER, and ground current-cycle status/dates strictly in VERIFIED .GOV.IN CIRCULARS and LIVE RECENT EXAM NEWS below (relative to ${todayStr}). Never present old 2024 dates as current, never repeat unverified rumors, and if an official date has not been notified yet, state honestly that the official notification/date is awaited on the conducting body's portal.
+- If the student shares their personal profile (e.g., "Meri age 31 hai aur OBC hoon"), compute their exact eligibility clearly using the official age limit + relaxation!
 ${buildLanguageRule(activeLang)}
 
 Return STRICT JSON matching this exact shape:
 {
   "isAcademicDoubt": boolean,
   "spokenSummary": "Crisp, natural 2 to 4 sentence spoken voice summary in the requested language",
-  "detailedMarkdown": "Structured, scannable markdown guide in the requested language covering eligibility, documents, fees/refunds, or application steps",
+  "detailedMarkdown": "Structured, scannable markdown guide in the requested language covering eligibility, documents, fees/refunds, latest verified status, or application steps",
   "showChecklistCard": boolean (true when asking about eligibility, documents, form filling, or exam overview),
   "followUpSuggestions": ["short follow-up 1", "short follow-up 2", "short follow-up 3"]
 }`;
@@ -250,6 +277,8 @@ Return STRICT JSON matching this exact shape:
     const prompt = `${dossierContext}
 
 ${noticesContext}
+
+${rssContext}
 
 STUDENT SPOKEN / TYPED MESSAGE:
 "${rawMessage}"`;
@@ -321,6 +350,7 @@ STUDENT SPOKEN / TYPED MESSAGE:
         sourcePortal: n.sourcePortal,
         officialUrl: n.officialUrl,
       })),
+      liveNewsSources: livePulseRss.slice(0, 3),
       followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
         ? parsed.followUpSuggestions.slice(0, 3)
         : [],

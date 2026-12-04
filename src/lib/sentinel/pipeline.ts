@@ -81,21 +81,38 @@ export async function runSentinelPipeline(
     return report;
   }
 
-  const allDetectedNotices: DetectedNotice[] = [];
+  // Step 1: Parallel Detection Phase across portals + Round-Robin Portal Interleaving
+  const portalBuckets: DetectedNotice[][] = [];
+  const validPortals = portalsToPoll.filter(
+    (p): p is NonNullable<typeof p> => Boolean(p)
+  );
+  report.portalsChecked = validPortals.length;
 
-  // Step 1: Detection Phase across portals
-  for (const portal of portalsToPoll) {
-    if (!portal) continue;
-    report.portalsChecked++;
+  const pollResults = await Promise.allSettled(
+    validPortals.map((portal) => pollPortal(portal))
+  );
 
-    try {
-      const pollResult = await pollPortal(portal);
-      if (pollResult.isReachable && pollResult.newNotices.length > 0) {
-        allDetectedNotices.push(...pollResult.newNotices);
+  pollResults.forEach((res, idx) => {
+    const portal = validPortals[idx];
+    if (res.status === "fulfilled") {
+      if (res.value.isReachable && res.value.newNotices.length > 0) {
+        portalBuckets.push(res.value.newNotices);
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+    } else {
+      const msg =
+        res.reason instanceof Error ? res.reason.message : String(res.reason);
       report.errors.push(`Error polling ${portal.id}: ${msg}`);
+    }
+  });
+
+  const allDetectedNotices: DetectedNotice[] = [];
+  const maxBucketLen = portalBuckets.reduce(
+    (m, b) => Math.max(m, b.length),
+    0
+  );
+  for (let i = 0; i < maxBucketLen; i++) {
+    for (const bucket of portalBuckets) {
+      if (bucket[i]) allDetectedNotices.push(bucket[i]);
     }
   }
 
@@ -107,9 +124,19 @@ export async function runSentinelPipeline(
     return report;
   }
 
-  // Step 2: Classification & Staging Phase
+  // Step 2: Filter out already-known URLs first so maxItemsToClassify spends quota ONLY on brand-new notices across all portals
   const maxClassify = options.maxItemsToClassify || 10;
-  const itemsToProcess = allDetectedNotices.slice(0, maxClassify);
+  const knownRows = await prisma.examUpdate.findMany({
+    where: {
+      officialUrl: { in: allDetectedNotices.map((n) => n.url) },
+    },
+    select: { officialUrl: true },
+  });
+  const knownUrlSet = new Set(knownRows.map((r) => r.officialUrl));
+  const unseenNotices = allDetectedNotices.filter(
+    (n) => !knownUrlSet.has(n.url)
+  );
+  const itemsToProcess = unseenNotices.slice(0, maxClassify);
 
   for (const notice of itemsToProcess) {
     try {

@@ -160,13 +160,13 @@ Return a valid JSON object matching this exact structure:
 `;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: "gemini-3.8-flash",
       contents: [
         { role: "user", parts: [{ text: CLASSIFICATION_SYSTEM_PROMPT + "\n\n" + userPrompt }] }
       ],
       config: {
         responseMimeType: "application/json",
-        maxOutputTokens: 2048,
+        maxOutputTokens: 1024,
       }
     });
 

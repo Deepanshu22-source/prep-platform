@@ -590,6 +590,214 @@ export const OFFICIAL_EXAM_DOSSIERS: OfficialExamDossier[] = [
       "Forgetting to print physical 4×6 inch Postcard photos from the exact same file — mandatory to paste on NEET Admit Card Proforma!",
     ],
   },
+  {
+    slug: "upsc-nda-cds",
+    shortName: "UPSC NDA & CDS",
+    officialTitle: "UPSC National Defence Academy (NDA & NA) & Combined Defence Services (CDS)",
+    conductingBody: "Union Public Service Commission (UPSC)",
+    officialPortal: "upsconline.nic.in",
+    officialPortalUrl: "https://upsconline.nic.in",
+    aliases: /\b(upsc\s*nda|\bnda\b|upsc\s*cds|\bcds\b|ima\s*ota\s*afa)\b|एनडीए|सीडीएस/i,
+    eligibility: {
+      education:
+        "NDA: Class 12th pass/appearing (Army Wing: any stream; Air Force & Naval Wings: 12th with Physics & Mathematics mandatory). CDS: Graduation (IMA/OTA: any degree; Indian Naval Academy: Engineering degree; Air Force Academy: Degree with Physics & Maths at 10+2 OR B.E./B.Tech).",
+      ageLimit:
+        "NDA: Unmarried Male & Female born within UPSC's exact 16.5 to 19.5 years date window. CDS: 19–24 yrs (IMA/INA), 20–24 yrs (AFA), 19–25 yrs (OTA).",
+      ageRelaxation: "No upper-age category relaxation in NDA or CDS.",
+      attemptsAndNationality:
+        "Unmarried status mandatory for NDA, IMA, INA, AFA. SSB 5-day Intelligence & Personality Interview + Armed Forces Medical after written exam.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (NDA) / ₹200 (CDS — Male Gen/OBC/EWS).",
+      scStFemalePwbd: "₹0 (Exempted for all Female candidates, SC, ST, and Wards of JCOs/NCOs/ORs).",
+      refundOrPaymentTip: "Apply early on upsconline.nic.in before preferred exam city capacity freezes.",
+    },
+    examPattern:
+      "NDA Written (Maths 300M + GAT 600M = 900M + SSB 900M; -1/3 negative) | CDS Written (English 100M, GK 100M, Elementary Maths 100M for IMA/INA/AFA; OTA has English + GK = 200M).",
+    requiredDocuments: [
+      {
+        id: "def-otr-id",
+        label: "UPSC OTR + Original Photo ID PDF (20–300 KB)",
+        spec: "Aadhaar / School ID / Passport / Voter ID PDF.",
+      },
+      {
+        id: "def-photo",
+        label: "Recent Photo (<10 days old) WITH Name & Date Printed",
+        spec: "Face must cover 3/4th of frame, JPG 20–300 KB (350–1000 px).",
+      },
+      {
+        id: "def-sign-edu",
+        label: "Scanned Signature (20–300 KB) + 10th / 12th / Degree Details",
+        spec: "Black ink signature on white paper.",
+      },
+    ],
+    applicationSteps: [
+      "Complete OTR on upsconline.nic.in.",
+      "Prepare recent photograph with Full Name & Date of Photo printed at bottom.",
+      "Select Wing/Academy preference order (Army, Navy, Air Force / IMA, INA, AFA, OTA).",
+      "Upload Photo, Signature, and Photo ID PDF (20–300 KB).",
+      "Pay ₹100/₹200 (if applicable) and pick exam city.",
+    ],
+    rejectionTraps: [
+      "Uploading photograph without printed Candidate Name & Photo Date or face smaller than 3/4th frame.",
+      "Selecting Air Force/Navy wing in NDA without having Physics & Mathematics in Class 12.",
+    ],
+  },
+  {
+    slug: "ssc-mts",
+    shortName: "SSC MTS & Havaldar",
+    officialTitle: "SSC Multi-Tasking (Non-Technical) Staff & Havaldar (CBIC & CBN)",
+    conductingBody: "Staff Selection Commission (SSC)",
+    officialPortal: "ssc.gov.in",
+    officialPortalUrl: "https://ssc.gov.in",
+    aliases: /\b(ssc\s*mts|\bmts\b|havaldar\s*cbic)\b|एसएससी\s*एमटीएस|एमटीएस/i,
+    eligibility: {
+      education: "Class 10th (Matriculation) pass from a recognized Board on or before crucial cutoff date.",
+      ageLimit: "18–25 years (MTS & Havaldar CBN) | 18–27 years (Havaldar CBIC & select MTS posts).",
+      ageRelaxation: "OBC-NCL: +3 years | SC/ST: +5 years | PwBD: +10 to +15 years.",
+      attemptsAndNationality:
+        "Havaldar posts additionally require Physical Efficiency Test (Walking: Male 1600m in 15 mins; Female 1 km in 20 mins) & Height/Chest standards.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (Male Gen/OBC/EWS).",
+      scStFemalePwbd: "₹0 (Exempted for all Women, SC, ST, PwBD, ExSM).",
+      refundOrPaymentTip: "Session-I has NO negative marking; Session-II (GA + English) carries -1 negative mark and decides final merit!",
+    },
+    examPattern:
+      "Single-day CBT in 13 Regional Languages: Session-I (Maths 20Q + Reasoning 20Q, 45m, NO negative marking) + Session-II (GA 25Q + English 25Q = 150 Marks, 45m, +3 / -1 merit-deciding).",
+    requiredDocuments: [
+      {
+        id: "mts-otr-10th",
+        label: "ssc.gov.in OTR + Class 10th Marksheet",
+        spec: "Exact 10th roll number & passing date.",
+      },
+      {
+        id: "mts-livephoto-sign",
+        label: "Live Webcam / mySSC Photo + Signature (10–20 KB)",
+        spec: "No spectacles/cap in live photo; clear horizontal signature.",
+      },
+      {
+        id: "mts-cat",
+        label: "Central OBC-NCL / EWS / SC / ST Certificate",
+        spec: "Central list format.",
+        categoryNote: "If Applicable",
+      },
+    ],
+    applicationSteps: [
+      "Log in to ssc.gov.in using OTR ID.",
+      "Choose CBT regional language and 3 exam centres.",
+      "Fill State/Post Preference codes carefully (enter 'X' only after all desired states!).",
+      "Capture Live Photo (no glasses) & upload signature (10–20 KB).",
+      "Pay ₹100 (if applicable) and download Application PDF.",
+    ],
+    rejectionTraps: [
+      "Wearing glasses in SSC Live Photo capture.",
+      "Filling only 1–2 State Preferences instead of ranking all acceptable states.",
+    ],
+  },
+  {
+    slug: "rrb-alp-tech",
+    shortName: "RRB ALP & Technician",
+    officialTitle: "Railway Recruitment Board — Assistant Loco Pilot (ALP) & Technician",
+    conductingBody: "Railway Recruitment Boards (RRB)",
+    officialPortal: "rrbapply.gov.in",
+    officialPortalUrl: "https://www.rrbapply.gov.in",
+    aliases: /\b(rrb\s*alp|assistant\s*loco\s*pilot|rrb\s*technician|loco\s*pilot)\b|लोको\s*पायलट|एएलपी/i,
+    eligibility: {
+      education:
+        "ALP: 10th + ITI (NCVT/SCVT in specified trades) OR 10th + Act Apprenticeship OR 3-year Engineering Diploma / B.E./B.Tech (Electrical, Mechanical, Electronics, Automobile). Technician Gr-III: 10th + ITI (or 10+2 Physics & Maths for S&T); Technician Gr-I Signal: B.Sc (Physics/Electronics/CS/IT) or 3-yr Diploma/B.Tech.",
+      ageLimit: "ALP: 18–30 years | Technician: 18–33 years (Gr-III) & 18–36 years (Gr-I Signal), subject to active CEN relaxation.",
+      ageRelaxation: "OBC-NCL: +3 years | SC/ST: +5 years.",
+      attemptsAndNationality:
+        "STRICT A-1 Medical Vision Standard mandatory for ALP (6/6 vision WITHOUT glasses & NO Lasik surgery allowed!).",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹500 (₹400 refunded after appearing in CBT-1).",
+      scStFemalePwbd: "₹250 (Full ₹250 refunded after appearing in CBT-1).",
+      refundOrPaymentTip: "Enter YOUR personal bank account & IFSC for the ₹400/₹250 CBT-1 refund.",
+    },
+    examPattern:
+      "ALP: CBT-1 (75Q, 60m) → CBT-2 (Part A 100Q merit + Part B 75Q Trade qualifying) → CBAT Psycho Test (no negative) → DV & A-1 Medical.",
+    requiredDocuments: [
+      {
+        id: "alp-aadhaar-10th",
+        label: "Aadhaar Card + Class 10th Marksheet",
+        spec: "For rrbapply.gov.in e-KYC & DOB proof.",
+      },
+      {
+        id: "alp-iti-deg",
+        label: "ITI (NCVT/SCVT) / NAC / Diploma / B.Tech Certificate",
+        spec: "Final result dated on or before CEN closing date.",
+      },
+      {
+        id: "alp-photo-sign-bank",
+        label: "White-BG Photo (30–70 KB), Running Signature & Bank IFSC",
+        spec: "No glasses/cap; personal bank details for fee refund.",
+      },
+    ],
+    applicationSteps: [
+      "Create/login to rrbapply.gov.in One-Time Account with Aadhaar OTP.",
+      "Select ONE Regional RRB and verify A-1 vision eligibility (no spectacles/Lasik for ALP).",
+      "Enter 10th + ITI/Diploma/Engineering trade details and CBT-2 Part-B exam trade.",
+      "Upload photo & running signature (30–70 KB) and enter personal bank account for refund.",
+      "Pay ₹500/₹250 and download application PDF.",
+    ],
+    rejectionTraps: [
+      "Applying for ALP despite wearing spectacles or having Lasik eye surgery (disqualified in A-1 Railway Medical).",
+      "ALL-CAPS signature or cyber-cafe bank account in refund slot.",
+    ],
+  },
+  {
+    slug: "cuet-ctet",
+    shortName: "CUET (UG) & CTET",
+    officialTitle: "NTA CUET (UG) University Entrance & CBSE Central Teacher Eligibility Test (CTET)",
+    conductingBody: "NTA (exams.nta.ac.in/CUET-UG) & CBSE (ctet.nic.in)",
+    officialPortal: "cuet.nta.nic.in / ctet.nic.in",
+    officialPortalUrl: "https://exams.nta.ac.in",
+    aliases: /\b(cuet\s*ug|\bcuet\b|ctet|teacher\s*eligibility)\b|सीयूईटी|सीटीईटी/i,
+    eligibility: {
+      education:
+        "CUET (UG): Class 12th passed or appearing (check target university's exact Domain + Language + General Test subject mapping!). CTET: Paper-I (Class 1–5): 12th + D.El.Ed / B.El.Ed (passed or appearing); Paper-II (Class 6–8): Graduation/12th + B.Ed / D.El.Ed / B.A.B.Ed (passed or appearing).",
+      ageLimit: "No upper age limit for either CUET (UG) or CTET.",
+      ageRelaxation: "CTET Qualifying Cutoff: 60% (90/150) for General; 55% (82/150) typically relaxed for OBC/SC/ST/PwD. CTET certificate validity is LIFETIME.",
+      attemptsAndNationality: "Unlimited attempts; NO negative marking in CTET (0 negative)!",
+    },
+    feeAndRefund: {
+      generalObcEws: "CTET: ₹1000 (1 Paper) / ₹1200 (Both Papers) | CUET UG: ~₹1000 up to 3 subjects.",
+      scStFemalePwbd: "CTET: ₹500 (1 Paper) / ₹600 (Both) for SC/ST/Diff-Abled.",
+      refundOrPaymentTip: "In CUET UG, always add DU/BHU/JNU's required Language + General Test + Class 12 Domain subjects — missing 1 mandatory domain disqualifies you in CSAS counselling!",
+    },
+    examPattern:
+      "CUET UG: CBT (+5 / -1 negative marking) | CTET: Offline OMR 150 MCQs, 150 Marks, 150 mins (+1 / 0 NO negative marking).",
+    requiredDocuments: [
+      {
+        id: "cc-id",
+        label: "Aadhaar / DigiLocker + Class 10th / 12th / B.Ed-D.El.Ed Details",
+        spec: "Exact name/DOB match with 10th certificate.",
+      },
+      {
+        id: "cc-photo-sign",
+        label: "Passport Photo (10–200 KB White BG) & Signature (4–30 KB)",
+        spec: "80% face visibility, JPG format.",
+      },
+      {
+        id: "cc-cat",
+        label: "Category / PwBD Certificate PDF (if applicable)",
+        spec: "50–300 KB PDF.",
+      },
+    ],
+    applicationSteps: [
+      "Visit official portal (cuet.nta.nic.in or ctet.nic.in) and complete New Registration.",
+      "Select exact Subject Combination (for CUET) or Paper-I / Paper-II & Language-I / Language-II (for CTET).",
+      "Choose 4 preferred exam cities.",
+      "Upload white-background photo and running signature JPGs.",
+      "Pay fee online and download the Confirmation Page PDF.",
+    ],
+    rejectionTraps: [
+      "In CUET UG: Not selecting General Test or Language required by Delhi University / BHU.",
+      "In CTET: Confusing Language-I vs Language-II booklet sections on the OMR sheet in the exam hall.",
+    ],
+  },
 ];
 
 export function resolveExamDossierFromText(

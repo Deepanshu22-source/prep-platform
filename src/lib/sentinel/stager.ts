@@ -71,12 +71,16 @@ export async function stageNotice(
     };
   }
 
-  // Step 3: Strict 100% Manual Review Gate
-  // All incoming notices are quarantined in PENDING_APPROVAL for human verification.
-  // Auto-publishing is hard-disabled to eliminate hallucination risk.
-  const shouldAutoPublish = false;
+  // Step 3: Auto-publish verified official portal notices when enabled & student-relevant
+  const shouldAutoPublish = Boolean(
+    options.allowAutoPublish &&
+      classified.isStudentRelevant &&
+      classified.confidenceScore >= 0.72
+  );
 
-  const initialStatus = "PENDING_APPROVAL";
+  const initialStatus = shouldAutoPublish
+    ? "AUTO_PUBLISHED"
+    : "PENDING_APPROVAL";
 
   const now = new Date();
 

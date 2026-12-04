@@ -75,6 +75,15 @@ interface LiveNoticeItem {
   officialUrl: string;
 }
 
+interface LiveNewsSourceItem {
+  title: string;
+  sourceName: string;
+  sourceUrl: string;
+  articleUrl: string;
+  ageLabel: string;
+  isOfficialGovDomain: boolean;
+}
+
 interface GuideChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -85,6 +94,7 @@ interface GuideChatMessage {
   showChecklistCard?: boolean;
   dossier?: GuideDossierPayload | null;
   liveNotices?: LiveNoticeItem[];
+  liveNewsSources?: LiveNewsSourceItem[];
 }
 
 type VoiceState = "idle" | "recording" | "transcribing";
@@ -514,6 +524,9 @@ function ExamGuideInner() {
         showChecklistCard: Boolean(data.showChecklistCard),
         dossier: data.dossier || null,
         liveNotices: Array.isArray(data.liveNotices) ? data.liveNotices : [],
+        liveNewsSources: Array.isArray(data.liveNewsSources)
+          ? data.liveNewsSources
+          : [],
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
@@ -1003,6 +1016,34 @@ function ExamGuideInner() {
                         dossier={m.dossier}
                         liveNotices={m.liveNotices || []}
                       />
+                    )}
+
+                    {/* Real-Time Verified Source Links (₹0 RSS + .gov.in) */}
+                    {m.liveNewsSources && m.liveNewsSources.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {m.liveNewsSources.map((src, sIdx) => (
+                          <a
+                            key={sIdx}
+                            href={src.articleUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={src.title}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.05] hover:bg-emerald-500/12 border border-zinc-200/80 dark:border-white/[0.08] text-[11px] text-zinc-700 dark:text-zinc-300 transition-colors max-w-full"
+                          >
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                              {src.sourceName}
+                            </span>
+                            <span className="text-zinc-400 shrink-0">•</span>
+                            <span className="truncate max-w-[165px] sm:max-w-[230px]">
+                              {src.title}
+                            </span>
+                            <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                              {src.ageLabel}
+                            </span>
+                            <ExternalLink className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                          </a>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>

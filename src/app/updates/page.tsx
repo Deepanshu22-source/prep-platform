@@ -1,7 +1,9 @@
 import React from "react";
 import Link from "next/link";
 import { Metadata } from "next";
+import { after } from "next/server";
 import { getLiveNotices } from "@/lib/sentinel/publisher";
+import { runSentinelPipeline } from "@/lib/sentinel/pipeline";
 import LiveUpdatesClient from "./LiveUpdatesClient";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -42,6 +44,25 @@ export const revalidate = 60;
 
 export default async function LiveUpdatesPage() {
   const initialNotices = await getLiveNotices({ limit: 50 });
+
+  // Non-blocking runtime .gov.in sweep on Vercel when inventory < 12 or > 4 hours old
+  const newestMs = initialNotices[0]?.detectedAt
+    ? new Date(initialNotices[0].detectedAt).getTime()
+    : 0;
+  if (
+    process.env.VERCEL === "1" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    (initialNotices.length < 12 || Date.now() - newestMs > 4 * 3_600_000)
+  ) {
+    after(async () => {
+      try {
+        await runSentinelPipeline({
+          maxItemsToClassify: 8,
+          allowAutoPublish: true,
+        });
+      } catch {}
+    });
+  }
   const collectionSchema = generateLiveFeedCollectionSchema(initialNotices, origin);
   const breadcrumbSchema = {
     "@context": "https://schema.org",

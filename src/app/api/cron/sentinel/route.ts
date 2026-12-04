@@ -47,11 +47,11 @@ export async function GET(req: Request) {
     // Optional query param: specific portal target (e.g. ?portal=upsc)
     const targetPortalId = url.searchParams.get("portal") || undefined;
 
-    // Run the detection + classification + staging pipeline (100% Manual Review Enforced)
+    // Run the detection + classification + staging pipeline for official government portals
     const report = await runSentinelPipeline({
       targetPortalId,
-      maxItemsToClassify: 5,
-      allowAutoPublish: false
+      maxItemsToClassify: 8,
+      allowAutoPublish: true
     });
 
     // Step 2: For any newly staged notice awaiting approval, dispatch Telegram Card
