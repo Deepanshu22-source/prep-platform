@@ -108,32 +108,53 @@ async function transcribeWithGeminiFallback(params: {
     (params.mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
   const base64Audio = params.audioBuffer.toString("base64");
 
-  const prompt = `Listen to this Indian student's spoken exam query and transcribe it in the EXACT language they spoke (do NOT translate it to English if they spoke Hindi, Marathi, Bengali, Tamil, or Bhojpuri; use native Devanagari/Bengali/Tamil script when they speak an Indian language, or English if they spoke English).
-Also identify the spoken language.
+  const prompt = `Listen to this Indian student's spoken exam query and transcribe it in the EXACT language they spoke (do NOT translate to English if they spoke an Indian language; use native script when they speak Hindi, Bhojpuri, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Odia, or Punjabi, Roman script for Hinglish, and English for English).
+IMPORTANT DIALECT RULE: If the speaker uses Purvanchal / Bhojpuri expressions or verb endings (e.g., 'बा', 'बानी', 'रउआ', 'कइसे', 'काहे', 'कवन', 'बुझाईं', 'नइखे', 'गइल'), keep those exact Bhojpuri words in Devanagari and classify "language" as "Bhojpuri" (do NOT flatten into standard Hindi).
 Return strict JSON only:
 {
   "transcript": "exact spoken words",
-  "language": "English" | "Hindi" | "Hinglish" | "Bhojpuri" | "Marathi" | "Bengali" | "Tamil",
-  "languageCode": "en-IN" | "hi-IN" | "mr-IN" | "bn-IN" | "ta-IN"
+  "language": "English" | "Hindi" | "Hinglish" | "Bhojpuri" | "Marathi" | "Bengali" | "Tamil" | "Telugu" | "Gujarati" | "Kannada" | "Malayalam" | "Odia" | "Punjabi",
+  "languageCode": "en-IN" | "hi-IN" | "mr-IN" | "bn-IN" | "ta-IN" | "te-IN" | "gu-IN" | "kn-IN" | "ml-IN" | "od-IN" | "pa-IN"
 }`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3.5-flash-lite",
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { inlineData: { mimeType: cleanMime, data: base64Audio } },
-          { text: prompt },
+  const sttModels = [
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.8-flash",
+  ];
+  let response: any = null;
+  let usedSttModel = sttModels[0];
+  let lastSttErr: unknown = null;
+
+  for (const m of sttModels) {
+    try {
+      response = await ai.models.generateContent({
+        model: m,
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inlineData: { mimeType: cleanMime, data: base64Audio } },
+              { text: prompt },
+            ],
+          },
         ],
-      },
-    ],
-    config: {
-      responseMimeType: "application/json",
-      temperature: 0.05,
-      maxOutputTokens: 320,
-    },
-  });
+        config: {
+          responseMimeType: "application/json",
+          temperature: 0.05,
+          maxOutputTokens: 320,
+        },
+      });
+      usedSttModel = m;
+      break;
+    } catch (err) {
+      lastSttErr = err;
+    }
+  }
+
+  if (!response) {
+    throw lastSttErr instanceof Error ? lastSttErr : new Error("Gemini STT failed");
+  }
 
   const rawText = (response.text || "").trim();
   let transcript = rawText;
@@ -164,7 +185,7 @@ Return strict JSON only:
     transcript,
     detectedLanguage,
     detectedCode,
-    modelUsed: "gemini-3.5-flash-lite-stt",
+    modelUsed: `${usedSttModel}-stt`,
     inputTokens: Number(usage.promptTokenCount || 0),
     outputTokens: Number(usage.candidatesTokenCount || 0),
   };

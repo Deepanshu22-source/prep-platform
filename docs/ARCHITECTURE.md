@@ -10,7 +10,7 @@ PrepPlatform is a **Voice-First Vernacular AI Exam Copilot & Assessment Operatin
 flowchart TB
     subgraph Client["Mobile & Desktop Web / PWA (Next.js 16 + React 19)"]
         VoiceUI["Hands-Free Voice UI<br/>(Web Audio VAD • Auto Silence Send)"]
-        TutorUI["Vernacular AI Tutor<br/>(7 Indian Languages + KaTeX)"]
+        TutorUI["Vernacular AI Tutor & Solutions<br/>(13 Bharat Languages + KaTeX)"]
         CBT["TCS iON CBT Simulator &<br/>Apple Focus Practice Canvas"]
         PlannerUI["7-Day Study Mentor &<br/>Cutoff Analytics"]
     end

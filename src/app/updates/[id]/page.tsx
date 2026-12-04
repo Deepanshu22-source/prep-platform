@@ -20,6 +20,7 @@ import {
 } from "@/lib/sentinel/schema-markup";
 import RollNumberCheckWidget from "@/components/RollNumberCheckWidget";
 import CutoffTableWidget from "@/components/CutoffTableWidget";
+import VernacularNoticeCopilot from "@/components/VernacularNoticeCopilot";
 import {
   ArrowLeft,
   Calendar,
@@ -278,6 +279,18 @@ export default async function NoticeDetailPage({ params }: PageProps) {
               </p>
             </div>
           )}
+
+          {/* 13-Language Bharat Citizen Notice Copilot + Neural Audio Briefing */}
+          <VernacularNoticeCopilot
+            noticeId={update.id}
+            title={update.title}
+            examName={update.examName}
+            updateType={update.updateType}
+            sourcePortal={update.sourcePortal}
+            summaryEn={update.summaryEn}
+            summaryHi={update.summaryHi}
+            pdfTextSnippet={update.pdfText ? update.pdfText.slice(0, 1800) : null}
+          />
 
           {/* ACTION BUTTONS: DOWNLOAD & PORTAL */}
           <div className="flex flex-wrap items-center gap-3 pt-2">

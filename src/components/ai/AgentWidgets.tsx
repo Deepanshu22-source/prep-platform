@@ -16,12 +16,23 @@ import {
   ExternalLink,
   CalendarCheck,
   ShieldCheck,
+  Globe,
+  Loader2,
+  Volume2,
+  Square,
 } from "lucide-react";
 import MathText from "@/components/MathText";
 import { getQuestionMarkingScheme } from "@/lib/analytics/examBenchmarks";
 import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
 import { submitExamAttempt } from "@/actions/exam";
 import { toggleBookmarkAction } from "@/actions/bookmarks";
+import {
+  INDIC_LANGUAGES,
+  getLanguageConfig,
+  getSavedTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import { speakVernacularText, stopActiveSpeech } from "@/lib/ai/speechClient";
 import type {
   AgentTraceStep,
   AgentWidgetPayload,
@@ -98,9 +109,11 @@ export function AgentTraceBadge({ trace }: { trace?: AgentTraceStep[] }) {
 function InlinePyqQuizWidget({
   widget,
   activeUserId,
+  activeLanguage = "English",
 }: {
   widget: Extract<AgentWidgetPayload, { type: "INLINE_QUIZ" }>;
   activeUserId: string;
+  activeLanguage?: TutorLanguage;
 }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -108,12 +121,90 @@ function InlinePyqQuizWidget({
   const [telemetrySaved, setTelemetrySaved] = useState(false);
   const [savingTelemetry, setSavingTelemetry] = useState(false);
   const [mountedAt] = useState(() => Date.now());
+  const [bilingualLang, setBilingualLang] = useState<TutorLanguage>(() =>
+    activeLanguage !== "English"
+      ? activeLanguage
+      : getSavedTutorLanguage() !== "English"
+      ? getSavedTutorLanguage()
+      : "Hindi"
+  );
+  const [showVernacular, setShowVernacular] = useState(false);
+  const [translatingQ, setTranslatingQ] = useState(false);
+  const [translatedQuestions, setTranslatedQuestions] = useState<
+    Record<string, { questionText: string; options: Array<{ label: string; text: string }> }>
+  >({});
+  const [speakingQuizId, setSpeakingQuizId] = useState<string | null>(null);
 
   const questions = widget.questions;
   if (!questions || questions.length === 0) return null;
 
   const currentQ = questions[activeIdx] || questions[0];
   const picked = answers[currentQ.id] || null;
+  const targetLang: TutorLanguage =
+    activeLanguage !== "English" ? activeLanguage : bilingualLang;
+  const cacheKey = `${currentQ.id}:${targetLang}`;
+  const activeTranslation = showVernacular ? translatedQuestions[cacheKey] : null;
+  const targetLangCfg = getLanguageConfig(targetLang);
+
+  const handleToggleVernacularQuestion = async (overrideLang?: TutorLanguage) => {
+    const langToUse = overrideLang || targetLang;
+    if (!overrideLang && showVernacular && translatedQuestions[`${currentQ.id}:${langToUse}`]) {
+      setShowVernacular(false);
+      return;
+    }
+
+    setBilingualLang(langToUse);
+    setShowVernacular(true);
+    const key = `${currentQ.id}:${langToUse}`;
+    if (translatedQuestions[key]) return;
+
+    setTranslatingQ(true);
+    try {
+      const res = await fetch("/api/ai/vernacular", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeUserId ? { "x-guest-uid": activeUserId } : {}),
+        },
+        body: JSON.stringify({
+          kind: "PYQ_QUESTION",
+          language: langToUse,
+          questionText: currentQ.text,
+          options: currentQ.options,
+          guestId: activeUserId || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success && json.data?.questionText) {
+        setTranslatedQuestions((prev) => ({ ...prev, [key]: json.data }));
+      } else {
+        setShowVernacular(false);
+      }
+    } catch {
+      setShowVernacular(false);
+    } finally {
+      setTranslatingQ(false);
+    }
+  };
+
+  const handleListenQuestion = async () => {
+    if (speakingQuizId === currentQ.id) {
+      stopActiveSpeech();
+      setSpeakingQuizId(null);
+      return;
+    }
+    const qStem = activeTranslation?.questionText || currentQ.text;
+    const opts = (activeTranslation?.options || currentQ.options)
+      .map((o) => `Option ${o.label}: ${o.text}`)
+      .join(". ");
+    setSpeakingQuizId(currentQ.id);
+    await speakVernacularText({
+      text: `${qStem}. ${opts}`,
+      language: activeTranslation ? targetLang : "English",
+      guestId: activeUserId || undefined,
+      onEnd: () => setSpeakingQuizId((c) => (c === currentQ.id ? null : c)),
+    });
+  };
 
   const checkOptionRight = (
     q: (typeof questions)[number],
@@ -252,28 +343,95 @@ function InlinePyqQuizWidget({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleSaveToVault(currentQ.id)}
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-            savedVaultIds[currentQ.id]
-              ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
-              : "bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300"
-          }`}
-        >
-          <Bookmark className="w-3 h-3" />
-          <span>{savedVaultIds[currentQ.id] ? "Saved" : "Save"}</span>
-        </button>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => handleToggleVernacularQuestion()}
+            disabled={translatingQ}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+              showVernacular
+                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
+                : "bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300"
+            }`}
+          >
+            {translatingQ ? (
+              <Loader2 className="w-3 h-3 animate-spin text-emerald-500" />
+            ) : (
+              <Globe className="w-3 h-3 text-emerald-500" />
+            )}
+            <span>
+              {showVernacular ? `EN ⇄ ${targetLangCfg.shortLabel}` : `Read in ${targetLangCfg.shortLabel}`}
+            </span>
+          </button>
+
+          {activeLanguage === "English" && (
+            <select
+              aria-label="Choose quiz translation language"
+              value={bilingualLang}
+              onChange={(e) =>
+                handleToggleVernacularQuestion(e.target.value as TutorLanguage)
+              }
+              className="px-1.5 py-1 rounded-lg bg-white dark:bg-white/[0.04] border border-zinc-200 dark:border-white/10 text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-300 cursor-pointer"
+            >
+              {INDIC_LANGUAGES.filter((l) => l.id !== "English").map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                >
+                  {l.shortLabel}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={handleListenQuestion}
+            title="Listen to PYQ aloud"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+          >
+            {speakingQuizId === currentQ.id ? (
+              <Square className="w-2.5 h-2.5 fill-current text-emerald-500" />
+            ) : (
+              <Volume2 className="w-3 h-3 text-emerald-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSaveToVault(currentQ.id)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+              savedVaultIds[currentQ.id]
+                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
+                : "bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300"
+            }`}
+          >
+            <Bookmark className="w-3 h-3" />
+            <span>{savedVaultIds[currentQ.id] ? "Saved" : "Save"}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Question Stem */}
-      <div className="space-y-1">
+      {/* Question Stem (Bilingual-capable) */}
+      <div className="space-y-1.5">
         <span className="text-[10px] font-mono font-semibold text-zinc-400">
           {widget.examName} ({currentQ.year}) • {currentQ.chapter}
         </span>
-        <div className="text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed">
-          <MathText content={currentQ.text} />
-        </div>
+        {activeTranslation ? (
+          <div className="space-y-1.5">
+            <div className="text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed font-medium">
+              <MathText content={activeTranslation.questionText} />
+            </div>
+            <div className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed border-l-2 border-emerald-500/35 pl-2.5">
+              <MathText content={currentQ.text} />
+            </div>
+          </div>
+        ) : (
+          <div className="text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed">
+            <MathText content={currentQ.text} />
+          </div>
+        )}
       </div>
 
       {/* Options */}
@@ -281,6 +439,9 @@ function InlinePyqQuizWidget({
         {currentQ.options.map((opt) => {
           const isSelected = picked === opt.label;
           const isCorrectOpt = checkOptionRight(currentQ, opt.label, opt.text);
+          const translatedOptText = activeTranslation?.options?.find(
+            (to) => to.label === opt.label
+          )?.text;
 
           let cls =
             "bg-white dark:bg-[#161926] border-zinc-200/90 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/40";
@@ -311,8 +472,16 @@ function InlinePyqQuizWidget({
                 <span className="w-5 h-5 rounded-md bg-zinc-100 dark:bg-white/10 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                   {opt.label}
                 </span>
-                <div className="min-w-0 leading-snug pt-0.5">
-                  <MathText content={opt.text} className="option-math" />
+                <div className="min-w-0 leading-snug pt-0.5 space-y-0.5">
+                  <MathText
+                    content={translatedOptText || opt.text}
+                    className="option-math"
+                  />
+                  {translatedOptText && translatedOptText !== opt.text && (
+                    <div className="text-[10.5px] text-zinc-400">
+                      <MathText content={opt.text} className="option-math" />
+                    </div>
+                  )}
                 </div>
               </div>
               {picked && isCorrectOpt && (
@@ -510,9 +679,11 @@ function WorkflowBriefWidget({
 export function AgentWidgetsList({
   widgets,
   activeUserId,
+  activeLanguage = "English",
 }: {
   widgets?: AgentWidgetPayload[];
   activeUserId: string;
+  activeLanguage?: TutorLanguage;
 }) {
   if (!Array.isArray(widgets) || widgets.length === 0) return null;
 
@@ -525,6 +696,7 @@ export function AgentWidgetsList({
               key={`quiz-${idx}`}
               widget={w}
               activeUserId={activeUserId}
+              activeLanguage={activeLanguage}
             />
           );
         }

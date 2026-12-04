@@ -5,7 +5,13 @@ export type TutorLanguage =
   | "Bhojpuri"
   | "Marathi"
   | "Bengali"
-  | "Tamil";
+  | "Tamil"
+  | "Telugu"
+  | "Gujarati"
+  | "Kannada"
+  | "Malayalam"
+  | "Odia"
+  | "Punjabi";
 
 export interface IndicLanguageConfig {
   id: TutorLanguage;
@@ -18,6 +24,7 @@ export interface IndicLanguageConfig {
   isDialect: boolean;
   placeholder: string;
   listeningLabel: string;
+  transcribingLabel: string;
   llmRule: string;
 }
 
@@ -33,6 +40,7 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: false,
     placeholder: "Ask any topic, PYQ doubt, or tap mic...",
     listeningLabel: "Listening in Indian English...",
+    transcribingLabel: "Solving your exam doubt...",
     llmRule:
       "LANGUAGE RULE: Respond in crisp, clear, encouraging Indian competitive-exam English. Keep option letters (A/B/C/D) and LaTeX math ($...$ / $$...$$) clean.",
   },
@@ -47,6 +55,7 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: false,
     placeholder: "कोई भी टॉपिक या PYQ डाउट पूछें...",
     listeningLabel: "हिंदी में सुन रहे हैं...",
+    transcribingLabel: "आपका सवाल समझकर हल कर रहे हैं...",
     llmRule:
       "LANGUAGE RULE: Respond in clear, student-friendly Hindi (Devanagari script). Keep option letters (A/B/C/D) and LaTeX math ($...$ / $$...$$) in standard notation.",
   },
@@ -61,6 +70,7 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: false,
     placeholder: "Koi bhi topic ya PYQ doubt pucho...",
     listeningLabel: "Hinglish mein sun rahe hain...",
+    transcribingLabel: "Doubt samajh kar solve kar rahe hain...",
     llmRule:
       "LANGUAGE RULE: Respond in natural Hinglish (Hindi + English in Roman script, like top Indian exam faculty). Keep math in clean LaTeX.",
   },
@@ -74,9 +84,10 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     sttMode: "codemix",
     isDialect: true,
     placeholder: "कवनो टॉपिक बा या PYQ सवाल पूछीं...",
-    listeningLabel: "भोजपुरी / हिंदी में सुनत बानी...",
+    listeningLabel: "भोजपुरी में सुनत बानी...",
+    transcribingLabel: "रउआ के सवाल बुझ के हल करत बानी...",
     llmRule:
-      "LANGUAGE RULE: Respond in warm, respectful Purvanchal / Bhojpuri-flavoured Hindi (Devanagari script, using natural conversational cues like 'देखीं', 'समझीं', 'ध्यान दीं', 'एकदम आसान ट्रिक बा') while keeping exam terms, option letters (A/B/C/D), and LaTeX math ($...$) crystal-clear and accurate.",
+      "LANGUAGE RULE: Respond in authentic, warm, respectful Purvanchal Bhojpuri (Devanagari script — e.g., 'रउआ देखीं ई सवाल में का कहल गइल बा', 'सबसे पहिले समझीं', 'एहसे सीधा उत्तर मिली', 'एकदम आसान ट्रिक बा', 'ध्यान दीं निगेटिव मार्किंग से बचे के बा'). Do NOT revert to standard Khari Boli Hindi sentences like 'हमें दिया गया है' or 'इसलिए उत्तर है'; consistently use natural Bhojpuri verb endings ('बा', 'बानी', 'गइल', 'कइल जाव', 'मिली', 'हो जाला') while keeping standard English exam terms in parentheses where helpful, option letters (A/B/C/D), and LaTeX math ($...$ / $$...$$) 100% accurate.",
   },
   {
     id: "Marathi",
@@ -89,6 +100,7 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: true,
     placeholder: "कोणताही विषय किंवा PYQ शंका विचारा...",
     listeningLabel: "मराठीत ऐकत आहे...",
+    transcribingLabel: "तुमचा प्रश्न समजून सोडवत आहे...",
     llmRule:
       "LANGUAGE RULE: Respond in clear, natural student-friendly Marathi (Devanagari script). Keep standard English competitive-exam acronyms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
   },
@@ -103,6 +115,7 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: true,
     placeholder: "যেকোনো টপিক বা PYQ প্রশ্ন জিজ্ঞাসা করুন...",
     listeningLabel: "বাংলায় শুনছি...",
+    transcribingLabel: "আপনার প্রশ্নটি সমাধান করা হচ্ছে...",
     llmRule:
       "LANGUAGE RULE: Respond in clear, encouraging Bengali (বাংলা script) tailored for competitive exam aspirants. Keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
   },
@@ -117,13 +130,120 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     isDialect: true,
     placeholder: "எந்தவொரு பாட சந்தேகத்தையும் PYQ கேள்வியையும் கேளுங்கள்...",
     listeningLabel: "தமிழில் கேட்கிறது...",
+    transcribingLabel: "உங்கள் கேள்விக்குத் தீர்வு காணப்படுகிறது...",
     llmRule:
       "LANGUAGE RULE: Respond in clear, student-friendly Tamil (தமிழ் script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses when useful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Telugu",
+    shortLabel: "తెలుగు",
+    fullLabel: "తెలుగు (Telugu)",
+    nativeName: "తెలుగు",
+    sarvamCode: "te-IN",
+    webSpeechLang: "te-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "ఏదైనా టాపిక్ లేదా PYQ సందేహాన్ని అడగండి...",
+    listeningLabel: "తెలుగులో వింటున్నాను...",
+    transcribingLabel: "మీ ప్రశ్నను విశ్లేషించి పరిష్కరిస్తున్నాము...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, student-friendly Telugu (తెలుగు script) tailored for AP/Telangana & central competitive exam aspirants. Keep standard English exam terms in parentheses when useful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Gujarati",
+    shortLabel: "ગુજરાતી",
+    fullLabel: "ગુજરાતી (Gujarati)",
+    nativeName: "ગુજરાતી",
+    sarvamCode: "gu-IN",
+    webSpeechLang: "gu-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "કોઈપણ ટોપિક કે PYQ પ્રશ્ન પૂછો...",
+    listeningLabel: "ગુજરાતીમાં સાંભળી રહ્યા છીએ...",
+    transcribingLabel: "તમારા પ્રશ્નનો ઉકેલ તૈયાર થઈ રહ્યો છે...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, encouraging Gujarati (ગુજરાતી script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Kannada",
+    shortLabel: "ಕನ್ನಡ",
+    fullLabel: "ಕನ್ನಡ (Kannada)",
+    nativeName: "ಕನ್ನಡ",
+    sarvamCode: "kn-IN",
+    webSpeechLang: "kn-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "ಯಾವುದೇ ವಿಷಯ ಅಥವಾ PYQ ಪ್ರಶ್ನೆಯನ್ನು ಕೇಳಿ...",
+    listeningLabel: "ಕನ್ನಡದಲ್ಲಿ ಆಲಿಸಲಾಗುತ್ತಿದೆ...",
+    transcribingLabel: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಪರಿಹರಿಸಲಾಗುತ್ತಿದೆ...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, student-friendly Kannada (ಕನ್ನಡ script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Malayalam",
+    shortLabel: "മലയാളം",
+    fullLabel: "മലയാളം (Malayalam)",
+    nativeName: "മലയാളം",
+    sarvamCode: "ml-IN",
+    webSpeechLang: "ml-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "ഏത് വിഷയവും അല്ലെങ്കിൽ PYQ സംശയവും ചോദിക്കൂ...",
+    listeningLabel: "മലയാളത്തിൽ കേൾക്കുന്നു...",
+    transcribingLabel: "നിങ്ങളുടെ ചോദ്യം പരിഹരിക്കുന്നു...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, student-friendly Malayalam (മലയാളം script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Odia",
+    shortLabel: "ଓଡ଼ିଆ",
+    fullLabel: "ଓଡ଼ିଆ (Odia)",
+    nativeName: "ଓଡ଼ିଆ",
+    sarvamCode: "od-IN",
+    webSpeechLang: "or-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "ଯେକୌଣସି ବିଷୟ ବା PYQ ପ୍ରଶ୍ନ ପଚାରନ୍ତୁ...",
+    listeningLabel: "ଓଡ଼ିଆରେ ଶୁଣୁଛୁ...",
+    transcribingLabel: "ଆପଣଙ୍କ ପ୍ରଶ୍ନର ସମାଧାନ କରାଯାଉଛି...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, encouraging Odia (ଓଡ଼ିଆ script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
+  },
+  {
+    id: "Punjabi",
+    shortLabel: "ਪੰਜਾਬੀ",
+    fullLabel: "ਪੰਜਾਬੀ (Punjabi)",
+    nativeName: "ਪੰਜਾਬੀ",
+    sarvamCode: "pa-IN",
+    webSpeechLang: "pa-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "ਕੋਈ ਵੀ ਵਿਸ਼ਾ ਜਾਂ PYQ ਸਵਾਲ ਪੁੱਛੋ...",
+    listeningLabel: "ਪੰਜਾਬੀ ਵਿੱਚ ਸੁਣ ਰਹੇ ਹਾਂ...",
+    transcribingLabel: "ਤੁਹਾਡੇ ਸਵਾਲ ਦਾ ਹੱਲ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, student-friendly Punjabi (Gurmukhi ਪੰਜਾਬੀ script) tailored for competitive exam aspirants. Keep standard English exam terms in parentheses where helpful, and keep option letters (A/B/C/D) and LaTeX math ($...$) in standard notation.",
   },
 ];
 
 export const PRIMARY_TUTOR_LANGUAGES = INDIC_LANGUAGES.filter((l) => !l.isDialect);
 export const DIALECT_TUTOR_LANGUAGES = INDIC_LANGUAGES.filter((l) => l.isDialect);
+
+export function getSavedTutorLanguage(): TutorLanguage {
+  if (typeof window === "undefined") return "English";
+  try {
+    return normalizeTutorLanguage(localStorage.getItem("pp_ai_lang"));
+  } catch {
+    return "English";
+  }
+}
+
+export function setSavedTutorLanguage(lang: TutorLanguage): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("pp_ai_lang", lang);
+  } catch {}
+}
 
 export function normalizeTutorLanguage(raw?: string | null): TutorLanguage {
   if (!raw) return "English";
@@ -132,7 +252,9 @@ export function normalizeTutorLanguage(raw?: string | null): TutorLanguage {
     (l) =>
       l.id.toLowerCase() === cleaned ||
       l.shortLabel.toLowerCase() === cleaned ||
-      l.sarvamCode.toLowerCase() === cleaned
+      l.nativeName.toLowerCase() === cleaned ||
+      l.sarvamCode.toLowerCase() === cleaned ||
+      l.webSpeechLang.toLowerCase() === cleaned
   );
   return match ? match.id : "English";
 }
@@ -171,6 +293,36 @@ const EXPLICIT_LANG_INTENT_RULES: Array<{
       /\b(in\s+tamil|tamil\s+la|tamil\s+mein|speak\s+tamil)\b|தமிழில்|தமிழ்ல/i,
   },
   {
+    lang: "Telugu",
+    regex:
+      /\b(in\s+telugu|telugu\s+lo|telugu\s+mein|speak\s+telugu)\b|తెలుగులో/i,
+  },
+  {
+    lang: "Gujarati",
+    regex:
+      /\b(in\s+gujarati|gujarati\s+ma|gujarati\s+mein|speak\s+gujarati)\b|ગુજરાતીમાં/i,
+  },
+  {
+    lang: "Kannada",
+    regex:
+      /\b(in\s+kannada|kannada\s+dalli|kannada\s+mein|speak\s+kannada)\b|ಕನ್ನಡದಲ್ಲಿ/i,
+  },
+  {
+    lang: "Malayalam",
+    regex:
+      /\b(in\s+malayalam|malayalathil|malayalam\s+mein|speak\s+malayalam)\b|മലയാളത്തിൽ/i,
+  },
+  {
+    lang: "Odia",
+    regex:
+      /\b(in\s+odia|in\s+oriya|odia\s+re|odia\s+mein|speak\s+odia)\b|ଓଡ଼ିଆରେ/i,
+  },
+  {
+    lang: "Punjabi",
+    regex:
+      /\b(in\s+punjabi|punjabi\s+vich|punjabi\s+ch|punjabi\s+mein|speak\s+punjabi)\b|ਪੰਜਾਬੀ\s*ਵਿੱਚ/i,
+  },
+  {
     lang: "Hinglish",
     regex: /\b(in\s+hinglish|hinglish\s+mein|hinglish\s+me)\b/i,
   },
@@ -185,6 +337,18 @@ const EXPLICIT_LANG_INTENT_RULES: Array<{
       /\b(in\s+english|english\s+mein|english\s+me|speak\s+in\s+english|tell\s+me\s+in\s+english|explain\s+in\s+english|answer\s+in\s+english)\b|अंग्रेजी\s*में|इंग्लिश\s*में/i,
   },
 ];
+
+const BHOJPURI_ROMAN_MARKERS = new Set([
+  "raua",
+  "bani",
+  "bujhail",
+  "naikhe",
+  "kahe",
+  "kawan",
+  "gail",
+  "hamni",
+  "bujhai",
+]);
 
 const HINGLISH_MARKERS = new Set([
   "kya",
@@ -217,7 +381,7 @@ const HINGLISH_MARKERS = new Set([
 
 /**
  * 2-Layer Top-Company Automatic Language Detector:
- * 1. Explicit user command ("tell me in Hindi", "मराठीत सांगा", "in Tamil", etc.) ALWAYS wins.
+ * 1. Explicit user command ("tell me in Hindi", "मराठीत सांगा", "in Telugu", etc.) ALWAYS wins.
  * 2. Unicode script + dialect lexical markers + STT acoustic language code auto-switch seamlessly.
  */
 export function detectTargetLanguageFromUtterance(params: {
@@ -231,7 +395,7 @@ export function detectTargetLanguageFromUtterance(params: {
     return { language: current, autoSwitched: false, reason: "kept" };
   }
 
-  // Layer 1: Explicit spoken/typed language-switch command ("tell me in hindi", etc.)
+  // Layer 1: Explicit spoken/typed language-switch command
   for (const rule of EXPLICIT_LANG_INTENT_RULES) {
     if (rule.regex.test(text)) {
       return {
@@ -249,6 +413,24 @@ export function detectTargetLanguageFromUtterance(params: {
   if (/[\u0980-\u09FF]/.test(text)) {
     return { language: "Bengali", autoSwitched: current !== "Bengali", reason: "script" };
   }
+  if (/[\u0C00-\u0C7F]/.test(text)) {
+    return { language: "Telugu", autoSwitched: current !== "Telugu", reason: "script" };
+  }
+  if (/[\u0A80-\u0AFF]/.test(text)) {
+    return { language: "Gujarati", autoSwitched: current !== "Gujarati", reason: "script" };
+  }
+  if (/[\u0C80-\u0CFF]/.test(text)) {
+    return { language: "Kannada", autoSwitched: current !== "Kannada", reason: "script" };
+  }
+  if (/[\u0D00-\u0D7F]/.test(text)) {
+    return { language: "Malayalam", autoSwitched: current !== "Malayalam", reason: "script" };
+  }
+  if (/[\u0B00-\u0B7F]/.test(text)) {
+    return { language: "Odia", autoSwitched: current !== "Odia", reason: "script" };
+  }
+  if (/[\u0A00-\u0A7F]/.test(text)) {
+    return { language: "Punjabi", autoSwitched: current !== "Punjabi", reason: "script" };
+  }
   if (/[\u0900-\u097F]/.test(text)) {
     const stt = (params.sttLanguageCode || "").toLowerCase();
     if (
@@ -259,7 +441,9 @@ export function detectTargetLanguageFromUtterance(params: {
     }
     if (
       current === "Bhojpuri" ||
-      /\b(बा|बानी|रउआ|कवन|बुझाईं|नइखे|देखीं|करीं|जाव)\b/.test(text)
+      /\b(बा|बानी|रउआ|कवन|कइसे|काहे|बुझाईं|बुझाइल|नइखे|देखीं|करीं|जाव|गइल|मिली|हमनी|सवालवा)\b/.test(
+        text
+      )
     ) {
       return { language: "Bhojpuri", autoSwitched: current !== "Bhojpuri", reason: "script" };
     }
@@ -269,12 +453,22 @@ export function detectTargetLanguageFromUtterance(params: {
     return { language: "Hindi", autoSwitched: current !== "Hindi", reason: "script" };
   }
 
-  // Layer 2B: Roman-script Hinglish vs English lexical detection
+  // Layer 2B: Roman-script Bhojpuri / Hinglish vs English lexical detection
   const words = text
     .toLowerCase()
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
+
+  const bhojpuriHits = words.filter((w) => BHOJPURI_ROMAN_MARKERS.has(w)).length;
+  if (bhojpuriHits >= 1) {
+    return {
+      language: "Bhojpuri",
+      autoSwitched: current !== "Bhojpuri",
+      reason: "script",
+    };
+  }
+
   const hinglishHits = words.filter((w) => HINGLISH_MARKERS.has(w)).length;
   if (hinglishHits >= 2 || (hinglishHits >= 1 && words.length <= 5)) {
     return {
@@ -295,6 +489,24 @@ export function detectTargetLanguageFromUtterance(params: {
     }
     if (code.startsWith("mr")) {
       return { language: "Marathi", autoSwitched: current !== "Marathi", reason: "stt" };
+    }
+    if (code.startsWith("te")) {
+      return { language: "Telugu", autoSwitched: current !== "Telugu", reason: "stt" };
+    }
+    if (code.startsWith("gu")) {
+      return { language: "Gujarati", autoSwitched: current !== "Gujarati", reason: "stt" };
+    }
+    if (code.startsWith("kn")) {
+      return { language: "Kannada", autoSwitched: current !== "Kannada", reason: "stt" };
+    }
+    if (code.startsWith("ml")) {
+      return { language: "Malayalam", autoSwitched: current !== "Malayalam", reason: "stt" };
+    }
+    if (code.startsWith("od") || code.startsWith("or")) {
+      return { language: "Odia", autoSwitched: current !== "Odia", reason: "stt" };
+    }
+    if (code.startsWith("pa")) {
+      return { language: "Punjabi", autoSwitched: current !== "Punjabi", reason: "stt" };
     }
     if (code.startsWith("hi")) {
       const nextLang = current === "Bhojpuri" ? "Bhojpuri" : "Hindi";
@@ -345,7 +557,7 @@ export function buildDailyBriefScript(params: {
         task
           ? `आज के सबसे जरूरी पढ़ाई बा: ${task}, बस ${mins} मिनट मन लगा के प्रैक्टिस करीं।`
           : `आज के 30 PYQ टारगेट पूरा करीं अउर निगेटिव मार्किंग से बचीं।`,
-        `चलीं आज के तैयारी शुरू कईल जाव!`,
+        `चलीं आज के तैयारी शुरू कइल जाव!`,
       ]
         .filter(Boolean)
         .join(" ");
@@ -394,6 +606,78 @@ export function buildDailyBriefScript(params: {
           ? `இன்றைய முக்கியப் பயிற்சி: ${task}, நேரம் ${mins} நிமிடங்கள்.`
           : `இன்றைய 30 முந்தைய ஆண்டு வினாக்கள் இலக்கை நிறைவு செய்யுங்கள்.`,
         `வாருங்கள் பயிற்சியைத் தொடங்குவோம்!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Telugu":
+      return [
+        `నమస్కారం! మీ లక్ష్య పరీక్ష ${exam}.`,
+        urgent ? `ముఖ్యమైన ప్రభుత్వ ప్రకటన: ${urgent}.` : "",
+        task
+          ? `ఈరోజు ముఖ్యమైన అభ్యాస అంశం: ${task}, సమయం ${mins} నిమిషాలు.`
+          : `ఈరోజు 30 PYQ లక్ష్యాన్ని పూర్తి చేసి వేగం పెంచుకోండి.`,
+        `రండి అభ్యాసం ప్రారంభిద్దాం!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Gujarati":
+      return [
+        `નમસ્તે! તમારી લક્ષ્ય પરીક્ષા ${exam} છે.`,
+        urgent ? `મહત્વપૂર્ણ સરકારી સૂચના: ${urgent}.` : "",
+        task
+          ? `આજનો મુખ્ય અભ્યાસ વિષય છે: ${task}, સમય ${mins} મિનિટ.`
+          : `આજના 30 PYQ પ્રેક્ટિસ લક્ષ્યને પૂર્ણ કરો.`,
+        `ચાલો પ્રેક્ટિસ શરૂ કરીએ!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Kannada":
+      return [
+        `ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಗುರಿ ಪರೀಕ್ಷೆ ${exam}.`,
+        urgent ? `ಪ್ರಮುಖ ಸರ್ಕಾರಿ ಪ್ರಕಟಣೆ: ${urgent}.` : "",
+        task
+          ? `ಇಂದಿನ ಪ್ರಮುಖ ಅಭ್ಯಾಸ ವಿಷಯ: ${task}, ಸಮಯ ${mins} ನಿಮಿಷಗಳು.`
+          : `ಇಂದಿನ 30 PYQ ಗುರಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.`,
+        `ಬನ್ನಿ ಅಭ್ಯಾಸ ಪ್ರಾರಂಭಿಸೋಣ!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Malayalam":
+      return [
+        `നമസ്കാരം! നിങ്ങളുടെ ലക്ഷ്യ പരീക്ഷ ${exam} ആണ്.`,
+        urgent ? `പ്രധാന സർക്കാർ അറിയിപ്പ്: ${urgent}.` : "",
+        task
+          ? `ഇന്നത്തെ പ്രധാന പഠന വിഷയം: ${task}, സമയം ${mins} മിനിറ്റ്.`
+          : `ഇന്നത്തെ 30 PYQ ലക്ഷ്യം പൂർത്തിയാക്കുക.`,
+        `നമുക്ക് പരിശീലനം തുടങ്ങാം!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Odia":
+      return [
+        `ନମସ୍କାର! ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ ପରୀକ୍ଷା ହେଉଛି ${exam}।`,
+        urgent ? `ଗୁରୁତ୍ୱପୂର୍ଣ୍ଣ ସରକାରୀ ସୂଚନା: ${urgent}।` : "",
+        task
+          ? `ଆଜିର ମୁଖ୍ୟ ଅଭ୍ୟାସ ବିଷୟ: ${task}, ସମୟ ${mins} ମିନିଟ୍।`
+          : `ଆଜିର 30 PYQ ଲକ୍ଷ୍ୟ ପୂରଣ କରନ୍ତୁ।`,
+        `ଚାଲନ୍ତୁ ଅଭ୍ୟାସ ଆରମ୍ଭ କରିବା!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Punjabi":
+      return [
+        `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! ਤੁਹਾਡੀ ਟੀਚਾ ਪ੍ਰੀਖਿਆ ${exam} ਹੈ।`,
+        urgent ? `ਮਹੱਤਵਪੂਰਨ ਸਰਕਾਰੀ ਸੂਚਨਾ: ${urgent}।` : "",
+        task
+          ? `ਅੱਜ ਦਾ ਮੁੱਖ ਅਭਿਆਸ ਵਿਸ਼ਾ ਹੈ: ${task}, ਸਮਾਂ ${mins} ਮਿੰਟ।`
+          : `ਅੱਜ ਦੇ 30 PYQ ਅਭਿਆਸ ਟੀਚੇ ਨੂੰ ਪੂਰਾ ਕਰੋ।`,
+        `ਚਲੋ ਅਭਿਆਸ ਸ਼ੁਰੂ ਕਰੀਏ!`,
       ]
         .filter(Boolean)
         .join(" ");

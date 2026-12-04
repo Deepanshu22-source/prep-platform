@@ -3,6 +3,7 @@
 import type { TutorLanguage } from "./indicLanguages";
 
 export type VoiceEngineMode = "sarvam_hd" | "local_free";
+export type SpeechProviderType = "sarvam" | "gemini_neural" | "browser_fallback";
 
 const VOICE_ENGINE_STORAGE_KEY = "pp_voice_engine_v1";
 
@@ -192,7 +193,7 @@ async function fetchTtsChunk(params: {
     throw new Error(data?.error || "TTS failed");
   }
   return data as {
-    provider: "sarvam" | "browser_fallback";
+    provider: SpeechProviderType;
     audioBase64?: string;
     mimeType?: string;
     spokenText: string;
@@ -204,7 +205,8 @@ async function fetchTtsChunk(params: {
 function playBase64AudioClip(
   audioBase64: string,
   mimeType: string,
-  genId: number
+  genId: number,
+  playbackRate = 1
 ): Promise<boolean> {
   return new Promise((resolve) => {
     if (genId !== activeGenerationId) {
@@ -222,6 +224,11 @@ function playBase64AudioClip(
       activeAudioUrl = url;
 
       const audio = new Audio(url);
+      if (playbackRate && Math.abs(playbackRate - 1) > 0.02) {
+        try {
+          audio.playbackRate = Math.min(Math.max(playbackRate, 0.8), 1.45);
+        } catch {}
+      }
       activeAudioElement = audio;
       audio.onended = () => {
         if (activeAudioUrl === url) {
@@ -253,9 +260,9 @@ export async function speakVernacularText(params: {
   pace?: number;
   forceLocal?: boolean;
   guestId?: string | null;
-  onStart?: (provider: "sarvam" | "browser_fallback") => void;
+  onStart?: (provider: SpeechProviderType) => void;
   onEnd?: () => void;
-}): Promise<{ provider: "sarvam" | "browser_fallback"; cached: boolean }> {
+}): Promise<{ provider: SpeechProviderType; cached: boolean }> {
   stopActiveSpeech();
   const myGenId = activeGenerationId;
 
@@ -310,32 +317,41 @@ export async function speakVernacularText(params: {
       return { provider: firstData.provider, cached: Boolean(firstData.cached) };
     }
 
-    if (firstData.provider === "sarvam" && firstData.audioBase64) {
-      params.onStart?.("sarvam");
+    const isNeuralAudio =
+      (firstData.provider === "sarvam" || firstData.provider === "gemini_neural") &&
+      Boolean(firstData.audioBase64);
+
+    if (isNeuralAudio && firstData.audioBase64) {
+      const activeProv = firstData.provider;
+      const clientRate = activeProv === "gemini_neural" ? pace : 1;
+      params.onStart?.(activeProv);
       const okFirst = await playBase64AudioClip(
         firstData.audioBase64,
         firstData.mimeType || "audio/wav",
-        myGenId
+        myGenId,
+        clientRate
       );
       if (okFirst && secondPart && myGenId === activeGenerationId) {
         const secondData = await secondPromise;
         if (
           secondData &&
-          secondData.provider === "sarvam" &&
+          (secondData.provider === "sarvam" ||
+            secondData.provider === "gemini_neural") &&
           secondData.audioBase64 &&
           myGenId === activeGenerationId
         ) {
           await playBase64AudioClip(
             secondData.audioBase64,
             secondData.mimeType || "audio/wav",
-            myGenId
+            myGenId,
+            secondData.provider === "gemini_neural" ? pace : 1
           );
         }
       }
       if (myGenId === activeGenerationId) {
         params.onEnd?.();
       }
-      return { provider: "sarvam", cached: Boolean(firstData.cached) };
+      return { provider: activeProv, cached: Boolean(firstData.cached) };
     }
 
     // Fallback when SARVAM_API_KEY is not set: normalize & play sentence-queued Web Speech

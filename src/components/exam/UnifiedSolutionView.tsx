@@ -1,24 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
-import { 
-  Zap, 
-  BookOpen, 
-  Lightbulb, 
-  AlertTriangle, 
-  Sparkles, 
-  Loader2, 
-  CheckCircle2, 
+import React, { useEffect, useState } from "react";
+import {
+  Zap,
+  BookOpen,
+  Lightbulb,
+  AlertTriangle,
+  Sparkles,
+  Loader2,
+  CheckCircle2,
   XCircle,
-  EyeOff
+  EyeOff,
+  Globe,
+  Volume2,
+  Square,
 } from "lucide-react";
 import MathText from "@/components/MathText";
-import { cleanSectionPrefix, isPlaceholderExplanation, parseDerivationSteps, FormattedStep } from "@/lib/hintEngine";
+import {
+  cleanSectionPrefix,
+  isPlaceholderExplanation,
+  parseDerivationSteps,
+} from "@/lib/hintEngine";
+import {
+  INDIC_LANGUAGES,
+  getLanguageConfig,
+  getSavedTutorLanguage,
+  setSavedTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  speakVernacularText,
+  stopActiveSpeech,
+  type SpeechProviderType,
+} from "@/lib/ai/speechClient";
 
 export interface UnifiedSolutionViewProps {
   explanation: any;
   officialKey?: { label: string; text?: string };
-  isCorrect?: boolean | null; // true: correct, false: incorrect, null: neutral
+  isCorrect?: boolean | null;
   isHealing?: boolean;
   onRegenerate?: () => void;
   onToggleHide?: () => void;
@@ -27,7 +46,14 @@ export interface UnifiedSolutionViewProps {
   showQuestionStatus?: boolean;
 }
 
-
+interface VernacularSolutionPayload {
+  examTrick: string;
+  stepByStep: string;
+  concept: string;
+  formula: string;
+  commonTrap: string;
+  spokenSummary: string;
+}
 
 export default function UnifiedSolutionView({
   explanation,
@@ -40,15 +66,66 @@ export default function UnifiedSolutionView({
   defaultTab,
   showQuestionStatus = true,
 }: UnifiedSolutionViewProps) {
-  // Loading / Solution generation state
+  const baseTrick = cleanSectionPrefix(explanation?.examTrick, "trick");
+  const baseSteps = cleanSectionPrefix(
+    explanation?.stepByStep || explanation?.solutionHtml || explanation?.text,
+    "step"
+  );
+  const baseConcept = cleanSectionPrefix(explanation?.concept, "concept");
+  const baseFormula = cleanSectionPrefix(explanation?.formula, "formula");
+  const baseTrap = cleanSectionPrefix(explanation?.commonTrap, "trap");
+
+  const baseHasSpeed = Boolean(baseTrick && baseTrick.length > 5);
+  const baseHasSteps = Boolean(baseSteps && baseSteps.length > 5);
+  const computedDefaultTab =
+    defaultTab || (baseHasSpeed ? "speed" : baseHasSteps ? "steps" : "notes");
+
+  const [activeTab, setActiveTab] = useState<"speed" | "steps" | "notes">(
+    computedDefaultTab
+  );
+  const [selectedLang, setSelectedLang] = useState<TutorLanguage>("English");
+  const [translatedCache, setTranslatedCache] = useState<
+     Partial<Record<TutorLanguage, VernacularSolutionPayload>>
+  >({});
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechProvider, setSpeechProvider] =
+    useState<SpeechProviderType | null>(null);
+
+  // Sync preferred language from student's Bharat preference & reset per-question cache when explanation changes
+  useEffect(() => {
+    setTranslatedCache({});
+    setTranslateError(null);
+    stopActiveSpeech();
+    setIsSpeaking(false);
+    setSpeechProvider(null);
+    // Keep English shown initially for 0ms render, while remembering user's preferred non-English target in selector
+    const saved = getSavedTutorLanguage();
+    if (saved && saved !== "English") {
+      // Do not auto-fire API on mount (preserves quota), keep default view English until user selects/toggles
+      setSelectedLang("English");
+    }
+  }, [explanation]);
+
+  useEffect(() => {
+    return () => {
+      stopActiveSpeech();
+    };
+  }, []);
+
   if (isHealing) {
     return (
-      <div className={`p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-emerald-500/30 flex items-center gap-3.5 font-sans ${className}`}>
+      <div
+        className={`p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-emerald-500/30 flex items-center gap-3.5 font-sans ${className}`}
+      >
         <Loader2 className="w-5 h-5 animate-spin text-emerald-500 shrink-0" />
         <div className="space-y-0.5 min-w-0">
-          <p className="text-xs font-bold text-zinc-900 dark:text-white">Analyzing solution...</p>
+          <p className="text-xs font-bold text-zinc-900 dark:text-white">
+            Analyzing solution...
+          </p>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Preparing 30-sec Topper shortcut & step-by-step derivation...
+            Preparing 30-sec Topper shortcut &amp; step-by-step derivation...
           </p>
         </div>
       </div>
@@ -56,38 +133,41 @@ export default function UnifiedSolutionView({
   }
 
   const isPlaceholder = isPlaceholderExplanation(explanation);
-  const trick = cleanSectionPrefix(explanation?.examTrick, "trick");
-  const steps = cleanSectionPrefix(
-    explanation?.stepByStep || explanation?.solutionHtml || explanation?.text,
-    "step"
-  );
-  const concept = cleanSectionPrefix(explanation?.concept, "concept");
-  const formula = cleanSectionPrefix(explanation?.formula, "formula");
-  const trap = cleanSectionPrefix(explanation?.commonTrap, "trap");
+  const activeTranslated =
+    selectedLang !== "English" ? translatedCache[selectedLang] : null;
+
+  const trick = activeTranslated?.examTrick || baseTrick;
+  const steps = activeTranslated?.stepByStep || baseSteps;
+  const concept = activeTranslated?.concept || baseConcept;
+  const formula = activeTranslated?.formula || baseFormula;
+  const trap = activeTranslated?.commonTrap || baseTrap;
 
   const hasSpeed = Boolean(trick && trick.length > 5);
   const hasSteps = Boolean(steps && steps.length > 5);
   const hasNotes = Boolean(
-    (concept && concept.length > 5 && !concept.includes("Core theoretical foundation")) ||
-    (formula && formula.length > 5 && !formula.includes("Standard governing principles")) ||
-    (trap && trap.length > 5)
+    (concept &&
+      concept.length > 5 &&
+      !concept.includes("Core theoretical foundation")) ||
+      (formula &&
+        formula.length > 5 &&
+        !formula.includes("Standard governing principles")) ||
+      (trap && trap.length > 5)
   );
 
-  // Determine initial active tab: default to speed hack for competitive exam students!
-  const computedDefaultTab = defaultTab || (hasSpeed ? "speed" : hasSteps ? "steps" : "notes");
-  const [activeTab, setActiveTab] = useState<"speed" | "steps" | "notes">(computedDefaultTab);
-
-  // Parse steps into structured cards (Testbook / MARKS App layout)
   const derivationSteps = parseDerivationSteps(steps);
   const trickSteps = parseDerivationSteps(trick);
 
-  // If completely empty or placeholder
   if (!explanation || isPlaceholder || (!hasSpeed && !hasSteps && !hasNotes)) {
     return (
-      <div className={`p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-dashed border-zinc-200 dark:border-white/10 text-center space-y-2.5 font-sans ${className}`}>
+      <div
+        className={`p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-dashed border-zinc-200 dark:border-white/10 text-center space-y-2.5 font-sans ${className}`}
+      >
         {officialKey && (
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Official Key: <strong className="text-zinc-900 dark:text-white font-mono">{officialKey.label}</strong>
+            Official Key:{" "}
+            <strong className="text-zinc-900 dark:text-white font-mono">
+              {officialKey.label}
+            </strong>
           </p>
         )}
         {onRegenerate && (
@@ -104,15 +184,109 @@ export default function UnifiedSolutionView({
     );
   }
 
+  const handleLanguageSelect = async (nextLang: TutorLanguage) => {
+    stopActiveSpeech();
+    setIsSpeaking(false);
+    setSpeechProvider(null);
+    setTranslateError(null);
+    setSavedTutorLanguage(nextLang);
+
+    if (nextLang === "English") {
+      setSelectedLang("English");
+      return;
+    }
+
+    if (translatedCache[nextLang]) {
+      setSelectedLang(nextLang);
+      return;
+    }
+
+    setSelectedLang(nextLang);
+    setTranslating(true);
+    try {
+      const guestUid =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pp_guest_uid")
+          : null;
+      const res = await fetch("/api/ai/vernacular", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+        },
+        body: JSON.stringify({
+          kind: "SOLUTION",
+          language: nextLang,
+          examTrick: baseTrick,
+          stepByStep: baseSteps,
+          concept: baseConcept,
+          formula: baseFormula,
+          commonTrap: baseTrap,
+          guestId: guestUid,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success || !json.data) {
+        throw new Error(json?.error || "Translation unavailable");
+      }
+      setTranslatedCache((prev) => ({ ...prev, [nextLang]: json.data }));
+    } catch (err: any) {
+      setTranslateError(err?.message || "Could not translate right now.");
+      setSelectedLang("English");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleToggleListen = async () => {
+    if (isSpeaking) {
+      stopActiveSpeech();
+      setIsSpeaking(false);
+      setSpeechProvider(null);
+      return;
+    }
+
+    const spokenSource =
+      activeTranslated?.spokenSummary ||
+      (activeTab === "speed" && hasSpeed
+        ? trick
+        : hasSteps
+        ? steps
+        : [concept, trap].filter(Boolean).join(". "));
+
+    if (!spokenSource) return;
+
+    const guestUid =
+      typeof window !== "undefined"
+        ? localStorage.getItem("pp_guest_uid")
+        : null;
+
+    setIsSpeaking(true);
+    await speakVernacularText({
+      text: spokenSource,
+      language: selectedLang,
+      guestId: guestUid,
+      onStart: (prov) => setSpeechProvider(prov),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setSpeechProvider(null);
+      },
+    });
+  };
+
   const sectionCount = Number(hasSpeed) + Number(hasSteps) + Number(hasNotes);
+  const activeLangCfg = getLanguageConfig(selectedLang);
 
   return (
-    <div className={`rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0e1017] shadow-xs overflow-hidden font-sans ${className}`}>
-      {/* ── 1. Top Status & Action Bar (Clean single-row header, no stacked clutter) ── */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-50/90 dark:bg-white/[0.03] border-b border-zinc-200/70 dark:border-white/[0.06] gap-2">
+    <div
+      className={`rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0e1017] shadow-xs overflow-hidden font-sans ${className}`}
+    >
+      {/* ── 1. Top Status, Bharat Vernacular Selector & Voice Action Bar ── */}
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-zinc-50/90 dark:bg-white/[0.03] border-b border-zinc-200/70 dark:border-white/[0.06] gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
-          {showQuestionStatus && isCorrect !== null && (
-            isCorrect ? (
+          {showQuestionStatus &&
+            isCorrect !== null &&
+            (isCorrect ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                 <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                 <span>Correct</span>
@@ -122,26 +296,85 @@ export default function UnifiedSolutionView({
                 <XCircle className="w-3 h-3 text-rose-500" />
                 <span>Incorrect</span>
               </span>
-            )
-          )}
+            ))}
 
           {officialKey && (
             <span className="text-xs font-mono font-medium text-zinc-600 dark:text-zinc-400">
-              Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{officialKey.label}</strong>
+              Official Key:{" "}
+              <strong className="text-zinc-900 dark:text-white font-bold">
+                {officialKey.label}
+              </strong>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+          {/* 13-Language Bharat Vernacular Selector */}
+          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+            <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <select
+              aria-label="Explain solution in Indian language"
+              value={selectedLang}
+              disabled={translating}
+              onChange={(e) =>
+                handleLanguageSelect(e.target.value as TutorLanguage)
+              }
+              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold text-zinc-800 dark:text-zinc-100 pr-0.5"
+            >
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                >
+                  {l.id === "English"
+                    ? "English"
+                    : `${l.shortLabel} (${l.id})`}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Neural Audio Listen Button */}
+          <button
+            type="button"
+            onClick={handleToggleListen}
+            disabled={translating}
+            title={`Listen to solution in ${activeLangCfg.fullLabel}`}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+              isSpeaking
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                : "bg-white dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:border-emerald-500/40"
+            }`}
+          >
+            {isSpeaking ? (
+              <>
+                <Square className="w-2.5 h-2.5 fill-current" />
+                <span>Stop</span>
+                {(speechProvider === "sarvam" ||
+                  speechProvider === "gemini_neural") && (
+                  <span className="text-[9px] font-mono px-1 rounded bg-emerald-500/20">
+                    HD
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span>Listen</span>
+              </>
+            )}
+          </button>
+
           {onRegenerate && (
             <button
               type="button"
               onClick={onRegenerate}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer"
               title="Recalculate step-by-step with Tutor"
             >
               <Sparkles className="w-3 h-3 text-amber-500" />
-              <span>Ask Tutor</span>
+              <span className="hidden sm:inline">Recalculate</span>
             </button>
           )}
 
@@ -160,7 +393,23 @@ export default function UnifiedSolutionView({
 
       {/* ── 2. Content Body ── */}
       <div className="p-4 space-y-3">
-        {/* Apple HIG Segmented Control Switcher (Only when 2+ views are available) */}
+        {translating && (
+          <div className="px-3 py-2 rounded-xl bg-emerald-500/[0.08] border border-emerald-500/25 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>
+              Adapting Topper shortcut &amp; steps into{" "}
+              <strong>{activeLangCfg.nativeName}</strong>...
+            </span>
+          </div>
+        )}
+
+        {translateError && (
+          <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
+            {translateError}
+          </div>
+        )}
+
+        {/* Apple HIG Segmented Control Switcher */}
         {sectionCount > 1 && (
           <div className="flex p-0.5 bg-zinc-100 dark:bg-white/[0.06] rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400">
             {hasSpeed && (
@@ -208,7 +457,7 @@ export default function UnifiedSolutionView({
           </div>
         )}
 
-        {/* ── VIEW A: ⚡ 30-Second Speed Hack (Testbook / MARKS Style) ── */}
+        {/* ── VIEW A: ⚡ 30-Second Speed Hack ── */}
         {activeTab === "speed" && hasSpeed && (
           <div className="space-y-3 pt-0.5">
             <div className="p-3.5 rounded-2xl bg-amber-500/[0.06] dark:bg-amber-500/10 border border-amber-500/25 space-y-2.5">
@@ -218,14 +467,16 @@ export default function UnifiedSolutionView({
                   <span>⚡ 30-Second Topper Shortcut</span>
                 </span>
                 <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                  MENTAL MATH
+                  {selectedLang === "English" ? "MENTAL MATH" : activeLangCfg.shortLabel}
                 </span>
               </div>
 
-              {/* Scannable Mental Steps (Never an unbroken paragraph) */}
               <div className="space-y-2">
                 {trickSteps.map((step, idx) => (
-                  <div key={idx} className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-zinc-900 dark:text-zinc-100">
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-zinc-900 dark:text-zinc-100"
+                  >
                     <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center justify-center text-[10.5px] font-bold font-mono shrink-0 mt-0.5">
                       {idx + 1}
                     </span>
@@ -239,7 +490,7 @@ export default function UnifiedSolutionView({
           </div>
         )}
 
-        {/* ── VIEW B: ✍️ Step-by-Step Derivation (Testbook / MARKS Step Cards) ── */}
+        {/* ── VIEW B: ✍️ Step-by-Step Derivation ── */}
         {activeTab === "steps" && hasSteps && (
           <div className="space-y-2 pt-0.5">
             <div className="flex items-center justify-between pb-1">
@@ -264,7 +515,6 @@ export default function UnifiedSolutionView({
                         : "bg-zinc-50/80 dark:bg-white/[0.02] border-zinc-200/70 dark:border-white/[0.05] text-zinc-800 dark:text-zinc-200"
                     }`}
                   >
-                    {/* Header: Badge & Step Label */}
                     <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                       <span
                         className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 tracking-wider ${
@@ -273,7 +523,9 @@ export default function UnifiedSolutionView({
                             : "bg-zinc-200/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-300"
                         }`}
                       >
-                        {isFinal ? "RESULT" : `STEP ${String(idx + 1).padStart(2, "0")}`}
+                        {isFinal
+                          ? "RESULT"
+                          : `STEP ${String(idx + 1).padStart(2, "0")}`}
                       </span>
                       {step.label && (
                         <div className="font-semibold text-zinc-900 dark:text-white text-xs min-w-0 flex-1">
@@ -282,7 +534,6 @@ export default function UnifiedSolutionView({
                       )}
                     </div>
 
-                    {/* Step Mathematical Content - Full 100% Width to Prevent Mobile Cutoff */}
                     <div className="overflow-x-auto custom-scrollbar -mx-1 px-1 py-0.5 text-[13.5px] leading-relaxed">
                       <MathText content={step.content} className="text-[13.5px]" />
                     </div>
@@ -293,17 +544,23 @@ export default function UnifiedSolutionView({
           </div>
         )}
 
-        {/* ── VIEW C: 💡 Rules & Traps (High-Contrast Reference Cards) ── */}
+        {/* ── VIEW C: 💡 Rules & Traps ── */}
         {activeTab === "notes" && hasNotes && (
           <div className="space-y-2.5 pt-0.5">
             {formula && (
               <div className="p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-500/20 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider">
                   <span>📐</span>
-                  <span>Governing Formula & Identity</span>
+                  <span>Governing Formula &amp; Identity</span>
                 </div>
                 <div className="text-sm text-amber-950 dark:text-amber-200 overflow-x-auto custom-scrollbar py-1">
-                  <MathText content={formula.includes("$$") ? formula : `\n$$\n${formula.replace(/^\$+|\$+$/g, "").trim()}\n$$\n`} />
+                  <MathText
+                    content={
+                      formula.includes("$$")
+                        ? formula
+                        : `\n$$\n${formula.replace(/^\$+|\$+$/g, "").trim()}\n$$\n`
+                    }
+                  />
                 </div>
               </div>
             )}
@@ -312,7 +569,7 @@ export default function UnifiedSolutionView({
               <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-500/20 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
                   <Lightbulb className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Core Scientific & Mathematical Principle</span>
+                  <span>Core Scientific &amp; Mathematical Principle</span>
                 </div>
                 <div className="text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">
                   <MathText content={concept} />

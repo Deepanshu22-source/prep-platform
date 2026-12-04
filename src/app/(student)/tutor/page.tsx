@@ -52,6 +52,7 @@ import {
   setSavedVoiceEngine,
   speakVernacularText,
   stopActiveSpeech,
+  type SpeechProviderType,
   type VoiceEngineMode,
 } from "@/lib/ai/speechClient";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
@@ -162,11 +163,11 @@ function TutorWorkspaceInner() {
 
   const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [liveVoicePreview, setLiveVoicePreview] = useState("");
   const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
-  const [speakingProvider, setSpeakingProvider] = useState<
-    "sarvam" | "browser_fallback" | null
-  >(null);
+  const [speakingProvider, setSpeakingProvider] =
+    useState<SpeechProviderType | null>(null);
   const [speechPace, setSpeechPace] = useState<1 | 1.2>(1);
 
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -207,6 +208,7 @@ function TutorWorkspaceInner() {
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelRecordingRef = useRef(false);
   const speechRecognitionRef = useRef<any>(null);
+  const previewRecognitionRef = useRef<any>(null);
   const autoSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeLangConfig = getLanguageConfig(language);
@@ -287,6 +289,12 @@ function TutorWorkspaceInner() {
         speechRecognitionRef.current.abort();
       } catch {}
       speechRecognitionRef.current = null;
+    }
+    if (previewRecognitionRef.current) {
+      try {
+        previewRecognitionRef.current.abort();
+      } catch {}
+      previewRecognitionRef.current = null;
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       try {
@@ -756,6 +764,7 @@ function TutorWorkspaceInner() {
         recognition.maxAlternatives = 1;
 
         let finalTranscript = "";
+        setLiveVoicePreview("");
         setRecordingSeconds(0);
         setVoiceState("recording");
         recordTimerRef.current = setInterval(() => {
@@ -776,6 +785,7 @@ function TutorWorkspaceInner() {
             combined += event.results[i][0].transcript + " ";
           }
           finalTranscript = combined.trim();
+          setLiveVoicePreview(finalTranscript);
         };
 
         recognition.onerror = () => {
@@ -794,9 +804,11 @@ function TutorWorkspaceInner() {
           speechRecognitionRef.current = null;
           if (cancelRecordingRef.current) {
             cancelRecordingRef.current = false;
+            setLiveVoicePreview("");
             setVoiceState("idle");
             return;
           }
+          setLiveVoicePreview("");
           setVoiceState("idle");
           if (finalTranscript) {
             const detected = detectTargetLanguageFromUtterance({
@@ -885,6 +897,12 @@ function TutorWorkspaceInner() {
           } catch {}
           audioContextRef.current = null;
         }
+        if (previewRecognitionRef.current) {
+          try {
+            previewRecognitionRef.current.abort();
+          } catch {}
+          previewRecognitionRef.current = null;
+        }
         if (mediaStreamRef.current) {
           for (const t of mediaStreamRef.current.getTracks()) {
             try {
@@ -897,6 +915,7 @@ function TutorWorkspaceInner() {
         if (cancelRecordingRef.current) {
           cancelRecordingRef.current = false;
           audioChunksRef.current = [];
+          setLiveVoicePreview("");
           setVoiceState("idle");
           return;
         }
@@ -906,6 +925,7 @@ function TutorWorkspaceInner() {
         audioChunksRef.current = [];
 
         if (blob.size < 200) {
+          setLiveVoicePreview("");
           setVoiceState("idle");
           return;
         }
@@ -924,6 +944,7 @@ function TutorWorkspaceInner() {
             body: fd,
           });
           const sttData = await sttRes.json();
+          setLiveVoicePreview("");
           setVoiceState("idle");
 
           if (!sttRes.ok || !sttData?.success || !sttData.transcript) {
@@ -953,14 +974,39 @@ function TutorWorkspaceInner() {
             fromVoice: true,
           });
         } catch {
+          setLiveVoicePreview("");
           setVoiceState("idle");
           setErrorMsg("Voice upload failed. Check connection or type your doubt.");
         }
       };
 
+      setLiveVoicePreview("");
       setRecordingSeconds(0);
       setVoiceState("recording");
       recorder.start();
+
+      // Attach lightweight non-blocking live word preview while MediaRecorder captures full audio
+      if (SpeechRecCtor) {
+        try {
+          const previewRec = new SpeechRecCtor();
+          previewRecognitionRef.current = previewRec;
+          previewRec.lang = getLanguageConfig(languageRef.current).webSpeechLang;
+          previewRec.continuous = true;
+          previewRec.interimResults = true;
+          previewRec.maxAlternatives = 1;
+          previewRec.onresult = (ev: any) => {
+            let interim = "";
+            for (let i = 0; i < ev.results.length; i++) {
+              interim += ev.results[i][0].transcript + " ";
+            }
+            if (interim.trim()) {
+              setLiveVoicePreview(interim.trim());
+            }
+          };
+          previewRec.onerror = () => {};
+          previewRec.start();
+        } catch {}
+      }
 
       // Attach Web Audio VAD so stopping speech for ~1.35s automatically submits!
       attachWebAudioVad(
@@ -1284,11 +1330,12 @@ function TutorWorkspaceInner() {
               </button>
 
               {dialectMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-56 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2 z-50 space-y-2">
-                  <div className="px-2 pt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-                    Regional Dialects (Auto-Detected)
+                <div className="absolute right-0 top-full mt-1.5 w-64 sm:w-72 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-2">
+                  <div className="px-1.5 pt-0.5 flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
+                    <span>10 Regional Languages</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">Auto-Detect</span>
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="grid grid-cols-2 gap-1 max-h-60 overflow-y-auto pr-0.5">
                     {DIALECT_TUTOR_LANGUAGES.map((d) => {
                       const active = language === d.id;
                       return (
@@ -1296,21 +1343,27 @@ function TutorWorkspaceInner() {
                           key={d.id}
                           type="button"
                           onClick={() => handleSelectLanguage(d.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
+                          className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl text-[11.5px] transition-colors cursor-pointer text-left ${
                             active
-                              ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold"
-                              : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                              ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30"
+                              : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] border border-transparent"
                           }`}
                         >
-                          <span>{d.fullLabel}</span>
-                          {active && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                          <span className="truncate">{d.shortLabel}</span>
+                          {active ? (
+                            <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                          ) : (
+                            <span className="text-[9px] text-zinc-400 truncate">
+                              {d.id}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
 
                   <div className="pt-1.5 border-t border-zinc-200/80 dark:border-white/[0.08] space-y-1.5">
-                    <div className="px-2 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
+                    <div className="px-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
                       Voice Engine
                     </div>
                     <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-zinc-100 dark:bg-white/[0.05]">
@@ -1323,7 +1376,7 @@ function TutorWorkspaceInner() {
                             : "text-zinc-500 dark:text-zinc-400"
                         }`}
                       >
-                        Sarvam HD
+                        Neural HD
                       </button>
                       <button
                         type="button"
@@ -1581,6 +1634,7 @@ function TutorWorkspaceInner() {
                     <AgentWidgetsList
                       widgets={msg.widgets}
                       activeUserId={activeUserId}
+                      activeLanguage={language}
                     />
 
                     {hasSources && (
@@ -1661,7 +1715,8 @@ function TutorWorkspaceInner() {
                               <>
                                 <Square className="w-3 h-3 fill-current" />
                                 <span>Stop</span>
-                                {speakingProvider === "sarvam" && (
+                                {(speakingProvider === "sarvam" ||
+                                  speakingProvider === "gemini_neural") && (
                                   <span className="text-[9px] font-mono uppercase px-1 rounded bg-emerald-500/20">
                                     HD
                                   </span>
@@ -1873,7 +1928,9 @@ function TutorWorkspaceInner() {
                   0:{String(recordingSeconds).padStart(2, "0")}
                 </span>
                 <span className="text-xs text-zinc-700 dark:text-zinc-200 truncate">
-                  Speak in any language — auto-sends on pause...
+                  {liveVoicePreview
+                    ? `"${liveVoicePreview}"`
+                    : activeLangConfig.listeningLabel}
                 </span>
               </div>
 
@@ -1901,7 +1958,9 @@ function TutorWorkspaceInner() {
             <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-emerald-500/35 px-4 py-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
               <span className="truncate">
-                Detecting language &amp; solving automatically...
+                {liveVoicePreview
+                  ? `"${liveVoicePreview}" — ${activeLangConfig.transcribingLabel}`
+                  : activeLangConfig.transcribingLabel}
               </span>
             </div>
           ) : (

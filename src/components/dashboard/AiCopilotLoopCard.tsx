@@ -10,10 +10,15 @@ import {
   CheckCircle2,
   Volume2,
   Square,
+  Globe,
 } from "lucide-react";
 import {
+  INDIC_LANGUAGES,
   buildDailyBriefScript,
+  getSavedTutorLanguage,
   normalizeTutorLanguage,
+  setSavedTutorLanguage,
+  type TutorLanguage,
 } from "@/lib/ai/indicLanguages";
 import {
   speakVernacularText,
@@ -39,8 +44,10 @@ export default function AiCopilotLoopCard({
     totalToday: number;
   } | null>(null);
   const [playingBrief, setPlayingBrief] = useState(false);
+  const [briefLang, setBriefLang] = useState<TutorLanguage>("English");
 
   useEffect(() => {
+    setBriefLang(getSavedTutorLanguage());
     return () => {
       stopActiveSpeech();
     };
@@ -108,11 +115,7 @@ export default function AiCopilotLoopCard({
       return;
     }
 
-    let savedLang = "English";
-    try {
-      savedLang = localStorage.getItem("pp_ai_lang") || "English";
-    } catch {}
-    const lang = normalizeTutorLanguage(savedLang);
+    const lang = normalizeTutorLanguage(briefLang);
 
     const script = buildDailyBriefScript({
       language: lang,
@@ -154,6 +157,32 @@ export default function AiCopilotLoopCard({
             </span>
           )}
 
+          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-[10.5px] font-bold text-zinc-700 dark:text-zinc-200">
+            <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <select
+              aria-label="Daily voice briefing language"
+              value={briefLang}
+              onChange={(e) => {
+                const next = e.target.value as TutorLanguage;
+                stopActiveSpeech();
+                setPlayingBrief(false);
+                setBriefLang(next);
+                setSavedTutorLanguage(next);
+              }}
+              className="bg-transparent focus:outline-none cursor-pointer"
+            >
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                >
+                  {l.shortLabel}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             onClick={handleToggleDailyBrief}
@@ -189,7 +218,7 @@ export default function AiCopilotLoopCard({
               Ask AI Tutor (Voice &amp; PYQ)
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              7 Indian languages &amp; 30s shortcuts
+              13 Bharat languages &amp; 30s shortcuts
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />

@@ -114,13 +114,25 @@ export default function AiEvalsObservatoryPage() {
       Hinglish:
         "Topper trick: Jab distance constant ho, toh speed ratio $3:4$ ka ulta time ratio $4:3$ hota hai.",
       Bhojpuri:
-        "देखीं एकदम आसान ट्रिक बा: जब दूरी बराबर होखे, त चाल के अनुपात $3:4$ से समय के अनुपात $4:3$ हो जाला।",
+        "रउआ देखीं एकदम आसान ट्रिक बा: जब दूरी बराबर होखे, त चाल के अनुपात $3:4$ से समय के अनुपात $4:3$ हो जाला।",
       Marathi:
         "सोपी युक्ती: जेव्हा अंतर समान असते, तेव्हा वेगाचे गुणोत्तर $3:4$ असल्यास वेळेचे गुणोत्तर $4:3$ होते.",
       Bengali:
         "শর্টকাট ট্রিক: দূরত্ব স্থির থাকলে গতিবেগের অনুপাত $3:4$ হলে সময়ের অনুপাত $4:3$ হয়।",
       Tamil:
         "எளிய வழிமுறை: தூரம் மாறாமல் இருந்தால், வேக விகிதம் $3:4$ எனில் நேர விகிதம் $4:3$ ஆகும்.",
+      Telugu:
+        "సులభమైన ట్రిక్: దూరం స్థిరంగా ఉన్నప్పుడు, వేగ నిష్పత్తి $3:4$ అయితే సమయ నిష్పత్తి $4:3$ అవుతుంది.",
+      Gujarati:
+        "સરળ ટ્રિક: જ્યારે અંતર સમાન હોય, ત્યારે ઝડપનો ગુણોત્તર $3:4$ હોય તો સમયનો ગુણોત્તર $4:3$ થાય છે.",
+      Kannada:
+        "ಸುಲಭ ಟ್ರಿಕ್: ದೂರ ಸ್ಥಿರವಾಗಿದ್ದಾಗ, ವೇಗದ ಅನುಪಾತ $3:4$ ಇದ್ದರೆ ಸಮಯದ ಅನುಪಾತ $4:3$ ಆಗುತ್ತದೆ.",
+      Malayalam:
+        "എളുപ്പവഴി: ദൂരം തുല്യമായിരിക്കുമ്പോൾ വേഗതയുടെ അനുപാതം $3:4$ ആണെങ്കിൽ സമയത്തിന്റെ അനുപാതം $4:3$ ആയിരിക്കും.",
+      Odia:
+        "ସହଜ ଟ୍ରିକ୍: ଯେତେବେଳେ ଦୂରତା ସମାନ ରହେ, ବେଗର ଅନୁପାତ $3:4$ ହେଲେ ସମୟର ଅନୁପାତ $4:3$ ହୁଏ।",
+      Punjabi:
+        "ਆਸਾਨ ਟ੍ਰਿਕ: ਜਦੋਂ ਦੂਰੀ ਬਰਾਬਰ ਹੋਵੇ, ਤਾਂ ਚਾਲ ਦਾ ਅਨੁਪਾਤ $3:4$ ਹੋਣ ਤੇ ਸਮੇਂ ਦਾ ਅਨੁਪਾਤ $4:3$ ਹੁੰਦਾ ਹੈ।",
     };
 
     setTestingLang(langId);
@@ -277,7 +289,8 @@ export default function AiEvalsObservatoryPage() {
                   </span>
                   <AppleBadge
                     variant={
-                      data.providers.sarvamStt.status === "LIVE_SARVAM_HD"
+                      data.providers.sarvamStt.status === "LIVE_SARVAM_HD" ||
+                      data.providers.sarvamStt.status === "GEMINI_NEURAL_HD_ACTIVE"
                         ? "emerald"
                         : "amber"
                     }
@@ -285,6 +298,8 @@ export default function AiEvalsObservatoryPage() {
                   >
                     {data.providers.sarvamStt.status === "LIVE_SARVAM_HD"
                       ? "Sarvam HD"
+                      : data.providers.sarvamStt.status === "GEMINI_NEURAL_HD_ACTIVE"
+                      ? "Gemini HD"
                       : "Auto-Fallback"}
                   </AppleBadge>
                 </div>
@@ -307,7 +322,8 @@ export default function AiEvalsObservatoryPage() {
                   </span>
                   <AppleBadge
                     variant={
-                      data.providers.sarvamTts.status === "LIVE_SARVAM_HD"
+                      data.providers.sarvamTts.status === "LIVE_SARVAM_HD" ||
+                      data.providers.sarvamTts.status === "GEMINI_NEURAL_HD_ACTIVE"
                         ? "emerald"
                         : "amber"
                     }
@@ -315,6 +331,8 @@ export default function AiEvalsObservatoryPage() {
                   >
                     {data.providers.sarvamTts.status === "LIVE_SARVAM_HD"
                       ? "Sarvam HD"
+                      : data.providers.sarvamTts.status === "GEMINI_NEURAL_HD_ACTIVE"
+                      ? "Neural HD"
                       : "Local Ready"}
                   </AppleBadge>
                 </div>

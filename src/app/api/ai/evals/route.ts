@@ -152,16 +152,31 @@ export async function GET() {
       },
       providers: {
         sarvamStt: {
-          name: "Sarvam AI Saaras v4 STT",
-          status: sarvamConfigured ? "LIVE_SARVAM_HD" : "GEMINI_FLASH_FALLBACK_ACTIVE",
-          languages: "22 Indian Languages + Hinglish Codemix",
-          rateLabel: "₹30/hr (~₹0.07 per 8s voice query)",
+          name: sarvamConfigured
+            ? "Sarvam AI Saaras v4 STT"
+            : "Gemini Multimodal Indic STT (Sarvam Ready)",
+          status: sarvamConfigured
+            ? "LIVE_SARVAM_HD"
+            : geminiConfigured
+            ? "GEMINI_NEURAL_HD_ACTIVE"
+            : "WEB_SPEECH_FALLBACK_ACTIVE",
+          languages: "13 Bharat Languages + Purvanchal Bhojpuri & Hinglish Codemix",
+          rateLabel: sarvamConfigured
+            ? "₹30/hr (~₹0.07 per 8s voice query)"
+            : "Multimodal Audio JSON + Dialect Preservation",
         },
         sarvamTts: {
-          name: "Sarvam AI Bulbul Neural TTS",
-          status: sarvamConfigured ? "LIVE_SARVAM_HD" : "WEB_SPEECH_FALLBACK_ACTIVE",
-          languages: "Indian English, Hindi, Marathi, Bengali, Tamil + 460-char Math Cap",
-          rateLabel: "₹0 on RAM LRU Cache Hit • ~₹1.05 per uncached HD clip",
+          name: sarvamConfigured
+            ? "Sarvam AI Bulbul Neural TTS"
+            : "Gemini 2.5 Flash Neural Audio TTS (WAV)",
+          status: sarvamConfigured
+            ? "LIVE_SARVAM_HD"
+            : geminiConfigured
+            ? "GEMINI_NEURAL_HD_ACTIVE"
+            : "WEB_SPEECH_FALLBACK_ACTIVE",
+          languages:
+            "13 Bharat Languages (EN, HI, Bhojpuri, MR, BN, TA, TE, GU, KN, ML, OD, PA) + Math-to-Speech",
+          rateLabel: "₹0 on 60-Item RAM LRU Cache Hit • 3-Tier Cascade",
         },
         boundedAgent: {
           name: "Bounded 5-Tool PYQ & Citizen Workflow Agent",

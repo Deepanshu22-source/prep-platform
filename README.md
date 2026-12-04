@@ -4,7 +4,7 @@
 [![CI Status](https://img.shields.io/github/actions/workflow/status/Deepanshu22-source/prep-platform/ci.yml?branch=main&style=for-the-badge&label=CI_Typecheck)](https://github.com/Deepanshu22-source/prep-platform/actions/workflows/ci.yml)
 [![Live AI Evals](https://img.shields.io/badge/Live_Telemetry-%2Fai--evals-0EA5E9?style=for-the-badge)](https://prep-platform-gray.vercel.app/ai-evals)
 [![Verified PYQs](https://img.shields.io/badge/Official_PYQs-2%2C62%2C559-F59E0B?style=for-the-badge)](https://prep-platform-gray.vercel.app/library)
-[![Languages](https://img.shields.io/badge/Vernacular_Voice-7_Indian_Languages-8B5CF6?style=for-the-badge)](https://prep-platform-gray.vercel.app/tutor)
+[![Languages](https://img.shields.io/badge/Vernacular_Voice-13_Bharat_Languages-8B5CF6?style=for-the-badge)](https://prep-platform-gray.vercel.app/tutor)
 
 **PrepPlatform** is an open-access, mobile-first (`360px` PWA + unified desktop workspace) **Agentic AI Education & Citizen-Workflow Platform** built for India's 6+ crore competitive and board exam aspirants across **SSC, Railways (RRB), Banking (IBPS/SBI), UPSC/NDA, JEE Main, NEET UG, and CBSE/ICSE**.
 
@@ -17,9 +17,9 @@ Unlike generic English-first chatbots that hallucinate answers in negative-marki
 | Surface | Live URL | What to Inspect |
 | :--- | :--- | :--- |
 | **Unified Dashboard** | [prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) | Daily target focus card, 1-tap `Listen Brief` vernacular voice coach, instant exam switcher (39 populated exams) |
-| **Voice & PYQ Agent (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | Tap `🎙️` & speak in any of **7 Indian languages** (auto-detects language, auto-submits on speech pause, & speaks back); glass-box `AgentTraceBadge`; inline playable PYQ quizzes |
-| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Real-time PostgreSQL KPIs (`2,62,559` PYQs, grounding %, avg latency ms, `₹` unit cost/turn) + 7-language Math-to-Speech test bench |
-| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Live official admit cards, exam dates, answer keys, bilingual `EN`/`हिं` summaries & roll-number PDF checker |
+| **Voice & PYQ Agent (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | Tap `🎙️` & speak in any of **13 Bharat languages & dialects** (live word preview, auto-detects language, auto-submits on speech pause, & speaks back in Neural HD); bilingual PYQ quizzes |
+| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Real-time PostgreSQL KPIs (`2,62,559` PYQs, grounding %, avg latency ms, `₹` unit cost/turn) + 13-language Neural Math-to-Speech test bench |
+| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Live official admit cards, exam dates, answer keys, **13-Language Citizen Notice Copilot + Audio Briefing**, & roll-number PDF checker |
 | **Adaptive Planner (`/study-plan`)** | [prep-platform-gray.vercel.app/study-plan](https://prep-platform-gray.vercel.app/study-plan) | 1-by-1 conversational mentor + `Official Exam Countdown Mode` (`?replan=1&workflow=1`) with auto-completing daily blocks |
 | **Pacing & Score Analytics** | [prep-platform-gray.vercel.app/analytics](https://prep-platform-gray.vercel.app/analytics) | Deterministic SQL Pacing Quadrant (`Rushed <=10s` vs `Overtime Traps`) + cached AI Performance Analyst |
 
@@ -37,11 +37,12 @@ flowchart TB
     end
 
     subgraph Server["Next.js 16 App Router API Layer (Mumbai bom1)"]
-        LangDetect["2-Layer Auto Language & Intent Detector (7 Languages)"]
+        LangDetect["2-Layer Auto Language & Intent Detector (13 Bharat Languages)"]
         STT["POST /api/ai/speech/stt"]
         Agent["POST /api/ai/tutor (Bounded 5-Tool Agent)"]
+        VernacularAPI["POST /api/ai/vernacular (Solutions • PYQ Quiz • Citizen Notices)"]
         M2S["mathToSpeech.ts (KaTeX -> Indic Spoken Summary <=460 chars)"]
-        TTS["POST /api/ai/speech/tts + 50-Item RAM LRU Cache"]
+        TTS["POST /api/ai/speech/tts + 60-Item RAM LRU Cache"]
     end
 
     subgraph AI["Speech & Model Providers (Hybrid Zero-Downtime)"]
@@ -73,10 +74,12 @@ flowchart TB
 
 ## Core Capabilities
 
-### 1. Seamless Vernacular Speech-to-Speech (`English`, `हिंदी`, `Hinglish`, `भोजपुरी`, `मराठी`, `বাংলা`, `தமிழ்`)
-- **Zero-Click Voice Turn-Taking:** Web Audio `AnalyserNode` Voice Activity Detection (VAD) listens for speech onset and **automatically submits after ~1.35s of silence**—no manual Stop or Enter key needed.
-- **2-Layer Automatic Language Switching:** Detects both **acoustic/script language** via Sarvam `Saaras v4` (`language_code: "unknown"`) and **spoken user commands** (e.g., *"tell me percentage shortcut in Hindi"*, *"मराठीत सांगा"*, *"in Tamil"*), automatically flipping the UI language, LLM prompt rules, and TTS voice locale.
-- **Localized Math-to-Speech (`src/lib/ai/mathToSpeech.ts`):** Deterministically converts LaTeX (`\frac{a}{b}`, `x^2`, `\sqrt{x}`, `\%`, `\rightarrow`) into natural spoken Indic phrasing (*"a batta b"*, *"pratishat"*, *"shatkora"*, *"sathavitham"*) with parallel first-sentence TTS pipelining for fast audio start.
+### 1. Platform-Wide Vernacular Speech-to-Speech (`13 Bharat Languages & Regional Dialects`)
+Supports `English`, `हिंदी`, `Hinglish`, `भोजपुरी (Purvanchal)`, `मराठी`, `বাংলা`, `தமிழ்`, `తెలుగు`, `ગુજરાતી`, `ಕನ್ನಡ`, `മലയാളം`, `ଓଡ଼ିଆ`, and `ਪੰਜਾਬੀ`:
+- **3-Tier Neural Audio TTS Cascade:** `Sarvam Bulbul` → `Gemini 2.5 Flash Native Neural Audio (24kHz WAV)` → `Web Speech` so every regional script speaks with warm neural prosody out of the box.
+- **Zero-Click Voice Turn-Taking + Live Preview:** Web Audio `AnalyserNode` Voice Activity Detection (VAD) streams live spoken words while listening and **automatically submits after ~1.35s of silence**—no manual Stop or Enter key needed.
+- **Platform-Wide Vernacular Reach:** Beyond `/tutor`, students get **1-tap 13-language solution explainers + audio** across Practice, Results, and Revision (`UnifiedSolutionView`), **bilingual `EN ⇄ Vernacular` PYQ quiz cards** (`AgentWidgets`), and a **13-Language Citizen Notice Copilot** on `/updates/[id]`.
+- **Localized Math-to-Speech (`src/lib/ai/mathToSpeech.ts`):** Deterministically converts LaTeX (`\frac{a}{b}`, `x^2`, `\sqrt{x}`, `\%`, `\rightarrow`) into natural spoken Indic phrasing across all 13 languages with parallel first-sentence TTS pipelining.
 
 ### 2. Bounded 5-Tool Agentic Core with Glass-Box Trace (`src/lib/ai/tutorAgent.ts`)
 Stage 1 (`gemini-3.5-flash-lite`) plans 1–3 parallel tool calls, Stage 2 executes with **autonomous self-correction** if narrow filters return `0` matches, and Stage 3 (`gemini-3.8-flash`) synthesizes strictly against verified official answer keys:
