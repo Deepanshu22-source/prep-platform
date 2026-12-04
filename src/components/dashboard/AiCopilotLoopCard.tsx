@@ -144,8 +144,8 @@ export default function AiCopilotLoopCard({
           <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
-          <span className="text-xs font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
-            AI Exam Copilot
+          <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
+            AI Copilot
           </span>
         </div>
 
@@ -153,7 +153,7 @@ export default function AiCopilotLoopCard({
           {nextTask && (
             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-zinc-600 dark:text-zinc-300">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              Today&apos;s Plan: {nextTask.completedCount}/{nextTask.totalToday} done
+              {nextTask.completedCount}/{nextTask.totalToday} done
             </span>
           )}
 
@@ -195,12 +195,12 @@ export default function AiCopilotLoopCard({
             {playingBrief ? (
               <>
                 <Square className="w-3 h-3 fill-current" />
-                <span>Stop Brief</span>
+                <span>Stop</span>
               </>
             ) : (
               <>
                 <Volume2 className="w-3.5 h-3.5" />
-                <span>Listen Brief</span>
+                <span>Brief</span>
               </>
             )}
           </button>
@@ -215,10 +215,10 @@ export default function AiCopilotLoopCard({
         >
           <div className="min-w-0">
             <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-              Ask AI Tutor (Voice &amp; PYQ)
+              AI Tutor
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              13 Bharat languages &amp; 30s shortcuts
+              Voice &amp; PYQ doubts
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
@@ -226,19 +226,19 @@ export default function AiCopilotLoopCard({
 
         <Link
           href={nextTask ? nextTask.actionUrl : "/study-plan"}
-          className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2 min-h-[56px]"
+          className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2"
         >
-          <div className="min-w-0 space-y-0.5">
-            <p className="text-xs font-bold text-zinc-900 dark:text-white flex items-start gap-1.5">
-              <CalendarCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-              <span className="line-clamp-2 leading-snug">
-                {nextTask ? nextTask.title : "Generate 7-Day Study Plan"}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
+              <CalendarCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="truncate">
+                {nextTask ? nextTask.title : "7-Day Study Plan"}
               </span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               {nextTask
-                ? `${nextTask.allocatedMinutes}m scheduled • /study-plan`
-                : `Daily adaptive schedule for ${targetExam}`}
+                ? `${nextTask.allocatedMinutes}m today`
+                : "Adaptive daily blocks"}
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
@@ -249,12 +249,12 @@ export default function AiCopilotLoopCard({
           className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2"
         >
           <div className="min-w-0">
-            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1">
+            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1.5">
               <BarChart2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-              <span>AI Performance Analyst</span>
+              <span>Mistake Audit</span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-              Weak-topic &amp; negative-mark audit
+              Accuracy &amp; cutoff
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />

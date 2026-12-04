@@ -186,16 +186,16 @@ function buildAutonomousOpeningTurn(params: {
   }
 
   const telemetryLineEn = weakChap
-    ? `I checked your recent **${examName}** practice — **${weakChap.chapterName}** (${weakChap.accuracy}% accuracy) stands out as an easy score boost this week. `
+    ? `From your recent practice, **${weakChap.chapterName}** (${weakChap.accuracy}% accuracy) stands out as an easy score boost this week. `
     : "";
   const telemetryLineHi = weakChap
-    ? `मैंने आपकी हाल की **${examName}** प्रैक्टिस देखी — **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) पर काम करके हम तेज़ी से स्कोर बढ़ा सकते हैं। `
+    ? `आपकी हाल की प्रैक्टिस में **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) पर काम करके हम तेज़ी से स्कोर बढ़ा सकते हैं। `
     : "";
   const telemetryLineBho = weakChap
-    ? `हम रउआ के **${examName}** प्रैक्टिस देखनी ह — **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) के ठीक कइला से नंबर खूब बढ़ी। `
+    ? `रउआ के हाल के प्रैक्टिस में **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) के ठीक कइला से नंबर खूब बढ़ी। `
     : "";
   const telemetryLineHing = weakChap
-    ? `Maine aapki recent **${examName}** practice dekhi — **${weakChap.chapterName}** (${weakChap.accuracy}% accuracy) ko fix karke hum fast marks badha sakte hain. `
+    ? `Aapki recent practice mein **${weakChap.chapterName}** (${weakChap.accuracy}% accuracy) ko fix karke hum fast marks badha sakte hain. `
     : "";
 
   switch (language) {
@@ -1199,13 +1199,8 @@ export default function StudyPlanPage() {
             <div className="w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
-            <div className="min-w-0">
-              <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate block">
-                Study Mentor
-              </span>
-            </div>
-            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-zinc-100 dark:bg-white/[0.05] text-zinc-500 dark:text-zinc-400 truncate max-w-[180px]">
-              {targetExam}
+            <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
+              Study Mentor
             </span>
           </div>
 
@@ -1655,23 +1650,15 @@ export default function StudyPlanPage() {
   // ═══════════════════════════════════════════════════════════════════════════
   return (
     <div className="max-w-4xl mx-auto py-2 sm:py-4 space-y-5 font-sans">
-      {/* ── 1. HEADER WITH "CHAT WITH MENTOR" CTA ── */}
+      {/* ── 1. HEADER WITH "ADJUST PLAN" CTA ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <CalendarCheck className="w-5 h-5" />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">
-              AI Personal Study Mentor
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-              Tailored 7-day plan for{" "}
-              <strong className="text-zinc-800 dark:text-zinc-200">
-                {targetExam}
-              </strong>
-            </p>
-          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">
+            7-Day Study Plan
+          </h1>
         </div>
 
         <button
@@ -1683,49 +1670,44 @@ export default function StudyPlanPage() {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer shadow-2xs"
         >
           <MessageSquare className="w-3.5 h-3.5" />
-          <span>Re-Plan in Mentor Chat</span>
+          <span>Adjust Plan</span>
         </button>
       </div>
 
-      {/* ── 2. PROFILE SUMMARY CHIPS + AI MENTOR STRATEGY CARD ── */}
+      {/* ── 2. PROFILE SUMMARY CHIPS + PROGRESS CARD ── */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            <Sparkles className="w-3.5 h-3.5" />
-            Personal Mentor Strategy
-          </span>
-          <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-200">
-            {progressStats.completed}/{progressStats.total} Done ({progressStats.pct}%)
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {savedIntake.prepStage && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
-              {STAGE_LABELS[savedIntake.prepStage] || savedIntake.prepStage}
-            </span>
-          )}
-          {savedIntake.examTimeline && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
-              {TIMELINE_LABELS[savedIntake.examTimeline] ||
-                savedIntake.examTimeline}
-            </span>
-          )}
-          {savedIntake.primaryBlocker && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
-              {BLOCKER_LABELS[savedIntake.primaryBlocker] ||
-                savedIntake.primaryBlocker}
-            </span>
-          )}
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-            {plan.dailyMinutes} mins/day
-          </span>
-          {Array.isArray(savedIntake.weakSubjects) &&
-            savedIntake.weakSubjects.length > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300">
-                Focus: {savedIntake.weakSubjects.join(", ")}
+          <div className="flex flex-wrap gap-1.5">
+            {savedIntake.prepStage && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
+                {STAGE_LABELS[savedIntake.prepStage] || savedIntake.prepStage}
               </span>
             )}
+            {savedIntake.examTimeline && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
+                {TIMELINE_LABELS[savedIntake.examTimeline] ||
+                  savedIntake.examTimeline}
+              </span>
+            )}
+            {savedIntake.primaryBlocker && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-200">
+                {BLOCKER_LABELS[savedIntake.primaryBlocker] ||
+                  savedIntake.primaryBlocker}
+              </span>
+            )}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+              {plan.dailyMinutes}m/day
+            </span>
+            {Array.isArray(savedIntake.weakSubjects) &&
+              savedIntake.weakSubjects.length > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300">
+                  {savedIntake.weakSubjects.join(", ")}
+                </span>
+              )}
+          </div>
+          <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-200 shrink-0">
+            {progressStats.completed}/{progressStats.total} ({progressStats.pct}%)
+          </span>
         </div>
 
         {plan.aiSummary && (

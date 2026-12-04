@@ -286,30 +286,20 @@ export default function LiveUpdatesClient({
     <div className="space-y-8">
       
       {/* Unified Alert Preferences CTA -> /settings?tab=alerts */}
-      <div className="p-4 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-3 flex-wrap shadow-sm">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-3 flex-wrap shadow-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
             <Zap className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-xs sm:text-sm font-bold text-white truncate">
-                Instant Lockscreen &amp; Email Alerts for Admit Cards &amp; Results
-              </p>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30">
-                Real-Time Push
-              </span>
-            </div>
-            <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-              Choose exact exams and notification types in one place without affecting your study goal.
-            </p>
-          </div>
+          <p className="text-xs sm:text-sm font-bold text-white truncate">
+            Admit Card &amp; Result Alerts
+          </p>
         </div>
         <Link
           href="/settings?tab=alerts"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-colors shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-colors shrink-0"
         >
-          <span>Manage Alert Preferences</span>
+          <span>Manage Alerts</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
@@ -324,7 +314,7 @@ export default function LiveUpdatesClient({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by exam name (e.g. UPSC NDA, SSC CHSL, JEE Main, Admit Card)..."
+            placeholder="Search exams, admit cards, results..."
             className="w-full pl-11 pr-4 py-3 bg-zinc-900/80 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-700 focus:ring-1 focus:ring-zinc-700 transition-all"
           />
           {search && (

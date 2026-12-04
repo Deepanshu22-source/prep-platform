@@ -459,52 +459,27 @@ export default function UnifiedSolutionView({
 
         {/* ── VIEW A: ⚡ 30-Second Speed Hack ── */}
         {activeTab === "speed" && hasSpeed && (
-          <div className="space-y-3 pt-0.5">
-            <div className="p-3.5 rounded-2xl bg-amber-500/[0.06] dark:bg-amber-500/10 border border-amber-500/25 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 border-b border-amber-500/15 pb-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
-                  <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                  <span>⚡ 30-Second Topper Shortcut</span>
+          <div className="p-3.5 rounded-2xl bg-amber-500/[0.06] dark:bg-amber-500/10 border border-amber-500/25 space-y-2">
+            {trickSteps.map((step, idx) => (
+              <div
+                key={idx}
+                className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-zinc-900 dark:text-zinc-100"
+              >
+                <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center justify-center text-[10.5px] font-bold font-mono shrink-0 mt-0.5">
+                  {idx + 1}
                 </span>
-                <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                  {selectedLang === "English" ? "MENTAL MATH" : activeLangCfg.shortLabel}
-                </span>
+                <div className="flex-1 min-w-0 overflow-x-auto custom-scrollbar">
+                  <MathText content={step.content} className="text-[13.5px]" />
+                </div>
               </div>
-
-              <div className="space-y-2">
-                {trickSteps.map((step, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-zinc-900 dark:text-zinc-100"
-                  >
-                    <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center justify-center text-[10.5px] font-bold font-mono shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <div className="flex-1 min-w-0 overflow-x-auto custom-scrollbar">
-                      <MathText content={step.content} className="text-[13.5px]" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            ))}
           </div>
         )}
 
         {/* ── VIEW B: ✍️ Step-by-Step Derivation ── */}
         {activeTab === "steps" && hasSteps && (
-          <div className="space-y-2 pt-0.5">
-            <div className="flex items-center justify-between pb-1">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Step-by-Step Mathematical Derivation</span>
-              </span>
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
-                {derivationSteps.length} Steps
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {derivationSteps.map((step, idx) => {
+          <div className="space-y-2.5">
+            {derivationSteps.map((step, idx) => {
                 const isFinal = idx === derivationSteps.length - 1;
                 return (
                   <div
@@ -540,18 +515,16 @@ export default function UnifiedSolutionView({
                   </div>
                 );
               })}
-            </div>
           </div>
         )}
 
         {/* ── VIEW C: 💡 Rules & Traps ── */}
         {activeTab === "notes" && hasNotes && (
-          <div className="space-y-2.5 pt-0.5">
+          <div className="space-y-2.5">
             {formula && (
               <div className="p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-500/20 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider">
-                  <span>📐</span>
-                  <span>Governing Formula &amp; Identity</span>
+                  <span>Formula</span>
                 </div>
                 <div className="text-sm text-amber-950 dark:text-amber-200 overflow-x-auto custom-scrollbar py-1">
                   <MathText
@@ -569,7 +542,7 @@ export default function UnifiedSolutionView({
               <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-500/20 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
                   <Lightbulb className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Core Scientific &amp; Mathematical Principle</span>
+                  <span>Concept</span>
                 </div>
                 <div className="text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">
                   <MathText content={concept} />
@@ -582,7 +555,7 @@ export default function UnifiedSolutionView({
                 <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <div className="space-y-0.5 text-xs text-rose-950 dark:text-rose-200 leading-relaxed">
                   <span className="font-bold text-rose-900 dark:text-rose-300 uppercase tracking-wider mr-1">
-                    Exam Hall Negative Mark Trap:
+                    Common Trap:
                   </span>
                   <MathText content={trap} />
                 </div>

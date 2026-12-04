@@ -265,18 +265,9 @@ export default function DashboardPage() {
 
       {/* ── 1. UNIFIED HEADER (IDENTICAL ON MOBILE & DESKTOP) ─────────────── */}
       <div className="flex items-center justify-between gap-3 pt-1">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-            Welcome back, {userName}
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-            Targeting{" "}
-            <span className="font-semibold text-zinc-700 dark:text-zinc-200">
-              {targetExam}
-            </span>
-            {totalShifts > 0 ? ` • ${totalShifts} Shifts` : ""}
-          </p>
-        </div>
+        <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
+          Welcome back, {userName}
+        </h1>
 
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
           <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
@@ -334,27 +325,21 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08]">
-                    {[20, 30, 50].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => handleGoalChange(g)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                          dailyGoal === g
-                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
-                            : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                        }`}
-                      >
-                        {g}Q
-                      </button>
-                    ))}
-                  </div>
-
-                  <span className="text-[10px] font-mono font-semibold px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    {summary?.probability || "5.0"}% Prob.
-                  </span>
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08] shrink-0">
+                  {[20, 30, 50].map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => handleGoalChange(g)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                        dailyGoal === g
+                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {g}Q
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -368,26 +353,6 @@ export default function DashboardPage() {
                     )}%`,
                   }}
                 />
-              </div>
-
-              <div className="pt-2 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Target className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                  <span className="truncate">{targetExam}</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-mono shrink-0">
-                  <span>
-                    {totalShifts > 0
-                      ? `${totalShifts} Shifts`
-                      : "Official Shift Bank"}
-                  </span>
-                  {totalBankQs > 0 && (
-                    <>
-                      <span>•</span>
-                      <span>{totalBankQs.toLocaleString()} PYQs</span>
-                    </>
-                  )}
-                </div>
               </div>
             </div>
 

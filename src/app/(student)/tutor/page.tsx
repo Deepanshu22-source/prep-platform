@@ -1313,11 +1313,7 @@ function TutorWorkspaceInner() {
                 <CheckCircle2 className="w-3 h-3" />
                 <span>Plan Block ✓</span>
               </span>
-            ) : (
-              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                Auto-Detect Voice &amp; PYQ Agent
-              </span>
-            )}
+            ) : null}
           </div>
 
           {/* Progressive 7-Language Selector + New Chat */}
@@ -1502,14 +1498,9 @@ function TutorWorkspaceInner() {
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                    Which step or option confused you?
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Tap a prompt, type, or tap 🎙️ and speak in any Indian language — it auto-detects, solves, and speaks back.
-                  </p>
-                </div>
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                  Which step or option confused you?
+                </h2>
 
                 <div className="space-y-2">
                   {pinnedDoubtChips.map((chip, idx) => (
@@ -1528,16 +1519,11 @@ function TutorWorkspaceInner() {
                             : initialStudentAnswer || undefined,
                         })
                       }
-                      className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                      className="group w-full text-left px-4 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
-                          {chip.badge}
-                        </span>
-                        <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                          {chip.label}
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                        {chip.label}
+                      </span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
                     </button>
                   ))}
@@ -1545,21 +1531,9 @@ function TutorWorkspaceInner() {
               </div>
             ) : (
               <div className="min-h-full flex flex-col justify-center max-w-md mx-auto py-2 space-y-5">
-                <div className="text-center space-y-1">
-                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                    What should we solve?
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Tap 🎙️ and speak in{" "}
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                      Hindi, English, Hinglish, Marathi, Bengali, or Tamil
-                    </span>{" "}
-                    — auto-detects &amp; replies in voice for{" "}
-                    <span className="font-semibold text-zinc-700 dark:text-zinc-200">
-                      {targetExam}
-                    </span>
-                  </p>
-                </div>
+                <h2 className="text-center text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                  What should we solve?
+                </h2>
 
                 <div className="space-y-2">
                   {starterChips.map((chip, idx) => (
@@ -1567,16 +1541,11 @@ function TutorWorkspaceInner() {
                       key={idx}
                       type="button"
                       onClick={() => sendTutorQuery({ text: chip.prompt })}
-                      className="group w-full text-left px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                      className="group w-full text-left px-4 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300">
-                          {chip.badge}
-                        </span>
-                        <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                          {chip.label}
-                        </span>
-                      </div>
+                      <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                        {chip.label}
+                      </span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
                     </button>
                   ))}

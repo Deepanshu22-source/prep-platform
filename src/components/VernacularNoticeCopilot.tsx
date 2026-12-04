@@ -47,15 +47,6 @@ interface CitizenBriefPayload {
   spokenBrief: string;
 }
 
-const FEATURED_PILLS: TutorLanguage[] = [
-  "Hindi",
-  "Bhojpuri",
-  "Marathi",
-  "Bengali",
-  "Tamil",
-  "Telugu",
-];
-
 export default function VernacularNoticeCopilot({
   noticeId,
   title,
@@ -187,21 +178,19 @@ export default function VernacularNoticeCopilot({
   };
 
   return (
-    <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950 border border-emerald-500/30 space-y-4">
+    <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950 border border-emerald-500/30 space-y-3.5">
       {/* Header Row */}
-      <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Bharat Citizen Notice Copilot • 13 Languages</span>
           </div>
-          <p className="text-xs text-zinc-400">
-            Understand eligibility, dates, and action steps for this official{" "}
-            <strong className="text-zinc-200">{sourcePortal}</strong> circular in your regional dialect.
-          </p>
+          <span className="text-sm font-bold text-white">
+            Notice Summary
+          </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-200">
             <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
@@ -217,7 +206,7 @@ export default function VernacularNoticeCopilot({
             >
               {INDIC_LANGUAGES.map((l) => (
                 <option key={l.id} value={l.id} className="bg-zinc-900 text-white">
-                  {l.shortLabel} • {l.id}
+                  {l.shortLabel}
                 </option>
               ))}
             </select>
@@ -227,21 +216,21 @@ export default function VernacularNoticeCopilot({
             type="button"
             onClick={() => handleGenerateBrief(selectedLang, false)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-zinc-950 text-xs font-bold transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-zinc-950 text-xs font-bold transition-all cursor-pointer"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Sparkles className="w-3.5 h-3.5" />
             )}
-            <span>Explain in {langCfg.shortLabel}</span>
+            <span>Summarize</span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleAudio}
             disabled={loading}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
               isSpeaking
                 ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
                 : "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-200"
@@ -261,7 +250,7 @@ export default function VernacularNoticeCopilot({
             ) : (
               <>
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Listen Audio</span>
+                <span>Listen</span>
               </>
             )}
           </button>
@@ -273,35 +262,12 @@ export default function VernacularNoticeCopilot({
               setIsSpeaking(false);
               setVoiceSheetOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
           >
             <Mic className="w-3.5 h-3.5" />
-            <span>2-Way Voice Q&amp;A</span>
+            <span>Voice</span>
           </button>
         </div>
-      </div>
-
-      {/* Quick Dialect Pills */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {FEATURED_PILLS.map((pillLang) => {
-          const cfg = getLanguageConfig(pillLang);
-          const isCurr = selectedLang === pillLang && Boolean(briefCache[pillLang]);
-          return (
-            <button
-              key={pillLang}
-              type="button"
-              disabled={loading}
-              onClick={() => handleGenerateBrief(pillLang, false)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                isCurr
-                  ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                  : "bg-zinc-900/80 hover:bg-zinc-800 border-zinc-800 text-zinc-300"
-              }`}
-            >
-              {cfg.shortLabel}
-            </button>
-          );
-        })}
       </div>
 
       {errorMsg && (

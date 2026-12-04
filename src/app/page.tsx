@@ -154,13 +154,13 @@ export default function Home() {
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-bold mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            CONNECTED 3-SYSTEM AI ENGINE
+            AI COPILOT
           </div>
           <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            Not a generic chatbot — grounded in 262,559 official PYQs
+            Grounded in 262,559 official PYQs
           </h2>
-          <p className="mt-2.5 text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-            Every mock test, mistake, doubt, and daily study block feeds one continuous loop. Try all three live right now with zero signup wall.
+          <p className="mt-2.5 text-sm text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
+            Every mock test, mistake, doubt, and daily block connects automatically.
           </p>
         </div>
 
@@ -175,18 +175,18 @@ export default function Home() {
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                  EN • हिंदी • Hinglish
+                  13 Languages
                 </span>
               </div>
               <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                1. PYQ-Grounded AI Tutor
+                PYQ Voice Tutor
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Retrieves real shift PYQs from your exam before teaching concepts, 30-second topper shortcuts, and step-by-step math derivations.
+                Retrieves real shift PYQs from your exam before teaching concepts, 30-second shortcuts, and step-by-step math.
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform">
-              <span>Open AI Tutor</span>
+              <span>Open Tutor</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </Link>
@@ -201,18 +201,18 @@ export default function Home() {
                   <BarChart3 className="w-5 h-5" />
                 </div>
                 <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
-                  Exact Telemetry Math
+                  Cutoff &amp; Speed
                 </span>
               </div>
               <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                2. AI Performance Analyst
+                Performance Analyst
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Detects negative-mark leaks, rushed guesses (&le;10s), overtime traps, and verified weak chapters using a strict 3-question sample floor.
+                Detects negative-mark leaks, rushed guesses, overtime traps, and high-yield weak chapters from your attempts.
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform">
-              <span>Inspect Analytics</span>
+              <span>View Analytics</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </Link>
@@ -227,11 +227,11 @@ export default function Home() {
                   <CalendarCheck className="w-5 h-5" />
                 </div>
                 <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                  1h – 4h Daily Budget
+                  7-Day Blocks
                 </span>
               </div>
               <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                3. Adaptive 7-Day Study Plan
+                Study Mentor
               </h3>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 Scores every chapter by your accuracy, historical PYQ weightage, and spaced-repetition recency to build an actionable daily schedule.

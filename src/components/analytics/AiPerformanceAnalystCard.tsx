@@ -190,19 +190,9 @@ export default function AiPerformanceAnalystCard({
           <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
-                AI Performance Analyst
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-white/10">
-                Deterministic Stats + AI Coaching
-              </span>
-            </div>
-            <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white mt-0.5">
-              {aiNarrative.headline}
-            </h2>
-          </div>
+          <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white leading-snug">
+            {aiNarrative.headline}
+          </h2>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap shrink-0">
@@ -273,7 +263,7 @@ export default function AiPerformanceAnalystCard({
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 transition-colors cursor-pointer"
           >
             <Mic className="w-3.5 h-3.5" />
-            <span>2-Way Voice Coach</span>
+            <span>Voice</span>
           </button>
 
           {hasAttempts && (
@@ -281,23 +271,22 @@ export default function AiPerformanceAnalystCard({
               type="button"
               onClick={() => fetchReport(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+              title="Refresh analysis"
+              aria-label="Refresh analysis"
+              className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-white/[0.06] hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 flex items-center justify-center text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
+                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">
-                {refreshing ? "Refreshing..." : "Refresh"}
-              </span>
             </button>
           )}
 
           <Link
             href="/study-plan"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow-2xs transition-colors"
           >
             <CalendarCheck className="w-3.5 h-3.5" />
-            <span>7-Day Plan</span>
+            <span>Plan</span>
           </Link>
         </div>
       </div>
