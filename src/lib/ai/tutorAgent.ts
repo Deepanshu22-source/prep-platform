@@ -10,6 +10,7 @@ import {
 } from "./indicLanguages";
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
 import { getStudentTelemetrySummary } from "./telemetrySummary";
+import { resolveExamDossierFromText } from "./examKnowledgeBase";
 
 export interface AgentTraceStep {
   step: number;
@@ -63,6 +64,7 @@ export type AgentWidgetPayload =
       }>;
       recalibrateUrl: string;
       allUpdatesUrl: string;
+      examGuideUrl?: string;
     };
 
 export interface BoundedAgentResult {
@@ -172,7 +174,7 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
 ];
 
 const WORKFLOW_INTENT_REGEX =
-  /\b(admit\s*card|hall\s*ticket|exam\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|syllabus\s*change|portal\s*update|application\s*form)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|रिजल्ट|आधिकारिक\s*सूचना|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*கார்டு|தேர்வு\s*தேதி/i;
+  /\b(admit\s*card|hall\s*ticket|exam\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|syllabus\s*change|portal\s*update|application\s*form|eligib|age\s*limit|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*कार्डு|தேர்வு\s*தேதி/i;
 
 export async function runBoundedTutorAgent(params: {
   rawMessage: string;
@@ -246,10 +248,16 @@ export async function runBoundedTutorAgent(params: {
 
     // 0ms Deterministic Routing for 85%+ of turns (eliminates 1.5s Stage-1 LLM hop!)
     if (wantsWorkflow && !wantsQuiz && !wantsTelemetry) {
+      const mentionedDossier = resolveExamDossierFromText(msgTrim);
       plannedCalls = [
         {
           name: "check_official_exam_workflow",
-          args: { examKeyword: resolvedExamName },
+          args: {
+            examKeyword:
+              mentionedDossier.explicitlyMentionedInText && mentionedDossier.dossier
+                ? mentionedDossier.dossier.shortName
+                : resolvedExamName,
+          },
         },
       ];
     } else if (
@@ -665,7 +673,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
 
         widgets.push({
           type: "WORKFLOW_BRIEF",
-          examName: resolvedExamName,
+          examName: familyPrefix || resolvedExamName,
           hasUrgentAlert,
           exactExamMatch,
           notices: notices.map((n) => ({
@@ -682,21 +690,34 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           })),
           recalibrateUrl: "/study-plan?replan=1&workflow=1",
           allUpdatesUrl: `/updates?q=${encodeURIComponent(familyPrefix)}`,
+          examGuideUrl: `/exam-guide?q=${encodeURIComponent(params.rawMessage)}`,
         });
 
-        workflowSummaryBlock = exactExamMatch
-          ? `OFFICIAL GOVERNMENT EXAM CIRCULARS RETRIEVED (${notices.length} Verified Updates for ${familyPrefix}):\n` +
-            notices
-              .map(
-                (n, i) =>
-                  `[${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}) — ${n.summaryEn.slice(
-                    0,
-                    220
-                  )}`
-              )
-              .join("\n") +
-            `\nNOTE: An interactive Citizen Exam Workflow card with verified portal links and a 1-tap 'Recalibrate 7-Day Study Plan' button is rendered directly below your answer. Summarize the key update clearly without inventing unverified dates.`
-          : `OFFICIAL GOVERNMENT EXAM CIRCULARS: No new circular specifically matching "${familyPrefix}" is currently active in ExamUpdate; ${notices.length} general portal circulars are shown in the workflow card below. Advise the student truthfully without inventing fake exam dates, and point them to the workflow card below to monitor live alerts or recalibrate their 7-day study plan.`;
+        const matchedDossier = resolveExamDossierFromText(
+          params.rawMessage,
+          familyPrefix
+        ).dossier;
+        const dossierBrief = matchedDossier
+          ? `\nVERIFIED EXAM ELIGIBILITY & DOCUMENTS (${matchedDossier.shortName} — ${matchedDossier.officialPortal}):\n- Qualification: ${matchedDossier.eligibility.education}\n- Age: ${matchedDossier.eligibility.ageLimit} (${matchedDossier.eligibility.ageRelaxation})\n- Fee: ${matchedDossier.feeAndRefund.generalObcEws} | ${matchedDossier.feeAndRefund.scStFemalePwbd}\n- Documents: ${matchedDossier.requiredDocuments
+              .map((d) => `${d.label} (${d.spec})`)
+              .join("; ")}\n- Note: AI Tutor specializes in PYQ doubts; invite the student to tap 'Open Interactive Checklist in Exam Guide' below to track documents & application steps.`
+          : "";
+
+        workflowSummaryBlock =
+          (exactExamMatch
+            ? `OFFICIAL GOVERNMENT EXAM CIRCULARS RETRIEVED (${notices.length} Verified Updates for ${familyPrefix}):\n` +
+              notices
+                .map(
+                  (n, i) =>
+                    `[${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}) — ${n.summaryEn.slice(
+                      0,
+                      220
+                    )}`
+                )
+                .join("\n") +
+              `\nNOTE: An interactive Citizen Exam Workflow card with verified portal links and Exam Guide checklist link is rendered directly below your answer.`
+            : `OFFICIAL GOVERNMENT EXAM CIRCULARS: No new circular specifically matching "${familyPrefix}" is currently active in ExamUpdate; ${notices.length} general portal circulars are shown below.`) +
+          dossierBrief;
       }
     }
   }

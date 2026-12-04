@@ -656,19 +656,30 @@ function WorkflowBriefWidget({
       )}
 
       <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
-        <Link
-          href={widget.recalibrateUrl}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold hover:opacity-90 transition-opacity"
-        >
-          <CalendarCheck className="w-3.5 h-3.5" />
-          <span>Recalibrate 7-Day Study Plan →</span>
-        </Link>
+        <div className="flex items-center gap-2 flex-wrap">
+          {widget.examGuideUrl && (
+            <Link
+              href={widget.examGuideUrl}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Open Checklist in Exam Guide →</span>
+            </Link>
+          )}
+          <Link
+            href={widget.recalibrateUrl}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-white/10 text-white text-xs font-bold hover:opacity-90 transition-opacity"
+          >
+            <CalendarCheck className="w-3.5 h-3.5" />
+            <span>Study Plan</span>
+          </Link>
+        </div>
 
         <Link
           href={widget.allUpdatesUrl}
           className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400"
         >
-          <span>Open Exam Pulse</span>
+          <span>Circulars</span>
           <ArrowRight className="w-3 h-3" />
         </Link>
       </div>

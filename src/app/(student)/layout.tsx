@@ -16,8 +16,12 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const { targetExam, setTargetExam } = useUser();
 
-  const isExamPage = pathname === "/exam" || pathname?.startsWith("/exam");
-  const isTutorPage = pathname === "/tutor" || pathname?.startsWith("/tutor/");
+  const isExamPage = pathname === "/exam" || pathname?.startsWith("/exam/");
+  const isTutorPage =
+    pathname === "/tutor" ||
+    pathname?.startsWith("/tutor/") ||
+    pathname === "/exam-guide" ||
+    pathname?.startsWith("/exam-guide/");
   const isResultsPage = pathname === "/results" || pathname?.startsWith("/results");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [inChapterDepth, setInChapterDepth] = useState(false);

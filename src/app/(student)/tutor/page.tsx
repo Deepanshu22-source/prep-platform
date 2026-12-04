@@ -147,6 +147,7 @@ function TutorWorkspaceInner() {
   const initialQuestionId = searchParams.get("questionId") || "";
   const initialStudentAnswer = searchParams.get("studentAnswer") || "";
   const initialTopic = searchParams.get("topic") || "";
+  const initialDirectQuery = searchParams.get("q") || "";
   const initialPlanTaskId = searchParams.get("planTaskId") || "";
   const planTaskMarkedRef = useRef(false);
   const [planTaskCompleted, setPlanTaskCompleted] = useState(false);
@@ -1115,9 +1116,17 @@ function TutorWorkspaceInner() {
     setVoiceState("idle");
   };
 
-  // Auto-trigger ONLY for explicit topic lessons from /study-plan or /analytics
+  // Auto-trigger ONLY for explicit topic lessons or Exam Guide academic handoffs (?q=...)
   useEffect(() => {
-    if (!activeUserId || initialQuestionId || !initialTopic) return;
+    if (!activeUserId || initialQuestionId) return;
+    if (initialDirectQuery) {
+      const qKey = `q::${initialDirectQuery}`;
+      if (autoTriggeredKeyRef.current === qKey) return;
+      autoTriggeredKeyRef.current = qKey;
+      sendTutorQuery({ text: initialDirectQuery, overrideMode: "TEACH" });
+      return;
+    }
+    if (!initialTopic) return;
     const key = `topic::${initialTopic}`;
     if (autoTriggeredKeyRef.current === key) return;
     autoTriggeredKeyRef.current = key;
@@ -1132,7 +1141,7 @@ function TutorWorkspaceInner() {
       overrideMode: nextMode,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeUserId, initialQuestionId, initialTopic]);
+  }, [activeUserId, initialQuestionId, initialTopic, initialDirectQuery]);
 
   const handleLoadConversation = async (convId: string) => {
     if (!activeUserId) return;

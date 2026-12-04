@@ -1,0 +1,648 @@
+export interface ExamDocumentSpec {
+  id: string;
+  label: string;
+  spec: string;
+  categoryNote?: string;
+}
+
+export interface OfficialExamDossier {
+  slug: string;
+  shortName: string;
+  officialTitle: string;
+  conductingBody: string;
+  officialPortal: string;
+  officialPortalUrl: string;
+  aliases: RegExp;
+  eligibility: {
+    education: string;
+    ageLimit: string;
+    ageRelaxation: string;
+    attemptsAndNationality: string;
+  };
+  feeAndRefund: {
+    generalObcEws: string;
+    scStFemalePwbd: string;
+    refundOrPaymentTip: string;
+  };
+  examPattern: string;
+  requiredDocuments: ExamDocumentSpec[];
+  applicationSteps: string[];
+  rejectionTraps: string[];
+}
+
+export const OFFICIAL_EXAM_DOSSIERS: OfficialExamDossier[] = [
+  {
+    slug: "rrb-ntpc",
+    shortName: "RRB NTPC",
+    officialTitle:
+      "Railway Recruitment Board — Non-Technical Popular Categories (CEN Graduate & Undergraduate)",
+    conductingBody: "Railway Recruitment Boards (Ministry of Railways)",
+    officialPortal: "rrbapply.gov.in",
+    officialPortalUrl: "https://www.rrbapply.gov.in",
+    aliases:
+      /\b(railway\s*ntpc|rrb\s*ntpc|ntpc|station\s*master|goods\s*train\s*manager|railway\s*clerk|cen\s*05|cen\s*06)\b|रेलवे\s*एनटीपीसी|एनटीपीसी|स्टेशन\s*मास्टर/i,
+    eligibility: {
+      education:
+        "Two separate notifications: (1) Undergraduate Posts (Jr Clerk cum Typist, Accounts Clerk, Trains Clerk, Commercial cum Ticket Clerk): 12th (10+2) pass with min 50% marks for UR/EWS (pass marks only for SC/ST/PwBD or Graduates). (2) Graduate Posts (Station Master, Goods Train Manager, Chief Commercial cum Ticket Supervisor, Jr Account Assistant, Sr Clerk): Bachelor's Degree in any stream from a recognized university on or before the closing date.",
+      ageLimit:
+        "Undergraduate (12th level): 18 to 30 years (up to 33 years when CEN special relaxation applies). Graduate level: 18 to 33 years (up to 36 years when CEN special relaxation applies).",
+      ageRelaxation:
+        "OBC (Non-Creamy Layer): +3 years | SC / ST: +5 years | PwBD: +10 years (+13 OBC, +15 SC/ST) | Ex-Servicemen: service + 3 years.",
+      attemptsAndNationality:
+        "Indian Citizen (or Nepal/Bhutan/eligible categories per CEN). No fixed cap on number of attempts as long as within age limit. Medical visual acuity standards (A-2 for Station Master/Goods Train Manager; B-2/C-2 for clerical posts) apply.",
+    },
+    feeAndRefund: {
+      generalObcEws:
+        "₹500 (₹400 is REFUNDED directly to your bank account after you appear in CBT-1).",
+      scStFemalePwbd:
+        "₹250 for SC, ST, Ex-Servicemen, Female, Transgender, Minorities & EBC (Full ₹250 REFUNDED after appearing in CBT-1).",
+      refundOrPaymentTip:
+        "CRITICAL: Enter YOUR OWN or parent's bank account & IFSC code during form filling — never let a cyber cafe enter their bank account, otherwise your ₹400/₹250 refund after CBT-1 goes to them!",
+    },
+    examPattern:
+      "CBT-1 (100 Qs, 90 mins: GA 40, Maths 30, Reasoning 30) → CBT-2 (120 Qs, 90 mins: GA 50, Maths 35, Reasoning 35) → CBAT (for Station Master) / Typing Skill Test (30 WPM English or 25 WPM Hindi) → Document Verification & Medical. Negative marking: -1/3 mark per wrong answer.",
+    requiredDocuments: [
+      {
+        id: "ntpc-aadhaar",
+        label: "Aadhaar Card (Linked with Mobile OTP)",
+        spec: "Strongly recommended on rrbapply.gov.in for instant e-KYC & smooth exam-centre biometric entry.",
+      },
+      {
+        id: "ntpc-10th",
+        label: "Class 10th (Matric) Marksheet / Certificate",
+        spec: "Proof of Date of Birth & exact spelling of Candidate/Father/Mother name (PDF, 50–500 KB).",
+      },
+      {
+        id: "ntpc-qual",
+        label: "12th Marksheet OR Graduation Degree / Provisional",
+        spec: "Final result must be declared ON or BEFORE the application closing date (appearing final-year students without final result by closing date are NOT eligible).",
+      },
+      {
+        id: "ntpc-photo",
+        label: "Recent Color Passport Photograph",
+        spec: "35mm × 45mm, plain white/light background, clear face & ears visible, NO cap/tinted glasses, JPG 30–70 KB (keep 12 physical copies for CBT/DV).",
+      },
+      {
+        id: "ntpc-sign",
+        label: "Scanned Running-Hand Signature",
+        spec: "Black or blue ink on white paper in running handwriting (NEVER sign in ALL CAPITAL LETTERS), JPG 30–70 KB.",
+      },
+      {
+        id: "ntpc-caste",
+        label: "Category Certificate (SC / ST / OBC-NCL / EWS)",
+        spec: "Central Govt format. OBC-NCL must be valid for current financial year; SC/ST must upload certificate PDF even to claim free train travel pass.",
+        categoryNote: "Reserved Categories",
+      },
+      {
+        id: "ntpc-bank",
+        label: "Personal Bank Passbook / Account + IFSC",
+        spec: "Account holder name, Account Number, and IFSC required inside form for automatic ₹400 / ₹250 CBT-1 fee refund.",
+      },
+    ],
+    applicationSteps: [
+      "Visit official portal rrbapply.gov.in and click 'Apply -> Create an Account' (One-Time Registration).",
+      "Verify mobile number & email via OTP and complete Aadhaar verification so name/DOB match 10th marksheet.",
+      "Select the active CEN notification (Graduate or Undergraduate) and choose ONE Regional RRB carefully (cannot be changed after submission).",
+      "Enter 10th, 12th/Graduation details and arrange Post Preferences in priority order based on medical standard (A-2 vs C-2).",
+      "Upload color photo (white background, 30–70 KB), running-hand signature (30–70 KB), and SC/ST train-pass PDF if applicable.",
+      "Enter YOUR personal Bank Account & IFSC for CBT-1 fee refund, pay ₹500/₹250 via UPI/Card, and download the submitted application PDF.",
+    ],
+    rejectionTraps: [
+      "Signing in BLOCK CAPITAL LETTERS or uploading a selfie/dark-glasses/colored-background photo causes instant form rejection.",
+      "Applying with 'Appearing' status — RRB strictly requires final 12th/Graduation passing certificate/marksheet dated on or before the form closing date.",
+      "Letting a cyber cafe operator fill their own bank account/IFSC, losing your ₹400/₹250 refund after CBT-1.",
+    ],
+  },
+  {
+    slug: "rrb-group-d",
+    shortName: "RRB Group D (Level-1)",
+    officialTitle:
+      "Railway Recruitment Board — Level-1 Posts (Track Maintainer, Pointsman, Assistant)",
+    conductingBody: "Railway Recruitment Boards (RRC / RRB)",
+    officialPortal: "rrbapply.gov.in",
+    officialPortalUrl: "https://www.rrbapply.gov.in",
+    aliases:
+      /\b(railway\s*group\s*d|rrb\s*group\s*d|group\s*d|rrc\s*level\s*1|track\s*maintainer)\b|ग्रुप\s*डी|रेलवे\s*ग्रुप\s*डी/i,
+    eligibility: {
+      education:
+        "10th Pass OR ITI from NCVT/SCVT recognized institution OR National Apprenticeship Certificate (NAC) granted by NCVT (check exact post-wise technical vs 10th eligibility in active CEN).",
+      ageLimit: "18 to 33 years (check active CEN for any 3-year one-time relaxation).",
+      ageRelaxation:
+        "OBC-NCL: +3 years | SC/ST: +5 years | PwBD: +10 to +15 years.",
+      attemptsAndNationality:
+        "Indian Citizen. Physical Efficiency Test (PET) is mandatory after CBT (Male: 35 kg weight for 100m in 2 mins + 1000m run in 4m 15s; Female: 20 kg for 100m in 2 mins + 1000m in 5m 40s).",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹500 (₹400 refunded after appearing in CBT).",
+      scStFemalePwbd: "₹250 (Full ₹250 refunded after appearing in CBT).",
+      refundOrPaymentTip:
+        "Always fill your own Bank Account & IFSC for automatic CBT fee refund.",
+    },
+    examPattern:
+      "Single CBT (100 Qs, 90 mins: General Science 25, Maths 25, Reasoning 30, GA & Current Affairs 20; -1/3 negative marking) → Physical Efficiency Test (PET) → Document Verification & Medical.",
+    requiredDocuments: [
+      {
+        id: "gd-aadhaar",
+        label: "Aadhaar Card + Active Mobile & Email",
+        spec: "For rrbapply.gov.in OTP & biometric verification.",
+      },
+      {
+        id: "gd-10th-iti",
+        label: "Class 10th Certificate + ITI / NAC Certificate (if applicable)",
+        spec: "Must be issued on or before closing date of notification.",
+      },
+      {
+        id: "gd-photo-sign",
+        label: "Passport Photo (White BG) & Running Signature",
+        spec: "JPG 30–70 KB each; no cap, glasses, or capital-letter signature.",
+      },
+      {
+        id: "gd-caste-bank",
+        label: "Central Caste / EWS Certificate & Personal Bank Details",
+        spec: "Central format OBC-NCL/SC/ST/EWS + personal IFSC for ₹400/₹250 refund.",
+      },
+    ],
+    applicationSteps: [
+      "Create/login to One-Time Account on rrbapply.gov.in with Aadhaar OTP.",
+      "Choose Level-1 CEN notification and select ONE Railway Zone.",
+      "Fill 10th / ITI / NAC qualification and rank post preferences.",
+      "Upload white-background photo & running signature (30–70 KB).",
+      "Fill personal bank account for refund, pay ₹500/₹250, and save confirmation PDF.",
+    ],
+    rejectionTraps: [
+      "Blurry photo, selfie, or ALL-CAPS signature.",
+      "State-format OBC certificate instead of Central Govt OBC-NCL format.",
+    ],
+  },
+  {
+    slug: "ssc-cgl",
+    shortName: "SSC CGL",
+    officialTitle:
+      "Staff Selection Commission — Combined Graduate Level Examination",
+    conductingBody: "Staff Selection Commission (SSC)",
+    officialPortal: "ssc.gov.in",
+    officialPortalUrl: "https://ssc.gov.in",
+    aliases: /\b(ssc\s*cgl|cgl|income\s*tax\s*inspector|aso\s*css)\b|एसएससी\s*सीजीएल|सीजीएल/i,
+    eligibility: {
+      education:
+        "Bachelor's Degree in any discipline from a recognized university (final-year students MAY apply ONLY if their final result is declared on or before the crucial cutoff date specified in the notice, usually Aug 1). JSO requires 60% in 12th Maths or Statistics in Graduation.",
+      ageLimit:
+        "18–27 years, 20–30 years, or 18–30 / 18–32 years depending on post (e.g., ASO in CSS: 20–30 yrs; Inspector/Auditor: 18–30 or 18–27 yrs; JSO: up to 32 yrs).",
+      ageRelaxation:
+        "OBC-NCL: +3 years | SC/ST: +5 years | PwBD (Unreserved): +10 years (OBC +13, SC/ST +15) | Ex-Servicemen: +3 years after military service deduction.",
+      attemptsAndNationality:
+        "Citizen of India / Nepal / Bhutan. Unlimited attempts within the post's age limit.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (Male — General / OBC / EWS).",
+      scStFemalePwbd:
+        "₹0 — Completely FREE (Exempted for ALL Women candidates of all categories, SC, ST, PwBD, and Ex-Servicemen).",
+      refundOrPaymentTip:
+        "Pay online via BHIM UPI / NetBanking before the fee deadline; unpaid forms remain incomplete.",
+    },
+    examPattern:
+      "Tier-1 Qualifying (100 Qs, 200 Marks, 60 mins: Reasoning 25, GA 25, Quant 25, English 25; +2 / -0.50) → Tier-2 Merit (Session I: Maths+Reasoning 180M, English+GA 315M, Computer 60M qualifying + DEST Data Entry Speed Test; -1 negative mark in Tier-2).",
+    requiredDocuments: [
+      {
+        id: "cgl-otr",
+        label: "SSC One-Time Registration (OTR) on ssc.gov.in",
+        spec: "New ssc.gov.in OTR ID (old ssc.nic.in registration does NOT work on the new portal).",
+      },
+      {
+        id: "cgl-10th-grad",
+        label: "Class 10th Roll No./Marksheet & Graduation Details",
+        spec: "Exact 10th board, roll number, passing year, and graduation passing status before crucial date.",
+      },
+      {
+        id: "cgl-live-photo",
+        label: "LIVE Webcam / mySSC App Photograph (New Rule!)",
+        spec: "SSC no longer accepts old studio JPG uploads — you must capture a LIVE photo via webcam or mySSC Android app in good lighting, plain background, NO spectacles/cap!",
+      },
+      {
+        id: "cgl-sign",
+        label: "Scanned Signature (10–20 KB JPG)",
+        spec: "Dimension ~4.0 cm × 2.0 cm (or per portal crop), horizontal, clear black/blue ink, NOT miniature or blurred.",
+      },
+      {
+        id: "cgl-cat",
+        label: "Central OBC-NCL / EWS / SC / ST / PwBD Certificate",
+        spec: "EWS must be valid for the exact financial year of notification; OBC must be Central List Non-Creamy Layer.",
+        categoryNote: "Reserved Categories",
+      },
+    ],
+    applicationSteps: [
+      "Complete One-Time Registration (OTR) on ssc.gov.in using Aadhaar, 10th Roll Number, mobile OTP, and email OTP.",
+      "Log in, open 'Combined Graduate Level Examination', and select 3 preferred Exam Cities.",
+      "Enter highest qualification and confirm Graduation completion on/before the crucial cutoff date.",
+      "Capture your LIVE photograph via laptop webcam or the official 'mySSC' mobile app (remove spectacles, stand against a plain bright wall).",
+      "Upload clear signature JPG (10–20 KB), preview every field carefully, pay ₹100 (if Male UR/OBC/EWS), and download Application Status PDF.",
+    ],
+    rejectionTraps: [
+      "Wearing spectacles/glasses during SSC Live Photo capture or capturing in a dark/tilted frame — #1 cause of SSC form rejection!",
+      "Uploading a tiny/blurry signature placed sideways in a large blank white page.",
+      "Final-year graduation result published even 1 day AFTER SSC's crucial cutoff date leads to rejection at Document Verification.",
+    ],
+  },
+  {
+    slug: "ssc-chsl",
+    shortName: "SSC CHSL (10+2)",
+    officialTitle:
+      "Staff Selection Commission — Combined Higher Secondary (10+2) Level Examination",
+    conductingBody: "Staff Selection Commission (SSC)",
+    officialPortal: "ssc.gov.in",
+    officialPortalUrl: "https://ssc.gov.in",
+    aliases: /\b(ssc\s*chsl|chsl|10\+2\s*ldc|deo\s*jsa)\b|सीएचएसएल|एसएससी\s*सीएचएसएल/i,
+    eligibility: {
+      education:
+        "12th Standard (10+2) pass from a recognized Board/University (for DEO in CAG/Consumer Affairs: 12th pass in Science stream with Mathematics).",
+      ageLimit: "18 to 27 years.",
+      ageRelaxation: "OBC-NCL: +3 years | SC/ST: +5 years | PwBD: +10 to +15 years.",
+      attemptsAndNationality: "Indian Citizen; unlimited attempts up to age limit.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (Male UR/OBC/EWS).",
+      scStFemalePwbd: "₹0 (Exempted for all Women, SC, ST, PwBD, ExSM).",
+      refundOrPaymentTip: "Fee is non-refundable; verify 'Payment Status: Completed' on ssc.gov.in.",
+    },
+    examPattern:
+      "Tier-1 Qualifying (100 Qs, 200 Marks, 60 mins; +2 / -0.50) → Tier-2 Merit + Skill/Typing Test.",
+    requiredDocuments: [
+      {
+        id: "chsl-otr",
+        label: "ssc.gov.in OTR + Aadhaar",
+        spec: "Active OTR ID linked with 10th board roll number.",
+      },
+      {
+        id: "chsl-12th",
+        label: "Class 10th & Class 12th Marksheet",
+        spec: "12th result declared on or before crucial cutoff date.",
+      },
+      {
+        id: "chsl-photo-sign",
+        label: "Live Webcam/mySSC Photo + Scanned Signature (10–20 KB)",
+        spec: "No spectacles in live photo; horizontal running signature.",
+      },
+      {
+        id: "chsl-cat",
+        label: "Central OBC-NCL / EWS / SC / ST Certificate",
+        spec: "Central list format.",
+        categoryNote: "Reserved Categories",
+      },
+    ],
+    applicationSteps: [
+      "Register OTR on ssc.gov.in with 10th Roll No. and Aadhaar.",
+      "Open CHSL (10+2) form, pick 3 exam centres and typing medium (English/Hindi).",
+      "Enter 12th passing details.",
+      "Capture Live Photo (no glasses, plain lit wall) via webcam/mySSC app & upload signature (10–20 KB).",
+      "Pay ₹100 (if applicable) and download confirmation PDF.",
+    ],
+    rejectionTraps: [
+      "Spectacles or dim lighting in SSC Live Photo.",
+      "Choosing wrong Typing Test medium (English vs Hindi) during online form.",
+    ],
+  },
+  {
+    slug: "ssc-gd",
+    shortName: "SSC GD Constable",
+    officialTitle:
+      "SSC Constable (GD) in CAPFs (BSF, CISF, CRPF, SSB, ITBP, AR) & SSF",
+    conductingBody: "Staff Selection Commission (SSC)",
+    officialPortal: "ssc.gov.in",
+    officialPortalUrl: "https://ssc.gov.in",
+    aliases: /\b(ssc\s*gd|gd\s*constable|capf\s*constable|bsf|cisf|crpf)\b|एसएससी\s*जीडी|जीडी\s*कांस्टेबल/i,
+    eligibility: {
+      education: "Class 10th (Matriculation) pass from a recognized Board.",
+      ageLimit: "18 to 23 years.",
+      ageRelaxation:
+        "OBC-NCL: +3 years | SC/ST: +5 years | Ex-Servicemen: +3 years. NCC 'C' Certificate: 5% bonus marks ('B': 3%, 'A': 2%).",
+      attemptsAndNationality:
+        "Indian Citizen (Domicile/PRC of declared state mandatory!). Physical Standard (PST): Height Male 170 cm / Female 157 cm (relaxed for ST & Hill areas); Male Chest 80 cm + 5 cm expansion.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (Male UR/OBC/EWS).",
+      scStFemalePwbd: "₹0 (Exempted for all Women, SC, ST, ExSM).",
+      refundOrPaymentTip: "Fill Force Preference (CISF, SSF, BSF, CRPF, etc.) very carefully!",
+    },
+    examPattern:
+      "CBT in 13 Regional Languages (80 Qs, 160 Marks, 60 mins: Reasoning 20, GK 20, Maths 20, English/Hindi 20; +2 / -0.25) → PET (Male 5 km in 24 mins; Female 1.6 km in 8.5 mins) & PST → Medical.",
+    requiredDocuments: [
+      {
+        id: "gd-10th",
+        label: "10th Matriculation Marksheet & Certificate",
+        spec: "Issued before crucial cutoff date.",
+      },
+      {
+        id: "gd-domicile",
+        label: "State Domicile / Permanent Resident Certificate (PRC)",
+        spec: "MANDATORY for SSC GD because cutoffs & vacancies are State/Border/Naxal-district wise!",
+      },
+      {
+        id: "gd-livephoto",
+        label: "Live Photo (ssc.gov.in / mySSC) + Signature (10–20 KB)",
+        spec: "Plain background, no cap or glasses.",
+      },
+      {
+        id: "gd-ncc-caste",
+        label: "Central Caste / EWS Certificate & NCC Certificate (if claimed)",
+        spec: "Annexure-VI/VII/VIII formats per SSC notice.",
+        categoryNote: "If Applicable",
+      },
+    ],
+    applicationSteps: [
+      "Complete OTR on ssc.gov.in.",
+      "Select CBT Question Paper Language (Hindi, English, or any of 13 regional languages).",
+      "Select exact Domicile State & District (verify border/militancy district code carefully).",
+      "Enter Force Preference codes (A to H, e.g., CISF, SSF, CRPF, BSF) in priority order.",
+      "Capture Live Photo, upload signature, pay ₹100 (if applicable), and save PDF.",
+    ],
+    rejectionTraps: [
+      "Mismatch between claimed Domicile State/District in form and actual Domicile Certificate at DV.",
+      "Random Force Preference order (cannot be changed after form closes).",
+    ],
+  },
+  {
+    slug: "upsc-cse",
+    shortName: "UPSC CSE (IAS / IPS)",
+    officialTitle: "UPSC Civil Services Examination (IAS, IPS, IFS & Central Services)",
+    conductingBody: "Union Public Service Commission (UPSC)",
+    officialPortal: "upsconline.nic.in",
+    officialPortalUrl: "https://upsconline.nic.in",
+    aliases: /\b(upsc\s*cse|upsc\s*ias|ias|ips|ifs|civil\s*services)\b|यूपीएससी|आईएएस|आईपीएस/i,
+    eligibility: {
+      education:
+        "Bachelor's Degree in any stream from a recognized university (Final-year appearing candidates ARE eligible to apply for Prelims; proof of passing required before Mains/DAF).",
+      ageLimit: "21 to 32 years (as on August 1 of the exam year).",
+      ageRelaxation:
+        "OBC-NCL: up to 35 years (+3) | SC/ST: up to 37 years (+5) | PwBD: up to 42 years (+10).",
+      attemptsAndNationality:
+        "Attempts Cap: General/EWS = 6 attempts | OBC = 9 attempts | SC/ST = Unlimited up to age 37 | PwBD (Gen/OBC/EWS) = 9 attempts. (Appearing in even 1 Prelims paper counts as 1 attempt; merely filling the form does NOT count as an attempt).",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹100 (Prelims).",
+      scStFemalePwbd: "₹0 (Exempted for Female, SC, ST, PwBD).",
+      refundOrPaymentTip: "Exam centres are allotted on a 'First-Apply-First-Allot' ceiling — apply early to get your home city!",
+    },
+    examPattern:
+      "Prelims (GS-I 200M merit + CSAT 200M 33% qualifying; -1/3 negative) → Mains Written (9 Papers: Qualifying Indian Lang + English, Essay, GS 1–4, Optional 1–2 = 1750M) → Personality Interview (275M) = 2025 Total.",
+    requiredDocuments: [
+      {
+        id: "upsc-otr",
+        label: "UPSC OTR on upsconline.nic.in + Photo ID PDF",
+        spec: "Aadhaar / Voter ID / Passport / PAN / Driving Licence PDF (20–300 KB) — carry the SAME original ID to exam hall.",
+      },
+      {
+        id: "upsc-photo",
+        label: "Recent Photo WITH Candidate Name & Date Printed Below!",
+        spec: "Taken within last 10 days of form start, Name & Date of Photo clearly printed at bottom, face covers 3/4th frame, JPG 20–300 KB (350×350 to 1000×1000 px).",
+      },
+      {
+        id: "upsc-sign",
+        label: "Scanned Signature (JPG 20–300 KB)",
+        spec: "350×350 to 1000×1000 pixels in black ink on white paper.",
+      },
+      {
+        id: "upsc-grad-cat",
+        label: "Degree / Appearing Proof & OBC-NCL / EWS / SC / ST Certificate",
+        spec: "Certificates must be issued before Prelims closing date as per UPSC rules.",
+      },
+    ],
+    applicationSteps: [
+      "Register OTR on upsconline.nic.in and verify mobile/email.",
+      "Prepare your recent photograph (<10 days old) with your Full Name & Photo Date printed clearly at the bottom.",
+      "Fill Part-I (Qualification, Optional Subject for Mains, Indian Language medium, Attempts count).",
+      "Upload Photo (with Name+Date), Signature, and Photo ID PDF (350–1000 px, 20–300 KB).",
+      "Pay ₹100 (if applicable), select Prelims & Mains centres early before seats fill up, and submit.",
+    ],
+    rejectionTraps: [
+      "Uploading an old photo WITHOUT Candidate Name & Date printed on it, or face occupying less than 3/4th of the image.",
+      "Choosing wrong Optional Subject or Mains Medium in Prelims form (UPSC rarely allows changes later).",
+    ],
+  },
+  {
+    slug: "ibps-sbi-bank",
+    shortName: "IBPS / SBI Bank PO & Clerk",
+    officialTitle: "IBPS PO / Clerk & SBI PO / Junior Associates Recruitment",
+    conductingBody: "IBPS & State Bank of India",
+    officialPortal: "ibpsonline.ibps.in / sbi.co.in",
+    officialPortalUrl: "https://www.ibps.in",
+    aliases:
+      /\b(ibps\s*po|ibps\s*clerk|sbi\s*po|sbi\s*clerk|bank\s*po|bank\s*clerk|banking\s*exam)\b|बैंक\s*पीओ|एसबीआई\s*पीओ|आईबीपीएस/i,
+    eligibility: {
+      education:
+        "Bachelor's Degree in any discipline from a recognized university (IBPS normally requires final degree result declared on/before registration closing date; SBI PO often allows final-year appearing subject to cutoff date proof). Basic computer literacy required.",
+      ageLimit: "PO: 20 to 30 years (SBI PO: 21 to 30 years) | Clerk: 20 to 28 years.",
+      ageRelaxation: "OBC-NCL: +3 years | SC/ST: +5 years | PwBD: +10 years.",
+      attemptsAndNationality:
+        "SBI PO has a Career Attempts Cap (General/EWS: 4 Mains attempts, OBC: 7, SC/ST: No cap). IBPS PO/Clerk has no separate attempt cap within age limit.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹850 (IBPS) / ₹750 (SBI PO — Male & Female General/OBC/EWS).",
+      scStFemalePwbd: "₹175 (IBPS SC/ST/PwBD) / ₹0 (SBI SC/ST/PwBD).",
+      refundOrPaymentTip: "Fee is non-refundable; keep e-receipt PDF for Prelims exam day.",
+    },
+    examPattern:
+      "Prelims (100 Qs, 60 mins with strict 20-min sectional timers: English 30, Quant 35, Reasoning 35; -0.25 negative) → Mains (Objective + Descriptive Letter/Essay for PO) → Interview (for PO only; Clerk has no interview, only Local Language Proficiency Test).",
+    requiredDocuments: [
+      {
+        id: "bank-photo-sign",
+        label: "Passport Photo (20–50 KB) + Live Webcam Capture + Signature (10–20 KB)",
+        spec: "Signature strictly in BLACK INK, NOT in capital letters!",
+      },
+      {
+        id: "bank-thumb",
+        label: "Left Thumb Impression (20–50 KB JPG)",
+        spec: "Blue or black ink pad on white paper (240×240 px).",
+      },
+      {
+        id: "bank-decl",
+        label: "Handwritten Self-Declaration (50–100 KB JPG)",
+        spec: "Must be written in YOUR OWN handwriting in BLACK INK in English ONLY (NOT capital letters): 'I, (Name of the candidate), hereby declare that all the information submitted by me in the application form is correct, true and valid...'",
+      },
+      {
+        id: "bank-grad-cat",
+        label: "Graduation Marksheet (% conversion) & Category Certificate",
+        spec: "CGPA must be converted to exact percentage using your university's official formula.",
+      },
+    ],
+    applicationSteps: [
+      "Open ibps.in or sbi.co.in/web/careers and click 'New Registration' for your 11-digit Registration No. & Password.",
+      "Upload Photo (20–50 KB), capture live webcam photo, and upload Black-Ink Signature (10–20 KB).",
+      "Fill Graduation exact percentage (convert CGPA accurately) and rank Bank Preferences (for IBPS).",
+      "Upload Left Thumb Impression (20–50 KB) and Black-Ink Handwritten Declaration (50–100 KB).",
+      "Pay application fee online and print both the Application Form and Fee e-Receipt.",
+    ],
+    rejectionTraps: [
+      "Writing the Handwritten Declaration or Signature in ALL CAPITAL LETTERS or BLUE ink (IBPS strictly mandates BLACK INK for signature & declaration!).",
+      "Swapping the Left Thumb and Signature upload slots.",
+    ],
+  },
+  {
+    slug: "jee-main",
+    shortName: "JEE Main",
+    officialTitle: "Joint Entrance Examination (Main) — B.E. / B.Tech / B.Arch",
+    conductingBody: "National Testing Agency (NTA)",
+    officialPortal: "jeemain.nta.nic.in",
+    officialPortalUrl: "https://jeemain.nta.nic.in",
+    aliases: /\b(jee\s*main|jee\s*mains|iit\s*jee|nta\s*jee)\b|जेईई\s*मेन|जेईई/i,
+    eligibility: {
+      education:
+        "Passed Class 12th (or appearing in current exam year) with Physics, Mathematics, and one of Chemistry/Biotechnology/Biology/Technical Vocational subject. Only 3 consecutive years allowed (passing Class 12 in previous 2 years or appearing this year). For NIT/IIIT/GFTI JoSAA admission: 75% aggregate in Class 12 (65% for SC/ST/PwD) OR Top 20 percentile of board.",
+      ageLimit: "No age limit to appear in JEE Main.",
+      ageRelaxation: "N/A (Institute-specific rules if any).",
+      attemptsAndNationality:
+        "Up to 2 sessions per year (January & April — best NTA percentile of both sessions counts) for max 3 consecutive years.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹1000 (Male Gen) / ₹900 (Male EWS/OBC-NCL) / ₹800 (Female Gen/OBC/EWS).",
+      scStFemalePwbd: "₹500 (SC / ST / PwD / Third Gender).",
+      refundOrPaymentTip: "You can apply for Session 1 alone first and add Session 2 later, or pay for both together.",
+    },
+    examPattern:
+      "B.E./B.Tech Paper 1: 75 Questions, 300 Marks, 180 mins (Physics 25, Chemistry 25, Mathematics 25 — each has 20 MCQs + 5 mandatory Numerical Value questions; +4 / -1).",
+    requiredDocuments: [
+      {
+        id: "jee-id",
+        label: "Aadhaar / DigiLocker / APAAR ID / Passport",
+        spec: "Ensure Aadhaar name & DOB match Class 10th marksheet before registration.",
+      },
+      {
+        id: "jee-photo",
+        label: "Recent Passport Photo (80% Face Visibility, White BG)",
+        spec: "JPG 10–300 KB, both ears clearly visible, no mask/spectacles glare.",
+      },
+      {
+        id: "jee-sign",
+        label: "Scanned Signature (10–50 KB JPG)",
+        spec: "Running handwriting on white paper.",
+      },
+      {
+        id: "jee-cat-pwd",
+        label: "Class 10th Certificate + PwD / UDID / Category Details",
+        spec: "Keep Central OBC-NCL / Gen-EWS certificate ready (issued after April 1 for JoSAA counselling).",
+      },
+    ],
+    applicationSteps: [
+      "Visit jeemain.nta.nic.in and complete Online Registration via Aadhaar / DigiLocker authentication.",
+      "Fill personal, Class 10th & Class 12th school/board details and select 4 preferred exam cities.",
+      "Upload recent white-background photograph (80% face) and signature JPGs.",
+      "Pay NTA examination fee via UPI/NetBanking and verify 'Confirmation Page' generation.",
+      "Download Confirmation Page PDF and keep 6 identical passport photos for exam day & JoSAA.",
+    ],
+    rejectionTraps: [
+      "Assuming fee deduction = submission — your JEE form is NOT submitted until the 'Confirmation Page' with Application Number downloads!",
+      "Mismatch between Aadhaar name/DOB and Class 10th board certificate.",
+    ],
+  },
+  {
+    slug: "neet-ug",
+    shortName: "NEET (UG)",
+    officialTitle: "National Eligibility cum Entrance Test (UG) — MBBS / BDS / AYUSH",
+    conductingBody: "National Testing Agency (NTA)",
+    officialPortal: "neet.nta.nic.in",
+    officialPortalUrl: "https://neet.nta.nic.in",
+    aliases: /\b(neet\s*ug|neet|mbbs\s*entrance|nta\s*neet)\b|नीट|नीट\s*यूजी/i,
+    eligibility: {
+      education:
+        "Passed or appearing in Class 12th with Physics, Chemistry, Biology/Biotechnology, and English individually. Minimum PCB aggregate: 50% for General/EWS, 40% for OBC-NCL/SC/ST, 45% for Gen-PwBD.",
+      ageLimit:
+        "Minimum 17 years on or before December 31 of the admission year. NO upper age limit!",
+      ageRelaxation: "No upper age cap for any category.",
+      attemptsAndNationality: "Unlimited attempts; Indian Citizens, NRIs, OCIs, PIOs eligible.",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹1700 (General) / ₹1600 (General-EWS & OBC-NCL).",
+      scStFemalePwbd: "₹1000 (SC / ST / PwBD / Third Gender).",
+      refundOrPaymentTip: "Select correct Qualifying Examination Code (Code 01 for Class 12 appearing; Code 02 for droppers/12th passed).",
+    },
+    examPattern:
+      "Pen & Paper OMR Mode: 180 compulsory MCQs (Physics 45, Chemistry 45, Biology 90 = 720 Marks; +4 / -1).",
+    requiredDocuments: [
+      {
+        id: "neet-photos",
+        label: "Passport Photo (10–200 KB) AND Postcard Size Photo 4×6 inch (10–200 KB)",
+        spec: "BOTH taken on white background with Candidate Name & Date of Photo printed at bottom (80% face, ears visible).",
+      },
+      {
+        id: "neet-fingers",
+        label: "Left AND Right Hand Fingers & Thumb Impressions (10–200 KB JPG)",
+        spec: "All 10 fingers + thumbs stamped clearly with blue ink on a single white sheet!",
+      },
+      {
+        id: "neet-sign-10th",
+        label: "Running Signature (4–30 KB JPG) + Class 10th Certificate PDF (50–300 KB)",
+        spec: "Signature NOT in capital letters.",
+      },
+      {
+        id: "neet-address-cat",
+        label: "Present/Permanent Address Proof PDF + Category / PwBD Certificate",
+        spec: "Aadhaar/Domicile/Passport PDF (50–300 KB) + Central OBC-NCL/EWS.",
+      },
+    ],
+    applicationSteps: [
+      "Register on neet.nta.nic.in using Aadhaar / APAAR ID and active personal mobile/email.",
+      "Choose accurate Qualifying Code (Code 01 if appearing in 12th; Code 02 if passed 12th) and paper medium.",
+      "Upload Passport Photo, 4×6 Postcard Photo (both with Name & Date), Signature, and all 10 Fingers & Thumb Impression.",
+      "Upload Class 10th certificate, address proof, and category PDF.",
+      "Pay fee and download Confirmation Page (save extra physical Postcard 4×6 photos for Admit Card paste!).",
+    ],
+    rejectionTraps: [
+      "Uploading only Left Thumb instead of ALL Left + Right hand fingers & thumbs.",
+      "Forgetting to print physical 4×6 inch Postcard photos from the exact same file — mandatory to paste on NEET Admit Card Proforma!",
+    ],
+  },
+];
+
+export function resolveExamDossierFromText(
+  text: string,
+  fallbackExamName?: string
+): {
+  dossier: OfficialExamDossier | null;
+  explicitlyMentionedInText: boolean;
+} {
+  const clean = (text || "").trim();
+  for (const d of OFFICIAL_EXAM_DOSSIERS) {
+    if (d.aliases.test(clean)) {
+      return { dossier: d, explicitlyMentionedInText: true };
+    }
+  }
+  if (fallbackExamName) {
+    for (const d of OFFICIAL_EXAM_DOSSIERS) {
+      if (d.aliases.test(fallbackExamName)) {
+        return { dossier: d, explicitlyMentionedInText: false };
+      }
+    }
+  }
+  return { dossier: null, explicitlyMentionedInText: false };
+}
+
+/**
+ * Deterministic check for pure subject/academic problem-solving doubts
+ * so Exam Guide stays 100% strictly scoped to official exam rules, eligibility,
+ * documents, notifications, and application workflows.
+ */
+export function detectAcademicSubjectDoubt(message: string): boolean {
+  const m = (message || "").trim();
+  if (!m) return false;
+
+  // If the message clearly asks about exam eligibility, age, documents, form, fee, pattern, syllabus, dates, admit card, result, cutoff -> NOT an academic doubt!
+  if (
+    /\b(eligib|age\s*limit|relaxation|document|certificate|obc|ews|sc\/st|caste|photo|signature|thumb|fee|refund|form|apply|application|registration|otr|portal|notification|notice|admit\s*card|result|cutoff|cut-off|vacancy|vacancies|post|salary|medical|physical|pst|pet|pattern|negative\s*mark|syllabus|exam\s*date)\b|पात्रता|योग्यता|उम्र|आयु|डॉक्यूमेंट|दस्तावेज|प्रमाण\s*पत्र|जाति|ओबीसी|फोटो|हस्ताक्षर|सिग्नेचर|फीस|रिफंड|फॉर्म|आवेदन|रजिस्ट्रेशन|अप्लाई|नोटिफिकेशन|एडमिट\s*कार्ड|रिजल्ट|कटऑफ|वैकेंसी|पोस्ट|सैलरी|सिलेबस|पैटर्न/i.test(
+      m
+    )
+  ) {
+    return false;
+  }
+
+  // Detect math equations, formulas, numerical word problems, or academic chapter concept requests
+  const hasMathEquation =
+    /[=+\-*/^]{2,}|\b(sin|cos|tan|cot|sec|cosec|log|lim|integral|derivative|matrix|determinant|triangle|circle|radius|chord|hypotenuse|quadratic|polynomial)\b|√|∫|∑|\d+\s*[+\-*/=]\s*\d+/i.test(
+      m
+    );
+
+  const hasAcademicProblemKeywords =
+    /\b(solve\s+this|find\s+the\s+value|calculate|compound\s+interest|simple\s+interest|profit\s+and\s+loss|cost\s+price|selling\s+price|time\s+and\s+work|train\s+crosses|boat\s+and\s+stream|ohm'?s\s+law|newton'?s\s+law|thermodynamics|molarity|oxidation|photosynthesis|mitosis|syllogism|blood\s+relation|coding\s+decoding|synonym|antonym|active\s+passive)\b|सवाल\s+हल|मान\s+ज्ञात|चक्रवृद्धि\s+ब्याज|साधारण\s+ब्याज|लाभ\s+और\s+हानि|समय\s+और\s+कार्य|ओम\s+का\s+नियम|प्रकाश\s+संश्लेषण/i.test(
+      m
+    );
+
+  return hasMathEquation || hasAcademicProblemKeywords;
+}

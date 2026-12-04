@@ -1,0 +1,338 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { callModelJson, type ModelTurnMessage } from "@/lib/ai/modelGateway";
+import {
+  buildLanguageRule,
+  detectTargetLanguageFromUtterance,
+  normalizeTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  OFFICIAL_EXAM_DOSSIERS,
+  detectAcademicSubjectDoubt,
+  resolveExamDossierFromText,
+  type OfficialExamDossier,
+} from "@/lib/ai/examKnowledgeBase";
+import {
+  checkAiQuota,
+  ensureActorUserRow,
+  recordAiUsage,
+  resolveAiActor,
+} from "@/lib/ai/usageGuard";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+interface ExamGuideModelResponse {
+  isAcademicDoubt: boolean;
+  spokenSummary: string;
+  detailedMarkdown: string;
+  showChecklistCard: boolean;
+  followUpSuggestions: string[];
+}
+
+function buildAcademicRedirectMessage(
+  lang: TutorLanguage,
+  rawQuery: string
+): { spokenSummary: string; detailedMarkdown: string } {
+  const tutorUrl = `/tutor?q=${encodeURIComponent(rawQuery)}`;
+  switch (lang) {
+    case "Hindi":
+      return {
+        spokenSummary:
+          "यह विषय या सवाल हल करने वाला डाउट है। Exam Guide केवल सरकारी परीक्षा की पात्रता, डॉक्यूमेंट्स, फॉर्म भरने और नोटिफिकेशन की जानकारी देता है। सवाल हल करने के लिए नीचे AI Tutor बटन दबाएँ।",
+        detailedMarkdown: `यह एक **अकादमिक / सवाल हल करने वाला डाउट** है।\n\n**Exam Guide** केवल आधिकारिक परीक्षा नियमों — **पात्रता (Eligibility), आयु सीमा, ज़रूरी डॉक्यूमेंट्स, फीस रिफंड और फॉर्म भरने की प्रक्रिया** — के लिए समर्पित है।\n\nइस सवाल का स्टेप-बाय-स्टेप हल और 30-सेकंड शॉर्टकट देखने के लिए **[AI Tutor में खोलें →](${tutorUrl})** पर टैप करें।`,
+      };
+    case "Bhojpuri":
+      return {
+        spokenSummary:
+          "ई पढ़ाई के सवाल हल करे वाला डाउट बा। Exam Guide खाली परीक्षा के योग्यता, डॉक्यूमेंट अउर फॉर्म भरे के नियम बतावेला। सवाल हल करे खातिर नीचे AI Tutor बटन दबाईं।",
+        detailedMarkdown: `ई **सवाल हल करे वाला डाउट** बा।\n\n**Exam Guide** खाली सरकारी परीक्षा के **योग्यता (Eligibility), उम्र सीमा, डॉक्यूमेंट लिस्ट अउर फॉर्म भरे के प्रक्रिया** खातिर बा।\n\nएह सवाल के स्टेप-बाय-स्टेप हल खातिर **[AI Tutor में खोलीं →](${tutorUrl})** पर दबाईं।`,
+      };
+    case "Hinglish":
+      return {
+        spokenSummary:
+          "Yeh ek subject problem-solving doubt hai. Exam Guide sirf exam eligibility, documents, form filling aur official notifications ke liye hai. Is question ko solve karne ke liye neeche AI Tutor par tap karein.",
+        detailedMarkdown: `Yeh ek **subject / PYQ doubt** hai.\n\n**Exam Guide** strictly **Official Exam Eligibility, Age Relaxation, Document Checklist, Photo/Sign Specs aur Form Process** ke liye hai.\n\nIs question ko step-by-step solve karne ke liye **[AI Tutor mein kholein →](${tutorUrl})**.`,
+      };
+    default:
+      return {
+        spokenSummary:
+          "That looks like a subject or problem-solving doubt. Exam Guide only handles official exam eligibility, documents, notifications, and application steps. Tap Open in AI Tutor below to solve this question.",
+        detailedMarkdown: `That looks like a **subject / problem-solving doubt**.\n\n**Exam Guide** is strictly dedicated to **official exam eligibility, age limits, required documents, fee rules, and form-filling steps**.\n\nTap **[Solve in AI Tutor →](${tutorUrl})** for a PYQ-grounded step-by-step explanation.`,
+      };
+  }
+}
+
+function formatDossierContext(d: OfficialExamDossier): string {
+  const docs = d.requiredDocuments
+    .map(
+      (doc, i) =>
+        `  ${i + 1}. ${doc.label}${doc.categoryNote ? ` [${doc.categoryNote}]` : ""} — ${doc.spec}`
+    )
+    .join("\n");
+  const steps = d.applicationSteps
+    .map((s, i) => `  Step ${i + 1}: ${s}`)
+    .join("\n");
+  const traps = d.rejectionTraps.map((t) => `  - ${t}`).join("\n");
+
+  return `VERIFIED OFFICIAL EXAM DOSSIER — ${d.shortName} (${d.officialTitle}):
+- Conducting Body: ${d.conductingBody}
+- Official Application Portal: ${d.officialPortal} (${d.officialPortalUrl})
+- Educational Qualification: ${d.eligibility.education}
+- Age Limit: ${d.eligibility.ageLimit}
+- Category Age Relaxation: ${d.eligibility.ageRelaxation}
+- Attempts & Special Norms: ${d.eligibility.attemptsAndNationality}
+- Fee (Gen/OBC/EWS): ${d.feeAndRefund.generalObcEws}
+- Fee (SC/ST/Female/PwBD): ${d.feeAndRefund.scStFemalePwbd}
+- Fee Refund / Payment Rule: ${d.feeAndRefund.refundOrPaymentTip}
+- Exam Pattern & Negative Marking: ${d.examPattern}
+- Mandatory Documents & Upload Specs:
+${docs}
+- Official Step-by-Step Application Process:
+${steps}
+- Common Form Rejection Traps to Warn Student About:
+${traps}`;
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const rawMessage = String(body.message || "").trim();
+    const targetExam = String(body.targetExam || "SSC CGL (Tier 1)").trim();
+    const activeExamSlugFromClient =
+      typeof body.activeExamSlug === "string" ? body.activeExamSlug : null;
+    const guestId = typeof body.guestId === "string" ? body.guestId : null;
+
+    if (!rawMessage) {
+      return NextResponse.json(
+        { success: false, error: "Please ask an exam question." },
+        { status: 400 }
+      );
+    }
+
+    const baseLang = normalizeTutorLanguage(body.language);
+    const detected = detectTargetLanguageFromUtterance({
+      text: rawMessage,
+      currentLanguage: baseLang,
+    });
+    const activeLang = detected.language;
+
+    // 1. 0ms Deterministic Guardrail: Reject pure math/science problem-solving doubts immediately
+    if (detectAcademicSubjectDoubt(rawMessage)) {
+      const redirect = buildAcademicRedirectMessage(activeLang, rawMessage);
+      return NextResponse.json({
+        success: true,
+        isAcademicDoubt: true,
+        language: activeLang,
+        autoSwitched: detected.autoSwitched,
+        spokenSummary: redirect.spokenSummary,
+        detailedMarkdown: redirect.detailedMarkdown,
+        redirectTutorUrl: `/tutor?q=${encodeURIComponent(rawMessage)}`,
+        dossier: null,
+        liveNotices: [],
+        showChecklistCard: false,
+        followUpSuggestions: [],
+      });
+    }
+
+    const actor = await resolveAiActor(req, guestId);
+    const [quota, dbUserId] = await Promise.all([
+      checkAiQuota(actor),
+      ensureActorUserRow(actor, targetExam),
+    ]);
+
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Daily AI limit reached (${quota.dailyLimit}/day). Sign in or try again tomorrow.`,
+          quota,
+        },
+        { status: 429 }
+      );
+    }
+
+    const historyTurns: ModelTurnMessage[] = Array.isArray(body.history)
+      ? body.history.slice(-8).map((h: any) => ({
+          role: h?.role === "model" ? "model" : "user",
+          text: String(h?.text || "").slice(0, 1100),
+        }))
+      : [];
+
+    // 2. Resolve which exam the student is asking about:
+    // Priority: (a) Explicit exam mentioned in current message -> (b) Active exam from conversation -> (c) Explicit exam in prior user turns -> (d) Navbar targetExam
+    let resolvedDossier: OfficialExamDossier | null = null;
+    const currentMatch = resolveExamDossierFromText(rawMessage);
+    if (currentMatch.explicitlyMentionedInText && currentMatch.dossier) {
+      resolvedDossier = currentMatch.dossier;
+    } else if (activeExamSlugFromClient) {
+      resolvedDossier =
+        OFFICIAL_EXAM_DOSSIERS.find((d) => d.slug === activeExamSlugFromClient) ||
+        null;
+    }
+
+    if (!resolvedDossier) {
+      for (let i = historyTurns.length - 1; i >= 0; i--) {
+        const m = resolveExamDossierFromText(historyTurns[i].text);
+        if (m.explicitlyMentionedInText && m.dossier) {
+          resolvedDossier = m.dossier;
+          break;
+        }
+      }
+    }
+
+    if (!resolvedDossier) {
+      resolvedDossier = resolveExamDossierFromText("", targetExam).dossier;
+    }
+
+    const searchKeyword =
+      resolvedDossier?.shortName.split("(")[0].trim() ||
+      targetExam.replace(/\(.*?\)/g, "").trim();
+
+    // 3. Query live official circulars in PostgreSQL ExamUpdate for this exam
+    const liveNotices = await prisma.examUpdate.findMany({
+      where: {
+        status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+        OR: [
+          { examName: { contains: searchKeyword, mode: "insensitive" } },
+          { title: { contains: searchKeyword, mode: "insensitive" } },
+        ],
+      },
+      orderBy: { detectedAt: "desc" },
+      take: 3,
+      select: {
+        id: true,
+        title: true,
+        examName: true,
+        updateType: true,
+        sourcePortal: true,
+        officialUrl: true,
+        summaryEn: true,
+        detectedAt: true,
+      },
+    });
+
+    const noticesContext =
+      liveNotices.length > 0
+        ? `LIVE OFFICIAL CIRCULARS IN DATABASE FOR ${searchKeyword}:\n` +
+          liveNotices
+            .map(
+              (n, i) =>
+                `  [${i + 1}] [${n.updateType}] ${n.title} (${n.sourcePortal}) — ${n.summaryEn}`
+            )
+            .join("\n")
+        : `LIVE OFFICIAL CIRCULARS IN DATABASE: No new active circular row specifically matching "${searchKeyword}" right now — advise checking ${
+            resolvedDossier?.officialPortal || "the official .gov.in portal"
+          } for exact current cycle dates.`;
+
+    const dossierContext = resolvedDossier
+      ? formatDossierContext(resolvedDossier)
+      : `TARGET EXAM: ${targetExam}. Provide accurate official Indian government/NTA exam eligibility, document, and portal guidance without inventing unverified dates.`;
+
+    const systemInstruction = `You are PrepPlatform's "Exam Guide" — India's trusted Citizen Exam & Application Workflow Agent.
+STRICT DOMAIN RULE (NON-NEGOTIABLE):
+- You ONLY answer questions about official exam eligibility (age, qualification, category relaxation, attempts), required documents & upload specifications (photo, signature, OBC-NCL/EWS/SC/ST certificates, ID proof), fee & refund rules, exam pattern/marking/syllabus structure, official notifications/dates, and step-by-step form-filling guidance.
+- You NEVER solve academic subject problems (math equations, science questions, reasoning puzzles, grammar questions). If the user asks an academic subject doubt, set "isAcademicDoubt": true.
+- Ground every rule, fee, portal URL, document size, and rejection warning strictly in the VERIFIED OFFICIAL EXAM DOSSIER and LIVE OFFICIAL CIRCULARS below. Never invent fake calendar dates.
+- If the student shares their personal profile (e.g., "Meri age 31 hai aur OBC hoon"), compute their exact eligibility clearly using the dossier's age limit + relaxation!
+${buildLanguageRule(activeLang)}
+
+Return STRICT JSON matching this exact shape:
+{
+  "isAcademicDoubt": boolean,
+  "spokenSummary": "Crisp, natural 2 to 4 sentence spoken voice summary in the requested language",
+  "detailedMarkdown": "Structured, scannable markdown guide in the requested language covering eligibility, documents, fees/refunds, or application steps",
+  "showChecklistCard": boolean (true when asking about eligibility, documents, form filling, or exam overview),
+  "followUpSuggestions": ["short follow-up 1", "short follow-up 2", "short follow-up 3"]
+}`;
+
+    const prompt = `${dossierContext}
+
+${noticesContext}
+
+STUDENT SPOKEN / TYPED MESSAGE:
+"${rawMessage}"`;
+
+    const modelRes = await callModelJson<ExamGuideModelResponse>({
+      tier: "standard",
+      systemInstruction,
+      prompt,
+      history: historyTurns,
+      temperature: 0.2,
+      maxOutputTokens: 1350,
+    });
+
+    await recordAiUsage({
+      userId: dbUserId,
+      endpoint: "ANALYST",
+      model: modelRes.modelUsed,
+      inputTokens: modelRes.inputTokens,
+      outputTokens: modelRes.outputTokens,
+      latencyMs: modelRes.latencyMs,
+      status: "SUCCESS",
+    });
+
+    const parsed = modelRes.data;
+    if (parsed.isAcademicDoubt) {
+      const redirect = buildAcademicRedirectMessage(activeLang, rawMessage);
+      return NextResponse.json({
+        success: true,
+        isAcademicDoubt: true,
+        language: activeLang,
+        autoSwitched: detected.autoSwitched,
+        spokenSummary: redirect.spokenSummary,
+        detailedMarkdown: redirect.detailedMarkdown,
+        redirectTutorUrl: `/tutor?q=${encodeURIComponent(rawMessage)}`,
+        dossier: null,
+        liveNotices: [],
+        showChecklistCard: false,
+        followUpSuggestions: [],
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      isAcademicDoubt: false,
+      language: activeLang,
+      autoSwitched: detected.autoSwitched,
+      activeExamSlug: resolvedDossier?.slug || null,
+      spokenSummary: parsed.spokenSummary,
+      detailedMarkdown: parsed.detailedMarkdown,
+      showChecklistCard: Boolean(parsed.showChecklistCard && resolvedDossier),
+      dossier: resolvedDossier
+        ? {
+            slug: resolvedDossier.slug,
+            shortName: resolvedDossier.shortName,
+            officialTitle: resolvedDossier.officialTitle,
+            officialPortal: resolvedDossier.officialPortal,
+            officialPortalUrl: resolvedDossier.officialPortalUrl,
+            eligibility: resolvedDossier.eligibility,
+            feeAndRefund: resolvedDossier.feeAndRefund,
+            requiredDocuments: resolvedDossier.requiredDocuments,
+            applicationSteps: resolvedDossier.applicationSteps,
+            rejectionTraps: resolvedDossier.rejectionTraps,
+          }
+        : null,
+      liveNotices: liveNotices.map((n) => ({
+        id: n.id,
+        title: n.title,
+        updateType: String(n.updateType),
+        sourcePortal: n.sourcePortal,
+        officialUrl: n.officialUrl,
+      })),
+      followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
+        ? parsed.followUpSuggestions.slice(0, 3)
+        : [],
+    });
+  } catch (err: any) {
+    console.error("[POST /api/ai/exam-guide] Error:", err?.message || err);
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Exam Guide is momentarily busy — please ask again.",
+      },
+      { status: 500 }
+    );
+  }
+}

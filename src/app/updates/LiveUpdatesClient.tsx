@@ -295,13 +295,21 @@ export default function LiveUpdatesClient({
             Admit Card &amp; Result Alerts
           </p>
         </div>
-        <Link
-          href="/settings?tab=alerts"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-colors shrink-0"
-        >
-          <span>Manage Alerts</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <Link
+            href="/exam-guide"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-colors"
+          >
+            <span>Ask Exam Guide</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+          <Link
+            href="/settings?tab=alerts"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-colors"
+          >
+            <span>Manage Alerts</span>
+          </Link>
+        </div>
       </div>
 
       {/* 1. SEARCH & FILTERS BAR */}

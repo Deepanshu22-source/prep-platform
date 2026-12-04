@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Sparkles,
+  ShieldCheck,
   CalendarCheck,
   BarChart2,
   ArrowRight,
@@ -207,18 +208,35 @@ export default function AiCopilotLoopCard({
         </div>
       </div>
 
-      {/* Connected 3-System Tiles */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      {/* Centered 4-System AI Copilot Hub */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <Link
           href="/tutor"
           className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2"
         >
           <div className="min-w-0">
-            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
-              AI Tutor
+            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="truncate">AI Tutor</span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               Voice &amp; PYQ doubts
+            </p>
+          </div>
+          <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
+        </Link>
+
+        <Link
+          href="/exam-guide"
+          className="group p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] border border-zinc-200/80 dark:border-white/[0.07] hover:border-emerald-500/35 transition-all flex items-center justify-between gap-2"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="truncate">Exam Guide</span>
+            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              Eligibility &amp; forms
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
@@ -232,13 +250,13 @@ export default function AiCopilotLoopCard({
             <p className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
               <CalendarCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span className="truncate">
-                {nextTask ? nextTask.title : "7-Day Study Plan"}
+                {nextTask ? nextTask.title : "Study Plan"}
               </span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               {nextTask
                 ? `${nextTask.allocatedMinutes}m today`
-                : "Adaptive daily blocks"}
+                : "7-day schedule"}
             </p>
           </div>
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
@@ -251,7 +269,7 @@ export default function AiCopilotLoopCard({
           <div className="min-w-0">
             <p className="text-xs font-bold text-zinc-900 dark:text-white truncate flex items-center gap-1.5">
               <BarChart2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-              <span>Mistake Audit</span>
+              <span className="truncate">Mistake Audit</span>
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
               Accuracy &amp; cutoff
