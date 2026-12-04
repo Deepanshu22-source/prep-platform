@@ -53,3 +53,11 @@ public/static/diagrams/
 scripts/
 prisma/dev.db
 public/downloads/
+
+# local IDE & coding assistant configs
+.agents/
+CLAUDE.md
+GEMINI.md
+AGENTS.md
+docs/AGENT_ORCHESTRATION.md
+

@@ -1,6 +1,6 @@
 {
   "name": "prep_platform",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
@@ -8,10 +8,8 @@
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint",
-    "verify": "tsc --noEmit && ./node_modules/.bin/tsx scripts/smoke_test.ts",
-    "agent:ui-check": "tsx scripts/agent_ui_audit.ts",
-    "agent:db-check": "tsx scripts/agent_question_audit.ts",
-    "agent:qa-gate": "tsx scripts/agent_qa_gate.ts"
+    "typecheck": "next typegen && tsc --noEmit",
+    "verify": "tsc --noEmit && ./node_modules/.bin/tsx scripts/smoke_test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.25.0",

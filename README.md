@@ -1,6 +1,7 @@
 # PrepPlatform — Vernacular Agentic Exam & Citizen-Workflow Copilot for Bharat
 
 [![Live Production](https://img.shields.io/badge/Live_App-prep--platform--gray.vercel.app-10B981?style=for-the-badge)](https://prep-platform-gray.vercel.app)
+[![CI Status](https://img.shields.io/github/actions/workflow/status/Deepanshu22-source/prep-platform/ci.yml?branch=main&style=for-the-badge&label=CI_Typecheck)](https://github.com/Deepanshu22-source/prep-platform/actions/workflows/ci.yml)
 [![Live AI Evals](https://img.shields.io/badge/Live_Telemetry-%2Fai--evals-0EA5E9?style=for-the-badge)](https://prep-platform-gray.vercel.app/ai-evals)
 [![Verified PYQs](https://img.shields.io/badge/Official_PYQs-2%2C62%2C559-F59E0B?style=for-the-badge)](https://prep-platform-gray.vercel.app/library)
 [![Languages](https://img.shields.io/badge/Vernacular_Voice-7_Indian_Languages-8B5CF6?style=for-the-badge)](https://prep-platform-gray.vercel.app/tutor)
