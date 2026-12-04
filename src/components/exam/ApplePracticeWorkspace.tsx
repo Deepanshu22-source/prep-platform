@@ -29,8 +29,16 @@ import {
   Check,
   Clock,
   Eye,
-  EyeOff
+  EyeOff,
+  Globe,
+  Mic,
+  Volume2,
+  Square,
 } from "lucide-react";
+import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
+import { INDIC_LANGUAGES, type TutorLanguage } from "@/lib/ai/indicLanguages";
+import { speakVernacularText, stopActiveSpeech } from "@/lib/ai/speechClient";
+import { useBilingualPaper } from "@/lib/ai/useBilingualPaper";
 
 interface QuestionTelemetry {
   questionId: string;
@@ -222,6 +230,14 @@ export default function ApplePracticeWorkspace({
   const healingAttemptedRef = useRef<Record<string, boolean>>({});
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [voiceDoubtOpen, setVoiceDoubtOpen] = useState(false);
+  const [readingQuestionId, setReadingQuestionId] = useState<string | null>(null);
+  const {
+    paperLang,
+    setPaperLang,
+    translating: translatingPaper,
+    activeTranslation,
+  } = useBilingualPaper({ questions, currentIndex });
   const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
   const [mistakeTags, setMistakeTags] = useState<Record<string, string>>(() => {
     if (typeof window !== "undefined") {
@@ -250,6 +266,8 @@ export default function ApplePracticeWorkspace({
 
   useEffect(() => {
     setQuestionSeconds(0);
+    stopActiveSpeech();
+    setReadingQuestionId(null);
     const timer = setInterval(() => {
       setQuestionSeconds((prev) => prev + 1);
     }, 1000);
@@ -666,19 +684,41 @@ export default function ApplePracticeWorkspace({
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Language toggle (shown only when Hindi translation exists for this question) */}
-          {Boolean(activeQuestion?.text_hi) && (
-            <button
-              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-              className={`px-2 py-1 rounded-full text-[11px] sm:text-xs font-mono font-semibold border transition-all cursor-pointer ${
-                paperMode
-                  ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
-                  : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
-              }`}
+          {/* 13-Language TCS iON Bilingual Question Switcher */}
+          <label
+            title="View question in any of 13 Indian languages"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border transition-all ${
+              paperMode
+                ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
+                : "bg-black/[0.04] dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-200 border-black/[0.08] dark:border-white/[0.08]"
+            }`}
+          >
+            {translatingPaper ? (
+              <Loader2 className="w-3 h-3 animate-spin text-emerald-500 shrink-0" />
+            ) : (
+              <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            )}
+            <select
+              aria-label="View practice question in Indian language"
+              value={paperLang}
+              onChange={(e) => {
+                const next = e.target.value as TutorLanguage;
+                setPaperLang(next);
+                setLanguage(next === "Hindi" ? "hi" : "en");
+              }}
+              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold"
             >
-              {language === "en" ? "EN" : "HI"}
-            </button>
-          )}
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                >
+                  {l.shortLabel}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {/* Complete Session Button: compact on mobile, full pill on desktop */}
           <button
@@ -801,8 +841,57 @@ export default function ApplePracticeWorkspace({
               )}
             </div>
 
-            {/* Quick Actions (Bookmark, Report, Share) */}
+            {/* Quick Actions (Listen Aloud, Bookmark, Report, Share) */}
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  triggerHaptic("light");
+                  if (readingQuestionId === activeQuestion.id) {
+                    stopActiveSpeech();
+                    setReadingQuestionId(null);
+                    return;
+                  }
+                  const stemToRead =
+                    activeTranslation?.questionText ||
+                    (language === "hi" && activeQuestion.text_hi
+                      ? activeQuestion.text_hi
+                      : activeQuestion.text);
+                  const optsToRead = (
+                    activeTranslation?.options ||
+                    options
+                      .filter(Boolean)
+                      .map((t, idx) => ({
+                        label: ["A", "B", "C", "D", "E"][idx] || String(idx + 1),
+                        text: String(t),
+                      }))
+                  )
+                    .map((o) => `Option ${o.label}: ${o.text}`)
+                    .join(". ");
+                  setReadingQuestionId(activeQuestion.id);
+                  await speakVernacularText({
+                    text: `${stemToRead}. ${optsToRead}`,
+                    language: paperLang,
+                    onEnd: () =>
+                      setReadingQuestionId((curr) =>
+                        curr === activeQuestion.id ? null : curr
+                      ),
+                  });
+                }}
+                aria-label="Listen to question aloud"
+                title="Listen to question aloud"
+                className={`p-1.5 rounded-full border transition-colors cursor-pointer ${
+                  readingQuestionId === activeQuestion.id
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                    : "bg-black/[0.04] dark:bg-white/[0.06] border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+                }`}
+              >
+                {readingQuestionId === activeQuestion.id ? (
+                  <Square className="w-3.5 h-3.5 fill-current text-emerald-500" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                )}
+              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -859,18 +948,37 @@ export default function ApplePracticeWorkspace({
             </div>
           )}
 
-          {/* Question Text (Refined for optical readability with MathText) */}
-          <div className="text-[16px] sm:text-[17.5px] leading-[1.65] font-normal text-zinc-900 dark:text-zinc-100">
-            <MathText
-              content={
-                language === "hi" && activeQuestion.text_hi
-                  ? activeQuestion.text_hi
-                  : activeQuestion.text
-              }
-              imageUrls={activeQuestion.imageUrls}
-              className="text-zinc-900 dark:text-zinc-100"
-            />
-          </div>
+          {/* Question Text (Bilingual-capable across 13 Bharat languages with MathText) */}
+          {activeTranslation ? (
+            <div className="space-y-2">
+              <div className="text-[16px] sm:text-[17.5px] leading-[1.65] font-medium text-zinc-900 dark:text-zinc-100">
+                <MathText
+                  content={activeTranslation.questionText}
+                  imageUrls={activeQuestion.imageUrls}
+                  className="text-zinc-900 dark:text-zinc-100"
+                />
+              </div>
+              <div className="text-[13px] sm:text-[14px] leading-relaxed text-zinc-500 dark:text-zinc-400 border-l-2 border-emerald-500/35 pl-3">
+                <MathText
+                  content={activeQuestion.text}
+                  imageUrls={[]}
+                  className="text-zinc-500 dark:text-zinc-400"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="text-[16px] sm:text-[17.5px] leading-[1.65] font-normal text-zinc-900 dark:text-zinc-100">
+              <MathText
+                content={
+                  language === "hi" && activeQuestion.text_hi
+                    ? activeQuestion.text_hi
+                    : activeQuestion.text
+                }
+                imageUrls={activeQuestion.imageUrls}
+                className="text-zinc-900 dark:text-zinc-100"
+              />
+            </div>
+          )}
 
           {/* Attached Diagrams */}
           {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
@@ -1089,7 +1197,14 @@ export default function ApplePracticeWorkspace({
                     evaluateAnswerCorrectness(activeQuestion, letter));
 
                 let displayOpt = opt;
-                if (language === "hi") {
+                if (activeTranslation?.options) {
+                  const foundTranslated = activeTranslation.options.find(
+                    (to) => to.label === letter
+                  );
+                  if (foundTranslated?.text) {
+                    displayOpt = foundTranslated.text;
+                  }
+                } else if (language === "hi") {
                   if (i === 0 && activeQuestion.optA_hi) displayOpt = activeQuestion.optA_hi;
                   if (i === 1 && activeQuestion.optB_hi) displayOpt = activeQuestion.optB_hi;
                   if (i === 2 && activeQuestion.optC_hi) displayOpt = activeQuestion.optC_hi;
@@ -1221,14 +1336,14 @@ export default function ApplePracticeWorkspace({
                   <button
                     type="button"
                     onClick={() => {
-                      const ans = activeStats.selectedOption ? `&studentAnswer=${encodeURIComponent(String(activeStats.selectedOption))}` : "";
-                      router.push(`/tutor?mode=EXPLAIN_PYQ&questionId=${encodeURIComponent(activeQuestion.id)}${ans}`);
+                      stopActiveSpeech();
+                      setVoiceDoubtOpen(true);
                     }}
                     className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1 shrink-0"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ask a Doubt →</span>
-                    <span className="sm:hidden">Ask Doubt</span>
+                    <Mic className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">2-Way Voice Doubt</span>
+                    <span className="sm:hidden">Voice Doubt</span>
                   </button>
                   <button
                     type="button"
@@ -1313,6 +1428,21 @@ export default function ApplePracticeWorkspace({
             >
               <Lightbulb className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
               <span>Hint</span>
+            </button>
+
+            {/* Inline 2-Way Voice Doubt Button */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic("light");
+                stopActiveSpeech();
+                setVoiceDoubtOpen(true);
+              }}
+              title="Talk 2-way with AI Voice Teacher on this question"
+              className="px-3 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-500/35 cursor-pointer shrink-0"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline">Voice Doubt</span>
             </button>
 
             <button
@@ -1786,6 +1916,33 @@ export default function ApplePracticeWorkspace({
           </div>
         </div>
       </AppleModal>
+
+      <TwoWayVoiceSheet
+        isOpen={voiceDoubtOpen}
+        onClose={() => setVoiceDoubtOpen(false)}
+        domain="PRACTICE_DOUBT"
+        title={`2-Way Voice Doubt • Q${currentIndex + 1 + currentOffset}`}
+        subtitle={`${examTitle || targetExam} • 13 Bharat Languages`}
+        contextData={`Exam: ${examTitle || targetExam}\nChapter: ${
+          activeQuestion.chapter?.name || activeQuestion.chapter || "Topic"
+        }\nQuestion: ${activeQuestion.text}\nOptions: ${options
+          .filter(Boolean)
+          .map((o, idx) => `${["A", "B", "C", "D", "E"][idx]}: ${o}`)
+          .join(" | ")}\nOfficial Verified Key: ${
+          getOfficialKeyDisplay(activeQuestion, options).label
+        }${
+          activeStats.selectedOption
+            ? `\nStudent Selected: ${activeStats.selectedOption} (${
+                activeStats.isCorrect ? "Correct" : "Incorrect"
+              })`
+            : "\nStudent has not selected an option yet — guide with hints first unless they ask for the full shortcut."
+        }`}
+        starterPrompts={[
+          "Give me a 30-second shortcut",
+          "Explain the concept from zero",
+          "Where is the exam trap here?",
+        ]}
+      />
     </div>
   );
 }

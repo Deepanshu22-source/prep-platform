@@ -134,7 +134,8 @@ const ISSUE_REASONS = [
 const VAD_SPEECH_RMS_THRESHOLD = 0.02;
 const VAD_SILENCE_RMS_THRESHOLD = 0.013;
 const VAD_SILENCE_AUTOSEND_MS = 1350;
-const VAD_NO_SPEECH_TIMEOUT_MS = 8500;
+// Guardrail: auto-sleep after 5.0s of silence so open tabs never waste API credits
+const VAD_NO_SPEECH_TIMEOUT_MS = 5000;
 
 function TutorWorkspaceInner() {
   const router = useRouter();
@@ -158,8 +159,8 @@ function TutorWorkspaceInner() {
 
   const [dialectMenuOpen, setDialectMenuOpen] = useState(false);
   const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
-  const [liveVoiceLoop, setLiveVoiceLoop] = useState(false);
-  const liveVoiceLoopRef = useRef(false);
+  const [liveVoiceLoop, setLiveVoiceLoop] = useState(true);
+  const liveVoiceLoopRef = useRef(true);
 
   const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -241,7 +242,10 @@ function TutorWorkspaceInner() {
         setLanguage(norm);
       }
       const savedLoop = localStorage.getItem("pp_ai_autospeak");
-      if (savedLoop === "1") {
+      if (savedLoop === "0") {
+        setLiveVoiceLoop(false);
+        liveVoiceLoopRef.current = false;
+      } else {
         setLiveVoiceLoop(true);
         liveVoiceLoopRef.current = true;
       }
@@ -1888,18 +1892,16 @@ function TutorWorkspaceInner() {
               <button
                 type="button"
                 onClick={handleToggleLiveVoiceLoop}
-                title="Continuous hands-free voice conversation: speaks replies & automatically re-opens mic for follow-ups"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
+                title="Hands-free 2-way voice conversation (auto-sleeps after 5s silence)"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
                   liveVoiceLoop
                     ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
                     : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-500 dark:text-zinc-400"
                 }`}
               >
                 <Radio className="w-3 h-3 shrink-0" />
-                <span>Live Loop</span>
-                <span className="hidden sm:inline">
-                  {liveVoiceLoop ? "ON" : "OFF"}
-                </span>
+                <span>2-Way Voice</span>
+                <span>{liveVoiceLoop ? "ON" : "OFF"}</span>
               </button>
 
               {quota && (

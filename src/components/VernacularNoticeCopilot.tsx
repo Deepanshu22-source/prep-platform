@@ -12,7 +12,9 @@ import {
   CalendarClock,
   ShieldCheck,
   ArrowRight,
+  Mic,
 } from "lucide-react";
+import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
 import {
   INDIC_LANGUAGES,
   getLanguageConfig,
@@ -73,6 +75,7 @@ export default function VernacularNoticeCopilot({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechProvider, setSpeechProvider] =
     useState<SpeechProviderType | null>(null);
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
 
   useEffect(() => {
     const saved = getSavedTutorLanguage();
@@ -262,6 +265,19 @@ export default function VernacularNoticeCopilot({
               </>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              stopActiveSpeech();
+              setIsSpeaking(false);
+              setVoiceSheetOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>2-Way Voice Q&amp;A</span>
+          </button>
         </div>
       </div>
 
@@ -365,6 +381,21 @@ export default function VernacularNoticeCopilot({
           </div>
         </div>
       )}
+      <TwoWayVoiceSheet
+        isOpen={voiceSheetOpen}
+        onClose={() => setVoiceSheetOpen(false)}
+        domain="CITIZEN_NOTICE"
+        title={`2-Way Citizen Notice Voice Agent • ${examName}`}
+        subtitle={`Official ${sourcePortal} Circular • 13 Bharat Languages`}
+        contextData={`Title: ${title}\nExam: ${examName}\nNotice Type: ${updateType}\nPortal: ${sourcePortal}\nSummary: ${summaryEn}\n${
+          summaryHi ? `Hindi Summary: ${summaryHi}\n` : ""
+        }${pdfTextSnippet ? `PDF Excerpt: ${pdfTextSnippet}` : ""}`}
+        starterPrompts={[
+          "Who is eligible for this notice?",
+          "What are the important dates?",
+          "What should I do right now?",
+        ]}
+      />
     </div>
   );
 }

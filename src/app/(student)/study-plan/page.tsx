@@ -23,6 +23,7 @@ import {
   Volume2,
   Square,
   Plus,
+  Radio,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
@@ -301,9 +302,12 @@ export default function StudyPlanPage() {
   const [planReadyInChat, setPlanReadyInChat] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Voice Input / Output State
+  // Voice Input / Output State (2-Way Hands-Free Loop + 5s Auto-Sleep Guardrail)
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [twoWayLoop, setTwoWayLoop] = useState(true);
+  const twoWayLoopRef = useRef(true);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
   const [liveVoicePreview, setLiveVoicePreview] = useState("");
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [speakingProvider, setSpeakingProvider] =
@@ -314,6 +318,8 @@ export default function StudyPlanPage() {
   const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const vadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewRecRef = useRef<any>(null);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelRecordingRef = useRef(false);
@@ -670,7 +676,7 @@ export default function StudyPlanPage() {
       if (data.readyToGenerate) {
         await buildAndPersistPlan(mergedSlots, resolvedLang, fromVoice);
       } else if (fromVoice && replyText) {
-        handleSpeakTurn(replyId, replyText, resolvedLang);
+        handleSpeakTurn(replyId, replyText, resolvedLang, true);
       }
     } catch {
       // Resilient offline/quota fallback so Mentor never breaks mid-conversation
@@ -742,7 +748,8 @@ export default function StudyPlanPage() {
   const handleSpeakTurn = async (
     msgId: string,
     text: string,
-    overrideLang?: TutorLanguage
+    overrideLang?: TutorLanguage,
+    continueLoopAfter = false
   ) => {
     if (speakingMsgId === msgId) {
       stopActiveSpeech();
@@ -759,6 +766,13 @@ export default function StudyPlanPage() {
       onEnd: () => {
         setSpeakingMsgId((c) => (c === msgId ? null : c));
         setSpeakingProvider(null);
+        if (continueLoopAfter && twoWayLoopRef.current) {
+          setTimeout(() => {
+            if (twoWayLoopRef.current) {
+              handleStartVoice();
+            }
+          }, 420);
+        }
       },
     });
   };
@@ -767,6 +781,16 @@ export default function StudyPlanPage() {
     if (recordTimerRef.current) {
       clearInterval(recordTimerRef.current);
       recordTimerRef.current = null;
+    }
+    if (vadTimerRef.current) {
+      clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {}
+      audioCtxRef.current = null;
     }
     if (previewRecRef.current) {
       try {
@@ -835,6 +859,16 @@ export default function StudyPlanPage() {
         if (recordTimerRef.current) {
           clearInterval(recordTimerRef.current);
           recordTimerRef.current = null;
+        }
+        if (vadTimerRef.current) {
+          clearInterval(vadTimerRef.current);
+          vadTimerRef.current = null;
+        }
+        if (audioCtxRef.current) {
+          try {
+            audioCtxRef.current.close();
+          } catch {}
+          audioCtxRef.current = null;
         }
         if (previewRecRef.current) {
           try {
@@ -920,6 +954,71 @@ export default function StudyPlanPage() {
       setRecordingSeconds(0);
       setVoiceState("recording");
       recorder.start();
+
+      // Attach Web Audio VAD: 1.35s silence auto-send + 5.0s idle auto-sleep guardrail
+      try {
+        const AudioCtx =
+          typeof window !== "undefined"
+            ? window.AudioContext || (window as any).webkitAudioContext
+            : null;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const buf = new Uint8Array(analyser.fftSize);
+          const startedAt = Date.now();
+          let heardAt: number | null = null;
+          let silenceAt: number | null = null;
+
+          vadTimerRef.current = setInterval(() => {
+            analyser.getByteTimeDomainData(buf);
+            let sq = 0;
+            for (let i = 0; i < buf.length; i++) {
+              const n = (buf[i] - 128) / 128;
+              sq += n * n;
+            }
+            const rms = Math.sqrt(sq / buf.length);
+            const amp = Math.min(1, Math.max(0.18, rms * 8));
+            setVadBars([
+              Math.max(0.18, amp * 0.55),
+              Math.max(0.22, amp * 0.85),
+              amp,
+              Math.max(0.22, amp * 0.8),
+              Math.max(0.18, amp * 0.5),
+            ]);
+
+            const now = Date.now();
+            if (rms >= 0.023) {
+              if (!heardAt) heardAt = now;
+              silenceAt = null;
+            } else if (heardAt && rms < 0.015) {
+              if (!silenceAt) silenceAt = now;
+              else if (now - silenceAt >= 1350) {
+                if (vadTimerRef.current) {
+                  clearInterval(vadTimerRef.current);
+                  vadTimerRef.current = null;
+                }
+                if (
+                  mediaRecorderRef.current &&
+                  mediaRecorderRef.current.state === "recording"
+                ) {
+                  try {
+                    mediaRecorderRef.current.stop();
+                  } catch {}
+                }
+              }
+            } else if (!heardAt && now - startedAt >= 5000) {
+              cancelRecordingRef.current = true;
+              cleanupRecording();
+              setLiveVoicePreview("");
+              setVoiceState("idle");
+            }
+          }, 80);
+        }
+      } catch {}
 
       const SpeechRec =
         typeof window !== "undefined"
@@ -1333,29 +1432,61 @@ export default function StudyPlanPage() {
         {/* ── Clean Floating Bottom Composer + Optional Natural Suggestion Chips ── */}
         <div className="shrink-0 px-3 sm:px-5 pb-3 pt-1.5 bg-white dark:bg-[#0B0D14]">
           <div className="max-w-2xl mx-auto space-y-2">
-            {/* Subtle Single-Row Natural Suggestions (Disappear automatically while thinking or after plan reveal) */}
-            {!mentorThinking &&
-              !generatingPlan &&
-              !planReadyInChat &&
-              suggestions.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {suggestions.map((sug, idx) => (
+            {/* Subtle Single-Row Natural Suggestions + 2-Way Voice Toggle */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0">
+                {!mentorThinking &&
+                  !generatingPlan &&
+                  !planReadyInChat &&
+                  suggestions.map((sug, idx) => (
                     <button
                       key={`${idx}-${sug}`}
                       type="button"
                       onClick={() => sendUserTurn(sug, false)}
-                      className="shrink-0 px-3 py-1.5 rounded-full text-xs font-medium bg-zinc-100/90 hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                      className="shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-zinc-100/90 hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
                     >
                       {sug}
                     </button>
                   ))}
-                </div>
-              )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTwoWayLoop((prev) => {
+                    const next = !prev;
+                    twoWayLoopRef.current = next;
+                    if (!next) {
+                      stopActiveSpeech();
+                      setSpeakingMsgId(null);
+                    }
+                    return next;
+                  });
+                }}
+                title="Hands-free 2-way voice interview (auto-sleeps after 5s silence)"
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
+                  twoWayLoop
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                    : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
+                }`}
+              >
+                <Radio className="w-3 h-3 shrink-0" />
+                <span>2-Way {twoWayLoop ? "ON" : "OFF"}</span>
+              </button>
+            </div>
 
             {voiceState === "recording" ? (
               <div className="rounded-[24px] bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-4 pr-1.5 py-1.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
+                  <div className="flex items-center gap-0.5 h-4 shrink-0" aria-hidden="true">
+                    {vadBars.map((lvl, bIdx) => (
+                      <span
+                        key={bIdx}
+                        style={{ height: `${Math.round(lvl * 16)}px` }}
+                        className="w-1 rounded-full bg-emerald-500 transition-all duration-75"
+                      />
+                    ))}
+                  </div>
                   <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                     0:{String(recordingSeconds).padStart(2, "0")}
                   </span>

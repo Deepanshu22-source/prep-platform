@@ -16,7 +16,9 @@ import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal
 import ApplePracticeWorkspace from "@/components/exam/ApplePracticeWorkspace";
 import { triggerHaptic } from "@/lib/haptics";
 import { readOfflinePack, writeOfflinePack } from "@/lib/offlineCache";
-import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2, Grid3X3, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2, Grid3X3, X, Globe } from "lucide-react";
+import { INDIC_LANGUAGES, type TutorLanguage } from "@/lib/ai/indicLanguages";
+import { useBilingualPaper } from "@/lib/ai/useBilingualPaper";
 
 
 // Define the shape of our Telemetry tracking object
@@ -91,8 +93,18 @@ function ExamEngineContent() {
   const [hasAgreedToRules, setHasAgreedToRules] = useState(!isTcsIonSimulation);
   const [rulesCheckboxChecked, setRulesCheckboxChecked] = useState(false);
   
-  // Language Toggle State
+  // Language Toggle State + 13-Language TCS iON Bilingual Paper Engine (Silent in CBT Mocks!)
   const [language, setLanguage] = useState<"en" | "hi">("en");
+  const {
+    paperLang,
+    setPaperLang,
+    translating: translatingCbtPaper,
+    activeTranslation: activeCbtTranslation,
+  } = useBilingualPaper({
+    questions,
+    currentIndex,
+    guestId: activeUserId,
+  });
   
   // Paper Canvas / Eye Comfort Mode (Warm off-white for zero eye-strain)
   const [paperMode, setPaperMode] = useState<boolean>(false);
@@ -1556,20 +1568,41 @@ function ExamEngineContent() {
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
 
-          {/* LANGUAGE TOGGLE (only when Hindi translations exist in paper) */}
-          {hasAnyHindi && (
-            <button
-              type="button"
-              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-              className={`px-2 py-1 rounded-full text-[11px] font-mono font-bold border transition-all cursor-pointer shrink-0 ${
-                paperMode
-                  ? "bg-zinc-100 text-zinc-800 border-zinc-200"
-                  : "bg-white/[0.06] text-zinc-200 border-white/[0.1]"
-              }`}
+          {/* TCS iON 13-LANGUAGE BILINGUAL PAPER SELECTOR (Silent inside Timed CBT Hall) */}
+          <label
+            title="View exam paper in any of 13 Indian languages"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border transition-all shrink-0 ${
+              paperMode
+                ? "bg-zinc-100 text-zinc-800 border-zinc-200"
+                : "bg-white/[0.06] text-zinc-200 border-white/[0.1]"
+            }`}
+          >
+            {translatingCbtPaper ? (
+              <Loader2 className="w-3 h-3 animate-spin text-emerald-400 shrink-0" />
+            ) : (
+              <Globe className="w-3 h-3 text-emerald-400 shrink-0" />
+            )}
+            <select
+              aria-label="View CBT paper in Indian language"
+              value={paperLang}
+              onChange={(e) => {
+                const next = e.target.value as TutorLanguage;
+                setPaperLang(next);
+                setLanguage(next === "Hindi" ? "hi" : "en");
+              }}
+              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold"
             >
-              {language === "en" ? "EN" : "HI"}
-            </button>
-          )}
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-zinc-900 text-white"
+                >
+                  {l.shortLabel}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {/* COUNTDOWN TIMER */}
           <div
@@ -1851,17 +1884,36 @@ function ExamEngineContent() {
               )}
 
               <div>
-                <MathText
-                  content={
-                    language === "hi" && activeQuestion.text_hi
-                      ? activeQuestion.text_hi
-                      : activeQuestion.text
-                  }
-                  imageUrls={activeQuestion.imageUrls}
-                  className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
-                    paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
-                  }`}
-                />
+                {activeCbtTranslation ? (
+                  <div className="mb-5 max-w-4xl space-y-2">
+                    <MathText
+                      content={activeCbtTranslation.questionText}
+                      imageUrls={activeQuestion.imageUrls}
+                      className={`text-[15.5px] sm:text-[17.5px] leading-relaxed ${
+                        paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-medium"
+                      }`}
+                    />
+                    <div
+                      className={`text-[13px] sm:text-[14px] leading-relaxed border-l-2 border-emerald-500/35 pl-3 ${
+                        paperMode ? "text-zinc-600" : "text-zinc-400"
+                      }`}
+                    >
+                      <MathText content={activeQuestion.text} imageUrls={[]} />
+                    </div>
+                  </div>
+                ) : (
+                  <MathText
+                    content={
+                      language === "hi" && activeQuestion.text_hi
+                        ? activeQuestion.text_hi
+                        : activeQuestion.text
+                    }
+                    imageUrls={activeQuestion.imageUrls}
+                    className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
+                      paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
+                    }`}
+                  />
+                )}
               </div>
 
               {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
@@ -1948,7 +2000,15 @@ function ExamEngineContent() {
                       : ["A", "B", "C", "D", "E"][i] || String(i + 1);
 
                     let displayOpt = opt;
-                    if (language === "hi") {
+                    if (activeCbtTranslation?.options) {
+                      const foundTranslated = activeCbtTranslation.options.find(
+                        (to) =>
+                          to.label === (["A", "B", "C", "D", "E"][i] || String(i + 1))
+                      );
+                      if (foundTranslated?.text) {
+                        displayOpt = foundTranslated.text;
+                      }
+                    } else if (language === "hi") {
                       if (i === 0 && activeQuestion.optA_hi) displayOpt = activeQuestion.optA_hi;
                       if (i === 1 && activeQuestion.optB_hi) displayOpt = activeQuestion.optB_hi;
                       if (i === 2 && activeQuestion.optC_hi) displayOpt = activeQuestion.optC_hi;
