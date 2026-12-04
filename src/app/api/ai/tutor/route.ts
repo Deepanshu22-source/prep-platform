@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import type { GeminiTurnMessage } from "@/lib/ai/geminiClient";
+import type { ModelTurnMessage } from "@/lib/ai/modelGateway";
 import { normalizeTutorLanguage, type TutorLanguage } from "@/lib/ai/indicLanguages";
 import { runBoundedTutorAgent } from "@/lib/ai/tutorAgent";
 import {
@@ -220,7 +220,7 @@ export async function POST(req: Request) {
 
     // Load prior conversation turns if continuing an existing thread
     let activeConvId = conversationId;
-    const historyTurns: GeminiTurnMessage[] = [];
+    const historyTurns: ModelTurnMessage[] = [];
 
     if (activeConvId) {
       const existingConv = await prisma.aiConversation.findFirst({

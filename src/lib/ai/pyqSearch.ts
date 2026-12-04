@@ -7,7 +7,7 @@ import {
   sanitizeQuestionRecord,
 } from "@/lib/questionSanitizer";
 import { resolveExamPhaseRecord } from "./examResolver";
-import { callGeminiJson } from "./geminiClient";
+import { callModelJson } from "./modelGateway";
 
 export interface PyqSource {
   id: string;
@@ -361,7 +361,7 @@ export async function searchRelevantPyqs(
         .map((c) => `${c.subject.name} > ${c.name}`)
         .join(" | ");
 
-      const expansion = await callGeminiJson<{
+      const expansion = await callModelJson<{
         matchedChapters?: string[];
         englishKeywords?: string[];
         year?: number | null;

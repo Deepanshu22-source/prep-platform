@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { callGeminiText } from "./geminiClient";
+import { buildLanguageRule, normalizeTutorLanguage } from "./indicLanguages";
+import { callModelText } from "./modelGateway";
 import { checkAiQuota, recordAiUsage, type AiActor } from "./usageGuard";
 
 export type PrepStage = "BEGINNER" | "BUILDING" | "INTERMEDIATE" | "REVISION";
@@ -76,9 +77,7 @@ export function normalizePlannerIntake(raw: Record<string, any> = {}): StudyPlan
     Math.max(Number(raw.dailyMinutes) || 120, 60),
     360
   );
-  const language = ["English", "Hindi", "Hinglish"].includes(raw.language)
-    ? String(raw.language)
-    : "English";
+  const language = normalizeTutorLanguage(raw.language);
 
   const weakSubjects = Array.isArray(raw.weakSubjects)
     ? raw.weakSubjects.map((s: any) => String(s).trim()).filter(Boolean)
@@ -633,14 +632,9 @@ export async function generatePersonalizedStudyPlan(params: {
   const quota = await checkAiQuota(actor);
   if (quota.allowed) {
     try {
-      const langRule =
-        intake.language === "Hindi"
-          ? "Write in clear, motivating Hindi (Devanagari)."
-          : intake.language === "Hinglish"
-          ? "Write in natural, motivating Hinglish (Roman script)."
-          : "Write in crisp, motivating Indian exam-mentor English.";
+      const langRule = buildLanguageRule(intake.language);
 
-      const gen = await callGeminiText({
+      const gen = await callModelText({
         tier: "fast",
         temperature: 0.25,
         maxOutputTokens: 260,

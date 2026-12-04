@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import * as path from 'path';
-import { buildQuestionCacheKey, QuestionForAiVerify, SyllabusMap, verifyChaptersWithGemini } from './geminiChapterVerifier';
+import { buildQuestionCacheKey, QuestionForAiVerify, SyllabusMap, verifyChaptersWithGemini } from './syllabusChapterVerifier';
 import { classifyForPhaseSyllabus } from './universalTaxonomyMapper';
 
 export interface IncomingQuestionTaxonomyInput {

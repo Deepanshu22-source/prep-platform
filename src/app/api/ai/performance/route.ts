@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
-import { callGeminiJson } from "@/lib/ai/geminiClient";
+import { callModelJson } from "@/lib/ai/modelGateway";
 import {
   getStudentTelemetrySummary,
   MIN_SAMPLE_FOR_CLASSIFICATION,
@@ -208,7 +208,7 @@ Return strict JSON:
   ]
 }`;
 
-        const res = await callGeminiJson<{
+        const res = await callModelJson<{
           headline?: string;
           diagnosis?: string;
           mistakePatterns?: string[];

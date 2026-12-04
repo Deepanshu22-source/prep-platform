@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     const phase = await resolveExamPhaseRecord(targetExam);
     const examName = phase?.name || targetExam;
 
-    const [subjects, existingUser] = await Promise.all([
+    const [subjects, existingUser, latestCircular] = await Promise.all([
       phase
         ? prisma.subject.findMany({
             where: { examPhaseId: phase.id },
@@ -27,6 +27,14 @@ export async function GET(req: Request) {
       prisma.user.findUnique({
         where: { id: actor.userId },
         select: { id: true },
+      }),
+      prisma.examUpdate.findFirst({
+        where: {
+          status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+          examName: { contains: examName.split("(")[0].trim(), mode: "insensitive" },
+        },
+        orderBy: { publishedAt: "desc" },
+        select: { title: true, updateType: true },
       }),
     ]);
 
@@ -40,28 +48,109 @@ export async function GET(req: Request) {
         plan: null,
         examSubjects,
         resolvedExamName: examName,
+        telemetrySnapshot: {
+          attemptCount: 0,
+          avgAccuracy: null,
+          weakChapters: [],
+          latestNoticeTitle: latestCircular?.title || null,
+        },
       });
     }
 
-    const activePlan = await prisma.studyPlan.findFirst({
-      where: {
-        userId: existingUser.id,
-        targetExam: examName,
-        status: "ACTIVE",
-      },
-      orderBy: { createdAt: "desc" },
-      include: {
-        tasks: {
-          orderBy: [{ dayOffset: "asc" }, { priorityScore: "desc" }],
+    const [activePlan, recentAttempts] = await Promise.all([
+      prisma.studyPlan.findFirst({
+        where: {
+          userId: existingUser.id,
+          targetExam: examName,
+          status: "ACTIVE",
         },
-      },
-    });
+        orderBy: { createdAt: "desc" },
+        include: {
+          tasks: {
+            orderBy: [{ dayOffset: "asc" }, { priorityScore: "desc" }],
+          },
+        },
+      }),
+      phase
+        ? prisma.attempt.findMany({
+            where: {
+              userId: existingUser.id,
+              telemetry: { some: { question: { examPhaseId: phase.id } } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 15,
+            select: {
+              telemetry: {
+                select: {
+                  isCorrect: true,
+                  studentAnswer: true,
+                  question: {
+                    select: {
+                      chapter: {
+                        select: {
+                          name: true,
+                          subject: { select: { name: true } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    let totalAnswered = 0;
+    let totalCorrect = 0;
+    const chapAgg = new Map<
+      string,
+      { chapterName: string; subjectName: string; attempted: number; correct: number }
+    >();
+
+    for (const att of recentAttempts) {
+      for (const t of att.telemetry) {
+        if (!t.studentAnswer || !String(t.studentAnswer).trim()) continue;
+        totalAnswered += 1;
+        if (t.isCorrect) totalCorrect += 1;
+        const cName = t.question?.chapter?.name;
+        const sName = t.question?.chapter?.subject?.name || "General";
+        if (cName) {
+          const cur = chapAgg.get(cName) || {
+            chapterName: cName,
+            subjectName: sName,
+            attempted: 0,
+            correct: 0,
+          };
+          cur.attempted += 1;
+          if (t.isCorrect) cur.correct += 1;
+          chapAgg.set(cName, cur);
+        }
+      }
+    }
+
+    const weakChapters = Array.from(chapAgg.values())
+      .filter((c) => c.attempted >= 2 && c.correct / c.attempted < 0.65)
+      .sort((a, b) => a.correct / a.attempted - b.correct / b.attempted)
+      .slice(0, 2)
+      .map((c) => ({
+        chapterName: c.chapterName,
+        subjectName: c.subjectName,
+        accuracy: Math.round((c.correct / c.attempted) * 100),
+      }));
 
     return NextResponse.json({
       success: true,
       plan: activePlan,
       examSubjects,
       resolvedExamName: examName,
+      telemetrySnapshot: {
+        attemptCount: recentAttempts.length,
+        avgAccuracy:
+          totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : null,
+        weakChapters,
+        latestNoticeTitle: latestCircular?.title || null,
+      },
     });
   } catch (error) {
     console.error("[GET /api/ai/study-plan] Error:", error);

@@ -4,7 +4,7 @@ import {
   QuestionForAiVerify,
   SyllabusMap,
   verifyChaptersWithGemini,
-} from './geminiChapterVerifier';
+} from './syllabusChapterVerifier';
 import { resolvePhaseTaxonomyIds } from './taxonomyHelpers';
 import { classifyForPhaseSyllabus } from './universalTaxonomyMapper';
 

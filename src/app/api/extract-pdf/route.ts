@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createClient } from "@/utils/supabase/server";
 import { parseTcsIonHtml, ExtractedQuestionItem } from "@/lib/extractor/tcsIonParser";
 import { parseOfficialAnswerKeyText, reconcileQuestionsWithOfficialKey } from "@/lib/extractor/answerKeyReconciler";
-import { extractWithGeminiVision } from "@/lib/extractor/geminiVisionExtractor";
+import { extractWithGeminiVision } from "@/lib/extractor/visionDocumentExtractor";
 import { resolveBatchToCanonicalPhaseTaxonomy } from "@/lib/ingestion/adminTaxonomyNormalizer";
 
 export const maxDuration = 300; 

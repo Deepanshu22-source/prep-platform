@@ -2,7 +2,7 @@ import { GoogleGenAI, Type, type FunctionDeclaration } from "@google/genai";
 import { BookmarkTag } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "./examResolver";
-import { callGeminiText, GeminiTurnMessage } from "./geminiClient";
+import { callModelText, ModelTurnMessage } from "./modelGateway";
 import {
   buildLanguageRule,
   detectTargetLanguageFromUtterance,
@@ -183,7 +183,7 @@ export async function runBoundedTutorAgent(params: {
   dbUserId: string;
   questionId?: string;
   studentAnswer?: string;
-  historyTurns: GeminiTurnMessage[];
+  historyTurns: ModelTurnMessage[];
 }): Promise<BoundedAgentResult> {
   const overallStart = Date.now();
   const apiKey = process.env.GEMINI_API_KEY;
@@ -771,7 +771,7 @@ STUDENT TARGET EXAM: ${resolvedExamName}
 STUDENT MESSAGE:
 ${effectiveUserPrompt}`;
 
-  const synthesis = await callGeminiText({
+  const synthesis = await callModelText({
     tier: "standard",
     systemInstruction,
     prompt: synthesisPrompt,

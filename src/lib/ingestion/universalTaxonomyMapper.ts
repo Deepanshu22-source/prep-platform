@@ -1,4 +1,4 @@
-import { SyllabusMap } from './geminiChapterVerifier';
+import { SyllabusMap } from './syllabusChapterVerifier';
 import { BaseClassification, matchWordBoundaryRule, normTag } from './taxonomyHelpers';
 
 /**

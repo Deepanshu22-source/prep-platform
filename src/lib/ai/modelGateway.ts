@@ -1,8 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 
-export type GeminiModelTier = "fast" | "standard";
+export type ModelTier = "fast" | "standard";
 
-const MODEL_CHAINS: Record<GeminiModelTier, string[]> = {
+const MODEL_CHAINS: Record<ModelTier, string[]> = {
   fast: [
     "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
@@ -15,22 +15,22 @@ const MODEL_CHAINS: Record<GeminiModelTier, string[]> = {
   ],
 };
 
-export interface GeminiTurnMessage {
+export interface ModelTurnMessage {
   role: "user" | "model";
   text: string;
 }
 
-export interface GeminiCallOptions {
+export interface ModelCallOptions {
   prompt: string;
   systemInstruction?: string;
-  history?: GeminiTurnMessage[];
-  tier?: GeminiModelTier;
+  history?: ModelTurnMessage[];
+  tier?: ModelTier;
   temperature?: number;
   maxOutputTokens?: number;
   enableThinking?: boolean;
 }
 
-export interface GeminiTextResult {
+export interface ModelTextResult {
   text: string;
   modelUsed: string;
   inputTokens: number;
@@ -38,7 +38,7 @@ export interface GeminiTextResult {
   latencyMs: number;
 }
 
-export interface GeminiJsonResult<T> {
+export interface ModelJsonResult<T> {
   data: T;
   modelUsed: string;
   inputTokens: number;
@@ -46,18 +46,18 @@ export interface GeminiJsonResult<T> {
   latencyMs: number;
 }
 
-function getGenAIClient(): GoogleGenAI {
+function getProviderClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured on the server.");
+    throw new Error("AI model API key is not configured on the server.");
   }
   return new GoogleGenAI({ apiKey });
 }
 
 /**
- * Prevents broken inline LaTeX variable boundaries (e.g., "Speed $1 = 40$" -> "Speed 1: $40$")
+ * Prevents broken inline LaTeX variable boundaries (e.g., "Speed $1 = 40$" -> "Speed 1 = $40$")
  */
-export function sanitizeGeminiMathMarkdown(text: string): string {
+export function sanitizeMathMarkdown(text: string): string {
   if (!text || typeof text !== "string") return "";
   return text
     .replace(/(\b[A-Za-z]+)\s*\$([0-9]+)\s*=/g, "$1 $2 = $")
@@ -72,16 +72,16 @@ export function sanitizeGeminiMathMarkdown(text: string): string {
     .trim();
 }
 
-export async function callGeminiText(
-  opts: GeminiCallOptions
-): Promise<GeminiTextResult> {
-  const ai = getGenAIClient();
+export async function callModelText(
+  opts: ModelCallOptions
+): Promise<ModelTextResult> {
+  const ai = getProviderClient();
   const chain = MODEL_CHAINS[opts.tier || "standard"];
   const startedAt = Date.now();
 
   const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
   if (opts.history && opts.history.length > 0) {
-    for (const turn of opts.history.slice(-8)) {
+    for (const turn of opts.history.slice(-10)) {
       if (!turn.text?.trim()) continue;
       contents.push({
         role: turn.role,
@@ -120,7 +120,7 @@ export async function callGeminiText(
 
       const usage = (response as any).usageMetadata || {};
       return {
-        text: sanitizeGeminiMathMarkdown(rawText),
+        text: sanitizeMathMarkdown(rawText),
         modelUsed: modelName,
         inputTokens: Number(usage.promptTokenCount || 0),
         outputTokens: Number(usage.candidatesTokenCount || 0),
@@ -128,19 +128,34 @@ export async function callGeminiText(
       };
     } catch (err: any) {
       lastError = err;
-      console.warn(`[GeminiClient] Model ${modelName} failed:`, err?.message || err);
+      console.warn(`[ModelGateway] Model ${modelName} failed:`, err?.message || err);
     }
   }
 
-  throw lastError || new Error("All Gemini models in fallback chain failed.");
+  throw lastError || new Error("All models in fallback chain failed.");
 }
 
-export async function callGeminiJson<T = any>(
-  opts: GeminiCallOptions
-): Promise<GeminiJsonResult<T>> {
-  const ai = getGenAIClient();
+export async function callModelJson<T = any>(
+  opts: ModelCallOptions
+): Promise<ModelJsonResult<T>> {
+  const ai = getProviderClient();
   const chain = MODEL_CHAINS[opts.tier || "fast"];
   const startedAt = Date.now();
+
+  const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+  if (opts.history && opts.history.length > 0) {
+    for (const turn of opts.history.slice(-10)) {
+      if (!turn.text?.trim()) continue;
+      contents.push({
+        role: turn.role,
+        parts: [{ text: turn.text }],
+      });
+    }
+  }
+  contents.push({
+    role: "user",
+    parts: [{ text: opts.prompt }],
+  });
 
   let lastError: unknown = null;
 
@@ -148,7 +163,7 @@ export async function callGeminiJson<T = any>(
     try {
       const response = await ai.models.generateContent({
         model: modelName,
-        contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
+        contents,
         config: {
           systemInstruction: opts.systemInstruction || undefined,
           responseMimeType: "application/json",
@@ -189,9 +204,9 @@ export async function callGeminiJson<T = any>(
       };
     } catch (err: any) {
       lastError = err;
-      console.warn(`[GeminiClient JSON] Model ${modelName} failed:`, err?.message || err);
+      console.warn(`[ModelGateway JSON] Model ${modelName} failed:`, err?.message || err);
     }
   }
 
-  throw lastError || new Error("All Gemini JSON models in fallback chain failed.");
+  throw lastError || new Error("All JSON models in fallback chain failed.");
 }

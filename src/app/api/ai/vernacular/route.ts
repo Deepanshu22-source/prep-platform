@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { callGeminiJson } from "@/lib/ai/geminiClient";
+import { callModelJson } from "@/lib/ai/modelGateway";
 import {
   buildLanguageRule,
   getLanguageConfig,
@@ -146,7 +146,7 @@ Return strict JSON:
   ]
 }`;
 
-      const result = await callGeminiJson<{
+      const result = await callModelJson<{
         questionText: string;
         options: Array<{ label: string; text: string }>;
       }>({
@@ -217,7 +217,7 @@ Return strict JSON:
   "spokenSummary": "..."
 }`;
 
-      const result = await callGeminiJson<{
+      const result = await callModelJson<{
         examTrick: string;
         stepByStep: string;
         concept: string;
@@ -299,7 +299,7 @@ Return strict JSON in ${language} (${langConfig.nativeName}):
   "spokenBrief": "Warm 3-sentence audio briefing in ${language} ready to be spoken aloud to the student"
 }`;
 
-    const noticeResult = await callGeminiJson<{
+    const noticeResult = await callModelJson<{
       headline: string;
       eligibilityAndScope: string;
       datesAndActionWindow: string;
