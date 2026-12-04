@@ -1900,7 +1900,10 @@ function TutorWorkspaceInner() {
                     }`}
                   >
                     <Icon className="w-3 h-3 shrink-0" />
-                    <span>{m.label}</span>
+                    <span className="sm:hidden">
+                      {m.id === "TEACH" ? "Doubt" : "Quiz"}
+                    </span>
+                    <span className="hidden sm:inline">{m.label}</span>
                   </button>
                 );
               })}
@@ -1935,10 +1938,7 @@ function TutorWorkspaceInner() {
                   {wakeStandby.standbyListening && (
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" />
                   )}
-                  <span>Wake</span>
-                  <span className="hidden xs:inline">
-                    {wakeWordEnabled ? "ON" : "OFF"}
-                  </span>
+                  <span>Wake {wakeWordEnabled ? "ON" : "OFF"}</span>
                 </button>
               )}
 
@@ -1953,7 +1953,8 @@ function TutorWorkspaceInner() {
                 }`}
               >
                 <Radio className="w-3 h-3 shrink-0" />
-                <span>2-Way Voice</span>
+                <span className="sm:hidden">2-Way</span>
+                <span className="hidden sm:inline">2-Way Voice</span>
                 <span>{liveVoiceLoop ? "ON" : "OFF"}</span>
               </button>
 

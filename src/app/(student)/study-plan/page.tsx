@@ -1228,7 +1228,9 @@ export default function StudyPlanPage() {
                         : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
                     }`}
                   >
-                    <span className="sm:hidden">{l.shortLabel}</span>
+                    <span className="sm:hidden">
+                      {l.id === "Hinglish" ? "Hing" : l.shortLabel}
+                    </span>
                     <span className="hidden sm:inline">{l.fullLabel}</span>
                   </button>
                 );
@@ -1302,9 +1304,10 @@ export default function StudyPlanPage() {
               <button
                 type="button"
                 onClick={() => setChatMode(false)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-[10.5px] sm:text-[11px] font-bold cursor-pointer shrink-0"
               >
-                <span>Schedule</span>
+                <span className="hidden sm:inline">Schedule</span>
+                <span className="sm:hidden">Plan</span>
                 <X className="w-3 h-3" />
               </button>
             )}
