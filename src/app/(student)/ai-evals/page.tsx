@@ -370,13 +370,13 @@ export default function AiEvalsObservatoryPage() {
             </div>
           </AppleCard>
 
-          {/* 4. Interactive 7-Language Math-to-Speech Audition Strip */}
+          {/* 4. Interactive 13-Language Math-to-Speech Audition Strip */}
           <AppleCard padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <Globe className="w-4 h-4 text-emerald-500" />
                 <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
-                  Live 7-Language Math-to-Speech Test Bench
+                  Live 13-Language Math-to-Speech Test Bench
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-zinc-400">
