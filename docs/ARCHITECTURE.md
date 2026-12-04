@@ -1,6 +1,6 @@
-# PrepPlatform — System Architecture
+# PrepPlatform — System Architecture (`v1.1.0`)
 
-PrepPlatform is a **Voice-First Vernacular AI Exam Copilot & Assessment Operating System** built with Next.js 16 (App Router), TypeScript, PostgreSQL (Supabase), and Prisma ORM — grounded in **262,559 official Indian PYQs across 39 competitive & board examinations**.
+PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Agent & Assessment Operating System** built with Next.js 16 (App Router, 61 routes), React 19, TypeScript, PostgreSQL (Supabase), and Prisma ORM — grounded in **262,559 official Indian PYQs across 39 competitive & board examinations**.
 
 ---
 
@@ -8,66 +8,62 @@ PrepPlatform is a **Voice-First Vernacular AI Exam Copilot & Assessment Operatin
 
 ```mermaid
 flowchart TB
-    subgraph Client["Mobile & Desktop Web / PWA (Next.js 16 + React 19)"]
-        VoiceUI["Hands-Free Voice UI<br/>(Web Audio VAD • Auto Silence Send)"]
-        TutorUI["Vernacular AI Tutor & Solutions<br/>(13 Bharat Languages + KaTeX)"]
-        CBT["TCS iON CBT Simulator &<br/>Apple Focus Practice Canvas"]
-        PlannerUI["7-Day Study Mentor &<br/>Cutoff Analytics"]
+    subgraph Client["Mobile (360px PWA) & Desktop Workspace"]
+        Wake["₹0 Wake-Word Standby<br/>(useWakeWordStandby.ts)"]
+        TwoWay["2-Way Web Audio VAD Engine<br/>(useTwoWayVoice.ts • 5s Auto-Sleep)"]
+        Bilingual["TCS iON Bilingual Paper Hook<br/>(useBilingualPaper.ts + Next-Q Prefetch)"]
+        Surfaces["Tutor • Study Mentor • Practice<br/>Analytics • Citizen Notice Copilot"]
     end
 
-    subgraph API["Next.js Serverless & Edge Layer (Vercel bom1)"]
-        FastRouter["Deterministic Intent Router<br/>(tutorAgent.ts • 0ms Fast-Path)"]
-        IndicNLP["Indic NLP & Math-to-Speech<br/>(indicLanguages.ts • mathToSpeech.ts)"]
-        SpeechAPI["Hybrid Speech Engine<br/>(/api/ai/speech/stt & /tts + LRU Cache)"]
-        PlannerEngine["Zero-LLM Study Scheduler<br/>(conversationalMentorFlow + studyPlannerEngine)"]
-        AnalyticsEngine["Official Cutoff & Pacing Engine<br/>(deepAnalyticsEngine + examBenchmarks)"]
-        QuotaGuard["Rolling 24h Usage & Auth Guard<br/>(usageGuard.ts + middleware.ts)"]
+    subgraph API["Next.js 16 Serverless Layer (Vercel Mumbai bom1)"]
+        IndicNLP["13-Language Indic NLP & Math-to-Speech<br/>(indicLanguages.ts • mathToSpeech.ts)"]
+        Gateway["Vendor-Agnostic Model Gateway<br/>(modelGateway.ts)"]
+        SpeechRoutes["3-Tier Speech Cascade<br/>(/api/ai/speech/stt & /tts + 60-Item LRU)"]
+        AgentRoutes["Agent & Mentor Endpoints<br/>(/tutor • /study-plan/chat • /voice-turn)"]
+        VernacularRoute["On-Demand Vernacular Engine<br/>(/api/ai/vernacular + 120-Item LRU)"]
+        QuotaGuard["Rolling 24h Quota & Fail-Closed Auth<br/>(usageGuard.ts • auth.ts)"]
     end
 
-    subgraph Data["Knowledge Graph & Persistence (PostgreSQL)"]
+    subgraph Data["PostgreSQL Knowledge Graph (Supabase • <420 MB / 500 MB)"]
         PYQ["262,559 Official PYQs<br/>(39 Exams • Subject • Chapter • Shift)"]
         SolCache["Generate-Once Solution & Hint Cache<br/>(Question.aiExplanation JSON)"]
-        Telemetry["Attempt, Question Telemetry,<br/>Bookmarks & StudyPlan Tasks"]
-        Sentinel["Live Govt Exam Updates<br/>(ExamUpdate • Cutoffs • Roll Check)"]
+        Telemetry["Attempts, Question Pacing,<br/>Bookmarks & StudyPlan Tasks"]
+        Sentinel["Live Govt Circulars<br/>(ExamUpdate • Cutoffs • Roll Check)"]
     end
 
-    subgraph Providers["Model-Agnostic AI & Speech Providers"]
-        Gemini["Gemini Flash / Flash-Lite<br/>(Grounded PYQ Synthesis)"]
-        Sarvam["Sarvam Saaras STT / Bulbul TTS<br/>(+ ₹0 Browser Web Speech Fallback)"]
+    subgraph Providers["Model-Agnostic Speech & AI Providers"]
+        Sarvam["Sarvam AI (Saaras v4 STT + Bulbul v3 TTS)"]
+        Models["Tiered Fast / Standard Reasoning & Neural Audio Fallback"]
+        WebSpeech["₹0 On-Device Browser Speech Fallback"]
     end
 
-    VoiceUI --> SpeechAPI
-    TutorUI --> FastRouter
-    CBT --> AnalyticsEngine
-    PlannerUI --> PlannerEngine
-
-    FastRouter --> IndicNLP
-    FastRouter --> QuotaGuard
-    FastRouter --> PYQ
-    FastRouter --> Gemini
-    SpeechAPI --> IndicNLP
-    SpeechAPI --> Sarvam
-
-    PlannerEngine --> Telemetry
-    PlannerEngine --> PYQ
-    AnalyticsEngine --> Telemetry
-    CBT --> SolCache
+    Wake --> TwoWay --> Surfaces
+    Bilingual --> Surfaces
+    Surfaces --> SpeechRoutes & AgentRoutes & VernacularRoute
+    SpeechRoutes --> IndicNLP --> Sarvam
+    SpeechRoutes -.-> Models & WebSpeech
+    AgentRoutes & VernacularRoute --> QuotaGuard --> Gateway --> Models
+    AgentRoutes --> PYQ & Telemetry & Sentinel & SolCache
 ```
 
 ---
 
 ## 2. Core Engineering Subsystems
 
-1. **Structured Syllabus + Indic-Lexical RAG (`src/lib/ai/pyqSearch.ts`, `src/lib/ai/tutorAgent.ts`):**
-   - Maps Devanagari, Bengali, Tamil, Marathi, Bhojpuri, and Hinglish academic terms (*लाभ-हानि → Profit & Loss*, *त्रिकोणमिति → Trigonometry*) directly to canonical syllabus chapters at `0ms`, retrieving verified PYQs and official answer keys without vector-embedding overhead or cross-exam hallucination.
-2. **Hands-Free Regional Speech-to-Speech (`src/lib/ai/speechClient.ts`, `src/lib/ai/mathToSpeech.ts`):**
-   - Web Audio RMS Voice Activity Detection (~1.35s silence auto-submit), 2-layer spoken language & explicit switch-intent detection, LaTeX-safe first-sentence TTS pipelining, localized math verbalization (`\frac{3}{4}` → *"तीन बटा चार"*), and automatic ₹0 on-device OS speech fallback.
-3. **Generate-Once, Serve-Forever Economics (`src/actions/autoExplanation.ts`, `src/lib/ai/studyPlannerEngine.ts`):**
-   - First-time AI solutions and hints are permanently cached in `Question.aiExplanation` so subsequent students receive instant `0ms` derivations at `₹0` API cost.
-   - The 7-step diagnostic mentor interview and 7-day block scheduler run deterministically in TypeScript + SQL (`0` LLM calls required).
-4. **Dual Exam Workspaces (`src/app/(student)/exam/page.tsx`, `src/components/exam/ApplePracticeWorkspace.tsx`):**
-   - **Full Shift Simulation:** Authentic TCS iON / NTA CBT palette, section tabs, official negative marking (`+4/-1`, `+2/-0.5`, `+2.5/-0.83`), and `00:00` countdown auto-submission.
-   - **Daily Chapter Practice:** Distraction-free progressive disclosure, board subjective step-rubric self-evaluation, and session-scoped DB sync.
+1. **Vendor-Agnostic Model Gateway (`src/lib/ai/modelGateway.ts`):**
+   - Decouples all product features (`tutorAgent.ts`, `studyPlannerEngine.ts`, `pyqSearch.ts`, `vernacular/route.ts`, `voice-turn/route.ts`) from underlying model vendor SDKs with automatic multi-model fallback chains and inline LaTeX boundary sanitization.
+2. **Universal 2-Way Vernacular Speech & Wake-Word Standby (`src/lib/ai/useTwoWayVoice.ts`, `src/lib/ai/useWakeWordStandby.ts`):**
+   - **Sarvam HD Tier-1 Speech:** `Saaras v4` (`language_code: "unknown"` auto-detect) + `Bulbul v3` (`~1.7s` synthesis across 11 scheduled BCP-47 locales, plus Devanagari phonetic bridging for Purvanchal Bhojpuri), backed by neural 24kHz WAV and ₹0 browser fallbacks.
+   - **Guardrailed 2-Way VAD:** Auto-submits after `1.35s` of silence, supports instant barge-in, and auto-sleeps after `5.0s` of inactivity so open tabs consume `0` API credits.
+   - **₹0 Multilingual Wake Word:** Opt-in local `SpeechRecognition` standby matching *"Hello Teacher"*, *"Hey Tutor"*, *"Namaste Guruji"*, *"Pranam Sir"*, and native Indic greetings.
+3. **Zero-Storage 13-Language Bilingual Exam Engine (`src/lib/ai/useBilingualPaper.ts`, `src/app/api/ai/vernacular/route.ts`):**
+   - Renders `262,559` PYQs and solutions bilingually across 13 Bharat languages at `0 bytes` extra PostgreSQL footprint using a 120-entry server RAM LRU cache and background next-question prefetching, keeping Timed CBT Mocks strictly silent while providing inline 2-Way Voice Doubt in Chapter Practice.
+4. **Structured Syllabus + 13-Language Lexical RAG (`src/lib/ai/pyqSearch.ts`, `src/lib/ai/tutorAgent.ts`):**
+   - Maps regional exam vocabulary across Hindi, Bhojpuri, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Odia, Punjabi, and Hinglish directly to canonical syllabus chapters in `0ms`.
+5. **Telemetry-Aware Conversational Study Mentor (`src/app/api/ai/study-plan/chat/route.ts`, `src/lib/ai/studyPlannerEngine.ts`):**
+   - Opens autonomously with the student's real weak-chapter telemetry, extracts multiple constraints in natural speech/text, and builds closed-loop 7-day study schedules.
+6. **Citizen Exam Workflow Automation (`src/components/VernacularNoticeCopilot.tsx`):**
+   - Translates dense official government circulars (`ExamUpdate`) into structured regional eligibility, date windows, and citizen checklists with 2-way voice Q&A.
 
 ---
 
@@ -76,15 +72,16 @@ flowchart TB
 ```text
 prep-platform/
 ├── .github/workflows/ci.yml   # Automated Prisma & TypeScript CI gate
-├── docs/                      # System Architecture, Design System, Safety & Roadmap
-├── prisma/schema.prisma       # 22-table PostgreSQL schema
+├── SECURITY.md                # Public vulnerability disclosure & security controls
+├── docs/                      # Architecture, Design System, Production Safety & Roadmap
+├── prisma/schema.prisma       # 22-table RLS-protected PostgreSQL schema
 ├── public/                    # PWA manifest, service worker & static assets
-├── __tests__/                 # Unit & grading engine test suites
+├── __tests__/                 # Grading & sanitization test suites
 └── src/
     ├── actions/               # Server Actions (Exam, Library, Analytics, Bookmarks, ErrorLog)
-    ├── app/                   # Next.js 16 App Router (58 static & dynamic routes)
-    ├── components/            # Centralized UI primitives, Exam Hall & AI Widgets
+    ├── app/                   # Next.js 16 App Router (61 static & dynamic routes)
+    ├── components/            # UI primitives, Exam Hall, TwoWayVoiceSheet & Citizen Copilot
     ├── context/               # User, Guest UUID & Theme providers
-    ├── lib/                   # AI Tutor Agent, Indic NLP, Speech, Study Planner & Benchmarks
+    ├── lib/                   # Model Gateway, Indic NLP, 2-Way Voice, Bilingual Paper & Agent
     └── utils/                 # Supabase SSR clients & fail-closed Admin Auth
 ```

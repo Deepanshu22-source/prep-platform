@@ -1,14 +1,14 @@
-# PrepPlatform — Vernacular Agentic Exam & Citizen-Workflow Copilot for Bharat
+# PrepPlatform — Vernacular 2-Way Voice & Agentic Exam OS for Bharat
 
 [![Live Production](https://img.shields.io/badge/Live_App-prep--platform--gray.vercel.app-10B981?style=for-the-badge)](https://prep-platform-gray.vercel.app)
 [![CI Status](https://img.shields.io/github/actions/workflow/status/Deepanshu22-source/prep-platform/ci.yml?branch=main&style=for-the-badge&label=CI_Typecheck)](https://github.com/Deepanshu22-source/prep-platform/actions/workflows/ci.yml)
 [![Live AI Evals](https://img.shields.io/badge/Live_Telemetry-%2Fai--evals-0EA5E9?style=for-the-badge)](https://prep-platform-gray.vercel.app/ai-evals)
 [![Verified PYQs](https://img.shields.io/badge/Official_PYQs-2%2C62%2C559-F59E0B?style=for-the-badge)](https://prep-platform-gray.vercel.app/library)
-[![Languages](https://img.shields.io/badge/Vernacular_Voice-13_Bharat_Languages-8B5CF6?style=for-the-badge)](https://prep-platform-gray.vercel.app/tutor)
+[![Languages](https://img.shields.io/badge/2--Way_Voice-13_Bharat_Languages-8B5CF6?style=for-the-badge)](https://prep-platform-gray.vercel.app/tutor)
 
-**PrepPlatform** is an open-access, mobile-first (`360px` PWA + unified desktop workspace) **Agentic AI Education & Citizen-Workflow Platform** built for India's 6+ crore competitive and board exam aspirants across **SSC, Railways (RRB), Banking (IBPS/SBI), UPSC/NDA, JEE Main, NEET UG, and CBSE/ICSE**.
+**PrepPlatform** is an open-access, mobile-first (`360px` PWA + unified desktop workspace) **Voice-First Vernacular AI Education & Citizen-Workflow Operating System** built for India's 6+ crore competitive and board exam aspirants across **SSC, Railways (RRB), Banking (IBPS/SBI), UPSC/NDA, JEE Main, NEET UG, and CBSE/ICSE**.
 
-Unlike generic English-first chatbots that hallucinate answers in negative-marking exams, PrepPlatform combines **auto-detecting vernacular speech-to-speech tutoring**, a **bounded 5-tool self-correcting agent** grounded in **2,62,559 verified official Previous Year Questions (PYQs)**, and **proactive government exam workflow automation**—at `₹0` cost to students.
+Unlike generic English-first chatbots that hallucinate answers in negative-marking exams, PrepPlatform combines **hands-free 2-way vernacular speech-to-speech agents** (powered by **Sarvam AI `Saaras v4` + `Bulbul v3`** with neural & local fallbacks), **on-device wake-word activation** (*"Hello Teacher" / "Namaste Guruji"*), **13-language TCS iON bilingual exam papers** across **2,62,559 verified official PYQs**, and **proactive government circular automation**—at `₹0` cost to students.
 
 ---
 
@@ -16,12 +16,13 @@ Unlike generic English-first chatbots that hallucinate answers in negative-marki
 
 | Surface | Live URL | What to Inspect |
 | :--- | :--- | :--- |
-| **Unified Dashboard** | [prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) | Daily target focus card, 1-tap `Listen Brief` vernacular voice coach, instant exam switcher (39 populated exams) |
-| **Voice & PYQ Agent (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | Tap `🎙️` & speak in any of **13 Bharat languages & dialects** (live word preview, auto-detects language, auto-submits on speech pause, & speaks back in Neural HD); bilingual PYQ quizzes |
-| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Real-time PostgreSQL KPIs (`2,62,559` PYQs, grounding %, avg latency ms, `₹` unit cost/turn) + 13-language Neural Math-to-Speech test bench |
-| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Live official admit cards, exam dates, answer keys, **13-Language Citizen Notice Copilot + Audio Briefing**, & roll-number PDF checker |
-| **Adaptive Planner (`/study-plan`)** | [prep-platform-gray.vercel.app/study-plan](https://prep-platform-gray.vercel.app/study-plan) | 1-by-1 conversational mentor + `Official Exam Countdown Mode` (`?replan=1&workflow=1`) with auto-completing daily blocks |
-| **Pacing & Score Analytics** | [prep-platform-gray.vercel.app/analytics](https://prep-platform-gray.vercel.app/analytics) | Deterministic SQL Pacing Quadrant (`Rushed <=10s` vs `Overtime Traps`) + cached AI Performance Analyst |
+| **Unified Dashboard** | [prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) | Daily target focus card, 13-language `Listen Brief` voice coach, instant exam switcher (39 populated exams) |
+| **2-Way Voice & PYQ Agent (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | Hands-free **2-Way Voice** (`1.35s` VAD auto-send + `5s` idle auto-sleep) + opt-in **`Wake ON`** (*"Hello Teacher" / "Namaste Guruji"*); 13 Bharat languages; bilingual playable PYQ quizzes |
+| **Conversational Study Mentor (`/study-plan`)** | [prep-platform-gray.vercel.app/study-plan](https://prep-platform-gray.vercel.app/study-plan) | Borderless telemetry-aware AI Mentor with multi-slot natural understanding, 2-way voice + wake word, & closed-loop 7-day block tracking |
+| **Bilingual Exam & Practice (`/library`)** | [prep-platform-gray.vercel.app/library](https://prep-platform-gray.vercel.app/library) | **13-Language TCS iON Bilingual Paper Switcher** (with background next-question prefetching), inline **2-Way Voice Doubt Sheet** in Practice, & silent exam-hall discipline in Timed CBT Mocks |
+| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Live `SARVAM HD` stack telemetry (`2,62,559` PYQs, grounding %, avg latency ms, `₹` unit cost/turn) + **13-Language Math-to-Speech Test Bench** |
+| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Official circulars with **13-Language Citizen Notice Copilot**, HD audio briefing, **2-Way Voice Q&A**, & roll-number PDF checker |
+| **Pacing & Score Analytics (`/analytics`)** | [prep-platform-gray.vercel.app/analytics](https://prep-platform-gray.vercel.app/analytics) | SQL Pacing Quadrant + AI Performance Analyst with 13-language voice briefing & **2-Way Voice Score Coach** |
 
 ---
 
@@ -30,43 +31,40 @@ Unlike generic English-first chatbots that hallucinate answers in negative-marki
 ```mermaid
 flowchart TB
     subgraph Client["Unified Client PWA (360px Mobile & Centered Desktop)"]
-        VAD["Web Audio VAD (1.35s Silence Auto-Stop + Live Equalizer)"]
-        TutorUI["/tutor Voice & Generative UI Workspace"]
-        DashBrief["/dashboard 1-Tap Vernacular Voice Brief"]
+        Wake["₹0 On-Device Wake-Word Standby ('Hello Teacher' / 'Namaste Guruji')"]
+        VAD["2-Way Web Audio VAD (1.35s Auto-Send • Barge-In • 5s Idle Auto-Sleep)"]
+        Workspaces["/tutor • /study-plan • /exam (Bilingual + Voice Doubt) • /analytics • /updates"]
         EvalsUI["/ai-evals Real-Time Judge Observatory"]
     end
 
-    subgraph Server["Next.js 16 App Router API Layer (Mumbai bom1)"]
-        LangDetect["2-Layer Auto Language & Intent Detector (13 Bharat Languages)"]
-        STT["POST /api/ai/speech/stt"]
-        Agent["POST /api/ai/tutor (Bounded 5-Tool Agent)"]
-        VernacularAPI["POST /api/ai/vernacular (Solutions • PYQ Quiz • Citizen Notices)"]
-        M2S["mathToSpeech.ts (KaTeX -> Indic Spoken Summary <=460 chars)"]
-        TTS["POST /api/ai/speech/tts + 60-Item RAM LRU Cache"]
+    subgraph Server["Next.js 16 Serverless Layer (Vercel Mumbai bom1)"]
+        LangDetect["2-Layer Auto Language & Dialect Detector (13 Bharat Languages)"]
+        Gateway["Model-Agnostic Gateway (modelGateway.ts)"]
+        Agent["Bounded 5-Tool PYQ Agent + Live Study Mentor + Voice Turn API"]
+        VernacularAPI["POST /api/ai/vernacular (120-Item LRU • Solutions • Bilingual PYQs • Notices)"]
+        SpeechAPI["POST /api/ai/speech/stt & /tts + mathToSpeech.ts + 60-Item Audio LRU"]
     end
 
-    subgraph AI["Speech & Model Providers (Hybrid Zero-Downtime)"]
-        Sarvam["Sarvam AI (Saaras v4 Auto-STT + Bulbul Neural Indic TTS)"]
-        Gemini["Gemini 3.5 Flash-Lite (Planner) + 3.8 Flash (Educator)"]
-        LocalFallback["Browser Web Speech / Multimodal Fallback (₹0)"]
+    subgraph Providers["3-Tier Speech & Reasoning Cascade (Zero-Downtime)"]
+        Sarvam["Tier 1 Speech: Sarvam AI (Saaras v4 Auto-STT + Bulbul v3 Neural TTS)"]
+        NeuralFallback["Tier 2 Speech & Reasoning: Multimodal Frontier & Flash-Lite Models"]
+        LocalFallback["Tier 3 Saver: On-Device Browser Web Speech (₹0)"]
     end
 
-    subgraph DB["Supabase PostgreSQL (22 RLS-Protected Tables)"]
-        PYQs["2,62,559 Official PYQs + Verified Answer Keys"]
-        Telemetry["Student Attempts, Pacing & Revision Bookmarks"]
-        Circulars["ExamUpdate (Live Govt Admit Cards & Schedules)"]
-        Audit["AiUsageLog + AiMessage Feedback"]
+    subgraph DB["Supabase PostgreSQL (22 RLS-Protected Tables • <420 MB)"]
+        PYQs["2,62,559 Official PYQs + Verified Answer Keys (39 Exams)"]
+        Telemetry["Attempts, Question Pacing, Revision Vault & 7-Day StudyPlan Tasks"]
+        Circulars["ExamUpdate (Official Govt Notices, Cutoffs & Roll Check)"]
+        Audit["AiUsageLog + AiMessage Grounding & Feedback"]
     end
 
-    VAD --> TutorUI -->|"Audio Blob"| STT
-    STT --> Sarvam
-    STT -.->|"Auto-Fallback"| Gemini
-    STT --> LangDetect --> Agent
-    Agent --> Gemini
+    Wake --> VAD --> Workspaces
+    Workspaces --> SpeechAPI & Agent & VernacularAPI
+    SpeechAPI --> Sarvam
+    SpeechAPI -.->|"Auto-Fallback"| NeuralFallback
+    SpeechAPI -.->|"Saver Mode"| LocalFallback
+    Agent & VernacularAPI --> LangDetect --> Gateway --> NeuralFallback
     Agent --> PYQs & Telemetry & Circulars & Audit
-    TutorUI & DashBrief -->|"Pipelined Sentences"| TTS
-    TTS --> M2S --> Sarvam
-    TTS -.->|"No Key / Saver Mode"| LocalFallback
     EvalsUI --> Audit & PYQs & Circulars
 ```
 
@@ -74,33 +72,30 @@ flowchart TB
 
 ## Core Capabilities
 
-### 1. Platform-Wide Vernacular Speech-to-Speech (`13 Bharat Languages & Regional Dialects`)
+### 1. Universal 2-Way Vernacular Voice & Wake-Word Standby (`13 Bharat Languages`)
 Supports `English`, `हिंदी`, `Hinglish`, `भोजपुरी (Purvanchal)`, `मराठी`, `বাংলা`, `தமிழ்`, `తెలుగు`, `ગુજરાતી`, `ಕನ್ನಡ`, `മലയാളം`, `ଓଡ଼ିଆ`, and `ਪੰਜਾਬੀ`:
-- **3-Tier Neural Audio TTS Cascade:** `Sarvam Bulbul` → `Gemini 2.5 Flash Native Neural Audio (24kHz WAV)` → `Web Speech` so every regional script speaks with warm neural prosody out of the box.
-- **Zero-Click Voice Turn-Taking + Live Preview:** Web Audio `AnalyserNode` Voice Activity Detection (VAD) streams live spoken words while listening and **automatically submits after ~1.35s of silence**—no manual Stop or Enter key needed.
-- **Platform-Wide Vernacular Reach:** Beyond `/tutor`, students get **1-tap 13-language solution explainers + audio** across Practice, Results, and Revision (`UnifiedSolutionView`), **bilingual `EN ⇄ Vernacular` PYQ quiz cards** (`AgentWidgets`), and a **13-Language Citizen Notice Copilot** on `/updates/[id]`.
-- **Localized Math-to-Speech (`src/lib/ai/mathToSpeech.ts`):** Deterministically converts LaTeX (`\frac{a}{b}`, `x^2`, `\sqrt{x}`, `\%`, `\rightarrow`) into natural spoken Indic phrasing across all 13 languages with parallel first-sentence TTS pipelining.
+- **Live `Sarvam HD` 3-Tier Cascade:** `Sarvam Bulbul v3` (`~1.7s` native Indian prosody) → `Neural 24kHz WAV Audio` → `₹0 Web Speech`, paired with `Sarvam Saaras v4` auto-language STT.
+- **Continuous 2-Way Turn-Taking + 5s Auto-Sleep Guardrail (`src/lib/ai/useTwoWayVoice.ts`):** Speak naturally, pause `1.35s` to auto-send, hear the spoken reply, and continue hands-free (`420ms` mic re-open + instant barge-in), automatically parking to `Idle` after `5s` of silence so idle tabs never waste credits.
+- **Opt-In Multilingual Wake Word (`src/lib/ai/useWakeWordStandby.ts`):** Toggle `Wake ON` at `₹0` API standby cost and say *"Hello Teacher"*, *"Hey Tutor"*, *"Namaste Guruji"*, *"Pranam Sir"*, or *"Vanakkam Sir"*—either standalone or in one continuous breath with your doubt.
+- **Devanagari Phonetic Dialect Bridging for Bhojpuri:** Preserves authentic Purvanchal Bhojpuri grammar and vocabulary (`बा`, `बानी`, `रउआ`, `देखीं`, `बुझाईं`) on STT/LLM and synthesizes naturally over `hi-IN` neural prosody.
 
-### 2. Bounded 5-Tool Agentic Core with Glass-Box Trace (`src/lib/ai/tutorAgent.ts`)
-Stage 1 (`gemini-3.5-flash-lite`) plans 1–3 parallel tool calls, Stage 2 executes with **autonomous self-correction** if narrow filters return `0` matches, and Stage 3 (`gemini-3.8-flash`) synthesizes strictly against verified official answer keys:
-1. `search_pyq_archive` — Cross-lingual PYQ retrieval enhanced with a 0ms **Indic Topic Synonym Map** (`चक्रवृद्धि ब्याज`, `शेकडेवारी`, `শতকরা`, `சதவீதம்`, `labh hani` → canonical syllabus chapters).
-2. `inspect_student_telemetry` — Deterministic SQL aggregation enforcing a `>= 3` question minimum-sample rule for weak chapters, rushed guesses (`<= 10s`), and overtime traps.
-3. `launch_inline_pyq_quiz` — Renders playable official MCQ cards directly inside chat (`InlinePyqQuizWidget`) that sync attempt telemetry back to PostgreSQL.
-4. `save_to_revision_vault` — Bookmarks tricky PYQs directly into the student's Revision Hub (`/revision?tab=saved`) with smart mistake tags.
-5. `check_official_exam_workflow` — Queries live government circulars (`ExamUpdate`) and renders an actionable `WorkflowBriefWidget` with verified portal links and 1-tap **Countdown Study-Plan Recalibration**.
+### 2. TCS iON 13-Language Bilingual Exam Mode & Inline Voice Doubt
+- **On-Demand Bilingual Papers (`src/lib/ai/useBilingualPaper.ts`):** Serves `2,62,559 × 13 = 34+ lakh` bilingual question variants at `0 MB` extra database storage using RAM LRU caching and silent next-question prefetching (`currentIndex + 1`).
+- **Exam-Hall Discipline:** Chapter Practice includes `🔊` read-aloud, 13-language step-by-step solution adaptation (`UnifiedSolutionView`), and an inline **2-Way Voice Doubt Sheet** (`TwoWayVoiceSheet`), while Timed Full Mock CBT simulations stay strictly silent with only the TCS iON `🌐 View In` paper switcher.
 
-### 3. Lean Bharat Unit Economics & Security Guardrails
-- **`~₹0.03 – ₹0.12` Average Cost per Student Turn:** Achieved via tiered `flash-lite` / `flash` routing, `₹0` client-side intent handoffs, `₹0` preloaded PYQ doubt contexts (`?questionId=`), a 460-character TTS summary cap, and an in-memory **50-entry RAM LRU audio cache** (`₹0` on replays).
-- **Zero Audio Persistence & Public-Repo Security:** Voice clips are processed ephemerally in memory (`0` audio bytes written to Supabase, preserving `< 500 MB` database footprint); Row-Level Security (RLS) protects all 22 tables; all API keys remain strictly server-side.
+### 3. Bounded 5-Tool PYQ Agent, Telemetry-Aware Study Mentor & Citizen Workflows
+- **5-Tool PYQ Agent (`src/lib/ai/tutorAgent.ts`):** Cross-lingual `search_pyq_archive` (13-language syllabus synonym map), `inspect_student_telemetry`, `launch_inline_pyq_quiz` (bilingual MCQ cards), `save_to_revision_vault`, and `check_official_exam_workflow`.
+- **Conversational AI Study Mentor (`/study-plan`):** Opens autonomously using real PostgreSQL attempt telemetry, extracts multiple prep constraints in a single natural message, and generates closed-loop 7-day schedules.
+- **Citizen Notice Copilot (`/updates/[id]`):** Converts dense official government PDFs/circulars into structured regional `Eligibility`, `Dates`, and `Action Checklists` with 2-way voice Q&A.
 
 ---
 
 ## Tech Stack
 
-- **Frontend & PWA:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, KaTeX, Framer Motion, Web Audio API
-- **AI & Vernacular Speech:** Sarvam AI (`Saaras v4` STT + `Bulbul` Neural TTS), Google Gemini (`@google/genai`), Browser Web Speech Fallback
-- **Database & Auth:** Supabase PostgreSQL, Prisma ORM, Supabase Auth + Isolated Guest UUID Continuity (`x-guest-uid`)
-- **Deployment:** Vercel (`bom1` Mumbai Region)
+- **Frontend & PWA:** Next.js 16 (App Router, 61 routes), React 19, TypeScript, Tailwind CSS v4, KaTeX, Framer Motion, Web Audio API
+- **AI & Vernacular Speech:** Model-Agnostic Gateway (`modelGateway.ts`), Sarvam AI (`Saaras v4` STT + `Bulbul v3` TTS), Neural Audio & Browser Web Speech Fallbacks
+- **Database & Security:** Supabase PostgreSQL (22 RLS-protected tables), Prisma ORM, Fail-Closed Admin Auth, Rolling 24h Quota Guards (`usageGuard.ts`)
+- **Deployment & CI/CD:** Vercel (`bom1` Mumbai Region) + GitHub Actions Typecheck & Schema Validation (`ci.yml`)
 
 ---
 
@@ -117,23 +112,18 @@ Stage 1 (`gemini-3.5-flash-lite`) plans 1–3 parallel tool calls, Stage 2 execu
    ```bash
    cp .env.example .env
    ```
-   Fill in your credentials in `.env`:
-   - `DATABASE_URL` & `DIRECT_URL` — Supabase PostgreSQL connection strings
-   - `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase project keys
-   - `GEMINI_API_KEY` — Google Gemini API key (powers bounded 5-tool agent & fallback STT)
-   - `SARVAM_API_KEY` — *(Optional for local dev; recommended for HD Indian neural voices)* Claim free credits at [dashboard.sarvam.ai](https://dashboard.sarvam.ai). Without it, the app automatically falls back to browser Web Speech + Gemini STT with zero errors.
+   Fill in `.env` (`DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `GEMINI_API_KEY`, and `SARVAM_API_KEY`).
 
 3. **Generate Prisma client & start dev server**
    ```bash
    npx prisma generate
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000).
 
 4. **Typecheck & production build**
    ```bash
    npx next typegen && npx tsc --noEmit
-   npm run build
+   npx next build --webpack
    ```
 
 ---
@@ -144,23 +134,33 @@ Stage 1 (`gemini-3.5-flash-lite`) plans 1–3 parallel tool calls, Stage 2 execu
 src/
 ├── app/
 │   ├── (student)/
-│   │   ├── dashboard/        # Unified Cupertino Focus Card + Daily Voice Brief
-│   │   ├── tutor/            # Auto-detect 7-language Voice & PYQ Agent workspace
-│   │   ├── study-plan/       # 1-by-1 Mentor + Official Exam Countdown Mode
-│   │   ├── library/          # 4-Mode PYQ Bank (Chapters, Full, Sectional, Custom)
-│   │   ├── revision/         # Auto-logged Mistakes, Saved Bookmarks & Flashcards
-│   │   ├── analytics/        # Pacing Quadrant & Cached AI Performance Analyst
-│   │   └── ai-evals/         # Live Judge Telemetry & 7-Language Math-to-Speech Bench
-│   ├── updates/              # Government Exam Sentinel & Roll-Number PDF Checker
+│   │   ├── dashboard/           # Unified Focus Card + 13-Language Daily Voice Brief
+│   │   ├── tutor/               # 2-Way Voice + Wake-Word + 5-Tool PYQ Agent workspace
+│   │   ├── study-plan/          # Telemetry-aware Conversational AI Mentor + 7-Day Schedule
+│   │   ├── exam/                # Silent TCS iON Bilingual CBT Simulator + Practice Canvas
+│   │   ├── library/             # 4-Mode PYQ Bank (Chapters, Full, Sectional, Custom)
+│   │   ├── revision/            # Auto-logged Mistakes, Saved Bookmarks & Bilingual Solutions
+│   │   ├── analytics/           # Pacing Quadrant + 2-Way Voice Performance Coach
+│   │   └── ai-evals/            # Live Sarvam HD Telemetry & 13-Language Math-to-Speech Bench
+│   ├── updates/                 # Govt Exam Sentinel, 13-Language Citizen Copilot & Roll Checker
 │   └── api/ai/
-│       ├── tutor/            # Bounded 5-tool agent endpoint
-│       ├── speech/stt/       # Sarvam Saaras v4 auto-detect STT + Gemini fallback
-│       ├── speech/tts/       # Sarvam Bulbul TTS + RAM LRU cache + local fallback
-│       └── evals/            # 60s-cached live PostgreSQL telemetry & INR cost API
+│       ├── tutor/               # Bounded 5-tool PYQ agent endpoint
+│       ├── study-plan/chat/     # Multi-slot stateful AI Study Mentor turn engine
+│       ├── vernacular/          # 120-item LRU translation/adaptation API (PYQs, Solutions, Notices)
+│       ├── voice-turn/          # Low-latency 2-way voice coaching turn API
+│       ├── speech/stt/ & tts/   # Sarvam Saaras v4 + Bulbul v3 + 3-tier neural/local cascade
+│       └── evals/               # Live PostgreSQL telemetry & INR unit-cost observatory
+├── components/
+│   ├── ai/TwoWayVoiceSheet.tsx  # Reusable 2-Way Hands-Free Voice Agent modal/drawer
+│   ├── exam/UnifiedSolutionView.tsx # 13-language solution adapter + HD voice reader
+│   └── VernacularNoticeCopilot.tsx  # 13-language Govt Circular explainer + 2-Way Voice Q&A
 └── lib/ai/
-    ├── indicLanguages.ts     # 7-language registry & 2-layer auto language detector
-    ├── mathToSpeech.ts       # Localized KaTeX/Markdown -> Indic speech preprocessor
-    ├── speechClient.ts       # Parallel first-sentence pipelined TTS audio player
-    ├── pyqSearch.ts          # Indic topic synonym map + indexed 262K PYQ retrieval
-    └── tutorAgent.ts         # 2-stage planner, parallel tools & self-correction loop
+    ├── modelGateway.ts          # Vendor-agnostic LLM text/JSON gateway & math sanitizer
+    ├── indicLanguages.ts        # 13-language registry, Bhojpuri rules & 2-layer detector
+    ├── mathToSpeech.ts          # Localized KaTeX -> 13-language spoken math preprocessor
+    ├── useTwoWayVoice.ts        # Web Audio VAD (1.35s auto-send, barge-in, 5s auto-sleep)
+    ├── useWakeWordStandby.ts    # ₹0 on-device multilingual wake-word standby hook
+    ├── useBilingualPaper.ts     # On-demand bilingual paper state + next-question prefetcher
+    ├── pyqSearch.ts             # 13-language syllabus synonym map + 262K PYQ retrieval
+    └── tutorAgent.ts            # Fast-router, parallel tools & self-correction loop
 ```
