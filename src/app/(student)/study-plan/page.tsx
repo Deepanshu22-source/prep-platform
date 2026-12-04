@@ -44,6 +44,7 @@ import {
   stopActiveSpeech,
   type SpeechProviderType,
 } from "@/lib/ai/speechClient";
+import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
 import {
   createInitialMentorDraft,
   finalizeDraftToIntake,
@@ -306,6 +307,7 @@ export default function StudyPlanPage() {
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [twoWayLoop, setTwoWayLoop] = useState(true);
   const twoWayLoopRef = useRef(true);
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
   const [liveVoicePreview, setLiveVoicePreview] = useState("");
@@ -1067,6 +1069,32 @@ export default function StudyPlanPage() {
     }
   };
 
+  const wakeStandby = useWakeWordStandby({
+    enabled: wakeWordEnabled && (chatMode || !plan),
+    suspended:
+      mentorThinking ||
+      generatingPlan ||
+      voiceState !== "idle" ||
+      Boolean(speakingMsgId),
+    language,
+    onWakeOpenMic: () => {
+      handleStartVoice();
+    },
+    onWakeWithDirectQuery: (spokenQuestion) => {
+      const detected = detectTargetLanguageFromUtterance({
+        text: spokenQuestion,
+        currentLanguage: languageRef.current,
+      });
+      if (detected.autoSwitched) {
+        syncLanguage(detected.language);
+      }
+      sendUserTurn(spokenQuestion, true);
+    },
+    onUnsupported: () => {
+      setWakeWordEnabled(false);
+    },
+  });
+
   const handleSelectLanguage = (nextLang: TutorLanguage) => {
     setDialectMenuOpen(false);
     const prevLang = languageRef.current;
@@ -1450,29 +1478,49 @@ export default function StudyPlanPage() {
                   ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setTwoWayLoop((prev) => {
-                    const next = !prev;
-                    twoWayLoopRef.current = next;
-                    if (!next) {
-                      stopActiveSpeech();
-                      setSpeakingMsgId(null);
-                    }
-                    return next;
-                  });
-                }}
-                title="Hands-free 2-way voice interview (auto-sleeps after 5s silence)"
-                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
-                  twoWayLoop
-                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
-                    : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
-                }`}
-              >
-                <Radio className="w-3 h-3 shrink-0" />
-                <span>2-Way {twoWayLoop ? "ON" : "OFF"}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {wakeStandby.supported && (
+                  <button
+                    type="button"
+                    onClick={() => setWakeWordEnabled((p) => !p)}
+                    title='Hands-free wake phrase ("Hello Teacher" / "Hey Mentor" / "Namaste Guruji")'
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                      wakeWordEnabled
+                        ? "bg-amber-500/15 border-amber-500/45 text-amber-700 dark:text-amber-300"
+                        : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
+                    }`}
+                  >
+                    {wakeStandby.standbyListening && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" />
+                    )}
+                    <span>Wake {wakeWordEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTwoWayLoop((prev) => {
+                      const next = !prev;
+                      twoWayLoopRef.current = next;
+                      if (!next) {
+                        stopActiveSpeech();
+                        setSpeakingMsgId(null);
+                      }
+                      return next;
+                    });
+                  }}
+                  title="Hands-free 2-way voice interview (auto-sleeps after 5s silence)"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
+                    twoWayLoop
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                      : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
+                  }`}
+                >
+                  <Radio className="w-3 h-3 shrink-0" />
+                  <span>2-Way {twoWayLoop ? "ON" : "OFF"}</span>
+                </button>
+              </div>
             </div>
 
             {voiceState === "recording" ? (

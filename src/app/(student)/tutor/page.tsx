@@ -55,6 +55,7 @@ import {
   type SpeechProviderType,
   type VoiceEngineMode,
 } from "@/lib/ai/speechClient";
+import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
@@ -161,6 +162,7 @@ function TutorWorkspaceInner() {
   const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
   const [liveVoiceLoop, setLiveVoiceLoop] = useState(true);
   const liveVoiceLoopRef = useRef(true);
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
 
   const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -1057,6 +1059,36 @@ function TutorWorkspaceInner() {
     }
   };
 
+  const wakeStandby = useWakeWordStandby({
+    enabled: wakeWordEnabled,
+    suspended:
+      sending || voiceState !== "idle" || Boolean(speakingMsgId) || historyOpen,
+    language,
+    onWakeOpenMic: () => {
+      handleStartVoiceRecording();
+    },
+    onWakeWithDirectQuery: (spokenQuestion) => {
+      const detected = detectTargetLanguageFromUtterance({
+        text: spokenQuestion,
+        currentLanguage: languageRef.current,
+      });
+      if (detected.autoSwitched) {
+        syncLanguageState(detected.language, true);
+      }
+      sendTutorQuery({
+        text: spokenQuestion,
+        overrideLanguage: detected.language,
+        fromVoice: true,
+      });
+    },
+    onUnsupported: () => {
+      setWakeWordEnabled(false);
+      setErrorMsg(
+        "Wake-word standby requires Chrome, Edge, or Safari with SpeechRecognition support."
+      );
+    },
+  });
+
   const handleFinishVoiceRecording = () => {
     cancelRecordingRef.current = false;
     if (speechRecognitionRef.current) {
@@ -1889,6 +1921,27 @@ function TutorWorkspaceInner() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {wakeStandby.supported && (
+                <button
+                  type="button"
+                  onClick={() => setWakeWordEnabled((p) => !p)}
+                  title='Hands-free wake phrase ("Hello Teacher" / "Hey Tutor" / "Namaste Guruji") — ₹0 standby'
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
+                    wakeWordEnabled
+                      ? "bg-amber-500/15 border-amber-500/45 text-amber-800 dark:text-amber-300"
+                      : "bg-zinc-50 dark:bg-white/[0.04] border-zinc-200/80 dark:border-white/[0.08] text-zinc-500 dark:text-zinc-400"
+                  }`}
+                >
+                  {wakeStandby.standbyListening && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" />
+                  )}
+                  <span>Wake</span>
+                  <span className="hidden xs:inline">
+                    {wakeWordEnabled ? "ON" : "OFF"}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleToggleLiveVoiceLoop}
@@ -1980,6 +2033,8 @@ function TutorWorkspaceInner() {
                 placeholder={
                   pinnedQuestion
                     ? "Ask your specific doubt on this PYQ..."
+                    : wakeWordEnabled
+                    ? 'Say "Hello Teacher" / "Namaste Guruji" or type...'
                     : activeLangConfig.placeholder
                 }
                 className="flex-1 min-w-0 bg-transparent resize-none max-h-28 py-1 text-[14px] sm:text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
