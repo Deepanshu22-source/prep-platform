@@ -9,49 +9,60 @@ export interface AdminAuthResult {
 /**
  * Verifies whether the calling request has an active, authenticated administrator session.
  */
+function getAdminEmailSet(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
 export async function verifyAdminSession(): Promise<AdminAuthResult> {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error } = await supabase.auth.getUser();
+    const adminEmails = getAdminEmailSet();
 
-    if (error || !user) {
-      // In development testing environments when STRICT_ADMIN_AUTH is not enabled
-      if (process.env.NODE_ENV !== "production" && !process.env.STRICT_ADMIN_AUTH) {
-        return { 
-          isAdmin: true, 
-          user: { id: "dev-admin-id", email: "admin@prepplatform.in" } 
-        };
-      }
-      return { 
-        isAdmin: false, 
-        error: "Unauthorized: Active administrator session required." 
+    // Fail closed if no admin emails are configured
+    if (adminEmails.size === 0) {
+      console.error("Security misconfiguration: ADMIN_EMAILS is not set.");
+      return {
+        isAdmin: false,
+        error: "Forbidden: Administrator access is not configured.",
       };
     }
 
-    const adminEmails = process.env.ADMIN_EMAILS
-      ? process.env.ADMIN_EMAILS.split(",").map((e: string) => e.trim().toLowerCase()).filter(Boolean)
-      : process.env.ADMIN_EMAIL
-      ? [process.env.ADMIN_EMAIL.trim().toLowerCase()]
-      : ["deepanshu22025@gmail.com"];
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
 
-    const email = user.email?.toLowerCase();
-    if (!email || !adminEmails.includes(email)) {
-      return { 
-        isAdmin: false, 
-        error: "Forbidden: Account lacks administrator privileges." 
+    if (error || !user) {
+      return {
+        isAdmin: false,
+        error: "Unauthorized: Active administrator session required.",
+      };
+    }
+
+    const email = user.email?.trim().toLowerCase();
+
+    // Ensure the email exists, is verified, and is in the allowlist
+    if (!email || !user.email_confirmed_at || !adminEmails.has(email)) {
+      return {
+        isAdmin: false,
+        error: "Forbidden: Account lacks administrator privileges.",
       };
     }
 
     return { isAdmin: true, user };
   } catch (err: unknown) {
-    if (process.env.NODE_ENV !== "production" && !process.env.STRICT_ADMIN_AUTH) {
-      return { 
-        isAdmin: true, 
-        user: { id: "dev-admin-id", email: "admin@prepplatform.in" } 
-      };
-    }
-    const msg = err instanceof Error ? err.message : String(err);
-    return { isAdmin: false, error: `Authentication failed: ${msg}` };
+    // Log internally, never leak raw error messages to the client
+    console.error("verifyAdminSession error:", err);
+    return {
+      isAdmin: false,
+      error: "Authentication failed.",
+    };
   }
 }
 
