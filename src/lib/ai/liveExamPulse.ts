@@ -157,11 +157,20 @@ export function extractAnyIndianExamTopic(
     [/\b(cbse\s*class\s*10|cbse\s*class\s*12|cbse\s*board)\b|सीबीएसई/i, "CBSE Board Exam"],
   ];
 
+  const matchedTopics: string[] = [];
   for (const [rx, canonical] of broadExamPatterns) {
-    if (rx.test(m)) return canonical;
+    if (rx.test(m) && !matchedTopics.includes(canonical)) {
+      matchedTopics.push(canonical);
+    }
   }
 
-  return (fallbackExam || "SSC CGL").replace(/\(.*?\)/g, "").trim();
+  if (matchedTopics.length > 0) {
+    return matchedTopics.slice(0, 2).join(" & ");
+  }
+
+  return fallbackExam
+    ? fallbackExam.replace(/\(.*?\)/g, "").trim()
+    : "";
 }
 
 /**
@@ -180,8 +189,17 @@ export async function fetchLiveExamPulseRss(
     return hit.items;
   }
 
-  const qGov = `${cleanTopic} (site:gov.in OR site:nic.in OR site:nta.ac.in OR site:ibps.in OR site:sbi.co.in)`;
-  const qNews = `"${cleanTopic}" (notification OR "admit card" OR "exam date" OR result OR "application form" OR eligibility OR vacancy) when:90d`;
+  const subTopics = cleanTopic
+    .split(/\s*&\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const topicExpr =
+    subTopics.length > 1
+      ? `(${subTopics.map((s) => `"${s}"`).join(" OR ")})`
+      : `"${cleanTopic}"`;
+
+  const qGov = `${topicExpr} (site:gov.in OR site:nic.in OR site:nta.ac.in OR site:ibps.in OR site:sbi.co.in)`;
+  const qNews = `${topicExpr} (notification OR "admit card" OR "exam date" OR result OR "application form" OR eligibility OR vacancy) when:90d`;
 
   const urls = [
     `https://news.google.com/rss/search?q=${encodeURIComponent(

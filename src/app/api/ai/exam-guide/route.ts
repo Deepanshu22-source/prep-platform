@@ -165,34 +165,62 @@ export async function POST(req: Request) {
       : [];
 
     // 2. Resolve which exam the student is asking about:
-    // Priority: (a) Explicit exam mentioned in current message -> (b) Active exam from conversation -> (c) Explicit exam in prior user turns -> (d) Navbar targetExam
+    // Priority:
+    //   (a) Explicit exam mentioned in current message (either in static dossier OR any State/National exam via extractAnyIndianExamTopic)
+    //   (b) Active exam from conversation history
+    //   (c) Navbar targetExam ONLY when no exam was mentioned at all
     let resolvedDossier: OfficialExamDossier | null = null;
+    const explicitTopicInMsg = extractAnyIndianExamTopic(rawMessage, "");
     const currentMatch = resolveExamDossierFromText(rawMessage);
+
     if (currentMatch.explicitlyMentionedInText && currentMatch.dossier) {
       resolvedDossier = currentMatch.dossier;
-    } else if (activeExamSlugFromClient) {
-      resolvedDossier =
-        OFFICIAL_EXAM_DOSSIERS.find((d) => d.slug === activeExamSlugFromClient) ||
-        null;
+    } else if (!explicitTopicInMsg) {
+      // Only inherit prior conversation dossier or navbar targetExam when current message did NOT name another exam (like UP Police / BPSC / GATE)
+      if (activeExamSlugFromClient) {
+        resolvedDossier =
+          OFFICIAL_EXAM_DOSSIERS.find(
+            (d) => d.slug === activeExamSlugFromClient
+          ) || null;
+      }
+
+      if (!resolvedDossier) {
+        let priorNonDossierTopic = "";
+        for (let i = historyTurns.length - 1; i >= 0; i--) {
+          const m = resolveExamDossierFromText(historyTurns[i].text);
+          if (m.explicitlyMentionedInText && m.dossier) {
+            resolvedDossier = m.dossier;
+            break;
+          }
+          const t = extractAnyIndianExamTopic(historyTurns[i].text, "");
+          if (t) {
+            priorNonDossierTopic = t;
+            break;
+          }
+        }
+        if (!resolvedDossier && !priorNonDossierTopic) {
+          resolvedDossier = resolveExamDossierFromText("", targetExam).dossier;
+        }
+      }
     }
 
-    if (!resolvedDossier) {
+    let historyTopicFallback = "";
+    if (!resolvedDossier && !explicitTopicInMsg) {
       for (let i = historyTurns.length - 1; i >= 0; i--) {
-        const m = resolveExamDossierFromText(historyTurns[i].text);
-        if (m.explicitlyMentionedInText && m.dossier) {
-          resolvedDossier = m.dossier;
+        const t = extractAnyIndianExamTopic(historyTurns[i].text, "");
+        if (t) {
+          historyTopicFallback = t;
           break;
         }
       }
     }
 
-    if (!resolvedDossier) {
-      resolvedDossier = resolveExamDossierFromText("", targetExam).dossier;
-    }
-
     const searchKeyword =
+      explicitTopicInMsg ||
       resolvedDossier?.shortName.split("(")[0].trim() ||
-      extractAnyIndianExamTopic(rawMessage, targetExam);
+      historyTopicFallback ||
+      extractAnyIndianExamTopic("", targetExam) ||
+      "SSC CGL";
 
     // 3. Fetch live PostgreSQL .gov.in circulars + ₹0 1-hour cached live RSS news in parallel
     const [liveNotices, livePulseRss] = await Promise.all([
@@ -253,7 +281,8 @@ export async function POST(req: Request) {
 
     const dossierContext = resolvedDossier
       ? formatDossierContext(resolvedDossier)
-      : `EXAM REQUESTED: ${searchKeyword}. Provide accurate official Indian government/board eligibility, document requirements, and portal steps for ${searchKeyword}.`;
+      : `EXAM(S) REQUESTED BY STUDENT: ${searchKeyword} (Do NOT switch to ${targetExam} — answer strictly for ${searchKeyword}!).
+Provide accurate official Indian commission/board eligibility rules (educational qualification, standard age limits & state/central category relaxations, required documents, official .gov.in / .nic.in portal URL, and application process) for ${searchKeyword}, grounded in LIVE RECENT EXAM NEWS below for current status.`;
 
     const systemInstruction = `You are PrepPlatform's "Exam Guide" — India's trusted Citizen Exam & Application Workflow Agent.
 TODAY'S REAL DATE (IST): ${todayStr}
