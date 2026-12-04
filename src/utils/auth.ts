@@ -10,7 +10,7 @@ export interface AdminAuthResult {
  * Verifies whether the calling request has an active, authenticated administrator session.
  */
 function getAdminEmailSet(): Set<string> {
-  const raw = process.env.ADMIN_EMAILS ?? "";
+  const raw = process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || "";
   return new Set(
     raw
       .split(",")
