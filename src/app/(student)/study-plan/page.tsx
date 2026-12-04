@@ -1127,7 +1127,7 @@ export default function StudyPlanPage() {
               </button>
 
               {dialectMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-68 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-1.5">
+                <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-full sm:mt-1.5 w-[min(16.5rem,calc(100vw-1.5rem))] rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-1.5">
                   <div className="px-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
                     <span>Regional Languages</span>
                     <span className="text-emerald-600 dark:text-emerald-400">
@@ -1547,9 +1547,9 @@ export default function StudyPlanPage() {
         </div>
 
         {plan.aiSummary && (
-          <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
-            {plan.aiSummary}
-          </p>
+          <div className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+            <AiMarkdown content={plan.aiSummary} />
+          </div>
         )}
 
         <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-white/[0.07] overflow-hidden">

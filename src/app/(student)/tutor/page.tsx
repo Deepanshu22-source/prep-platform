@@ -1330,7 +1330,7 @@ function TutorWorkspaceInner() {
               </button>
 
               {dialectMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-64 sm:w-72 rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-2">
+                <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-full sm:mt-1.5 w-[min(17.5rem,calc(100vw-1.5rem))] rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-2">
                   <div className="px-1.5 pt-0.5 flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
                     <span>10 Regional Languages</span>
                     <span className="text-emerald-600 dark:text-emerald-400">Auto-Detect</span>
