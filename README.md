@@ -12,17 +12,29 @@ Unlike generic English-first chatbots that hallucinate answers in negative-marki
 
 ---
 
+## Hack Uttar Pradesh 2026 — Originality & Component Attribution
+
+*In accordance with Hack Uttar Pradesh 2026 originality guidelines and written confirmation from the Organizing Team (CTO, RIWA Creatives), this repository transparently separates our pre-existing exam-practice foundation from the AI & vernacular voice modules authored for the hackathon:*
+
+| Category | Components Included |
+| :--- | :--- |
+| **Pre-Existing Platform Foundation** | Next.js App Router + Supabase PostgreSQL + Prisma schema (`Exam`, `Subject`, `Chapter`, `Question`, `Attempt`), 2,62,559-PYQ official question bank, CBT mock simulator (`/exam`), chapter library (`/library`), revision bookmarks (`/revision`), and base analytics charts (`/analytics`). |
+| **New AI & Vernacular Modules (Hackathon Track: *AI for Bharat & Vernacular Tech*)** | • **13-Language Bharat Vernacular Engine** (`indicLanguages.ts`, `mathToSpeech.ts`, `vernacular/route.ts`) including authentic Purvanchal **Bhojpuri** (scalable to **Awadhi** & **Urdu**)<br>• **Split Voice UX (`🎙️` Silent Dictation + `((•))` Full-Screen Live Voice Orb)** (`useVoiceDictation.ts`, `LiveVoiceOrbOverlay.tsx`, `useWakeWordStandby.ts`, `voice-turn/route.ts`, `speech/stt` & `tts`) with Sarvam AI `Saaras v4` + `Bulbul v3` 3-tier cascade & acoustic barge-in<br>• **Grounded 5-Tool PYQ Voice Tutor (`/tutor`)** (`tutorAgent.ts`, `pyqSearch.ts`, `AgentWidgets.tsx`)<br>• **Citizen Exam & Form Guide (`/exam-guide`)** (`examKnowledgeBase.ts`, `liveExamPulse.ts`, `exam-guide/route.ts`) with ₹0 live RSS + auto-published `.gov.in` Sentinel circulars & interactive document checklists<br>• **Telemetry-Aware Conversational Study Mentor (`/study-plan`)** & **Live AI Evals Observatory (`/ai-evals`)** |
+
+---
+
 ## Quick Judge & Reviewer Links (No Login Required)
 
 | Surface | Live URL | What to Inspect |
 | :--- | :--- | :--- |
-| **Unified Dashboard** | [prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) | Daily target focus card, 13-language `Listen Brief` voice coach, instant exam switcher (39 populated exams) |
-| **2-Way Voice & PYQ Agent (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | Hands-free **2-Way Voice** (`1.35s` VAD auto-send + `5s` idle auto-sleep) + opt-in **`Wake ON`** (*"Hello Teacher" / "Namaste Guruji"*); 13 Bharat languages; bilingual playable PYQ quizzes |
-| **Conversational Study Mentor (`/study-plan`)** | [prep-platform-gray.vercel.app/study-plan](https://prep-platform-gray.vercel.app/study-plan) | Borderless telemetry-aware AI Mentor with multi-slot natural understanding, 2-way voice + wake word, & closed-loop 7-day block tracking |
-| **Bilingual Exam & Practice (`/library`)** | [prep-platform-gray.vercel.app/library](https://prep-platform-gray.vercel.app/library) | **13-Language TCS iON Bilingual Paper Switcher** (with background next-question prefetching), inline **2-Way Voice Doubt Sheet** in Practice, & silent exam-hall discipline in Timed CBT Mocks |
-| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Live `SARVAM HD` stack telemetry (`2,62,559` PYQs, grounding %, avg latency ms, `₹` unit cost/turn) + **13-Language Math-to-Speech Test Bench** |
-| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Official circulars with **13-Language Citizen Notice Copilot**, HD audio briefing, **2-Way Voice Q&A**, & roll-number PDF checker |
-| **Pacing & Score Analytics (`/analytics`)** | [prep-platform-gray.vercel.app/analytics](https://prep-platform-gray.vercel.app/analytics) | SQL Pacing Quadrant + AI Performance Analyst with 13-language voice briefing & **2-Way Voice Score Coach** |
+| **Unified Dashboard** | [prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) | Centered 4-pillar **AI Copilot** (`AI Tutor`, `Exam Guide`, `Study Plan`, `Mistake Audit`), 13-language voice brief, exam switcher |
+| **Voice PYQ Tutor (`/tutor`)** | [prep-platform-gray.vercel.app/tutor](https://prep-platform-gray.vercel.app/tutor) | **ChatGPT/Gemini-style Voice UX**: `🎙️` silent voice-to-text dictation + `((•))` **Full-Screen Live Voice Orb** (`Sarvam Bulbul v3 HD` + acoustic barge-in) + `Wake ON` (*"Hello Teacher"*); 262k PYQ grounding & bilingual quizzes |
+| **Citizen Exam Guide (`/exam-guide`)** | [prep-platform-gray.vercel.app/exam-guide](https://prep-platform-gray.vercel.app/exam-guide) | Strictly-scoped **Official Eligibility, Documents & Form Agent** (`RRB NTPC`, `SSC`, `UPSC`, `Banking`, `JEE`, `NEET`, `UP Police`, `BPSC` via ₹0 live RSS + `.gov.in` circulars), checkable document checklists, & `((•))` Live Voice Orb |
+| **Conversational Study Mentor (`/study-plan`)** | [prep-platform-gray.vercel.app/study-plan](https://prep-platform-gray.vercel.app/study-plan) | Borderless telemetry-aware AI Mentor with multi-slot natural understanding, `🎙️` dictation + `((•))` Live Voice Orb, & closed-loop 7-day blocks |
+| **Bilingual Exam & Practice (`/library`)** | [prep-platform-gray.vercel.app/library](https://prep-platform-gray.vercel.app/library) | **13-Language TCS iON Bilingual Paper Switcher** (next-question prefetching), Live Voice Doubt Orb in Practice, & silent exam-hall discipline in Timed CBT Mocks |
+| **Live AI Evals (`/ai-evals`)** | [prep-platform-gray.vercel.app/ai-evals](https://prep-platform-gray.vercel.app/ai-evals) | Live `SARVAM HD` telemetry (`2,62,559` PYQs, grounding %, latency ms, `₹` unit cost/turn) + **13-Language Math-to-Speech Test Bench** |
+| **Govt Exam Pulse (`/updates`)** | [prep-platform-gray.vercel.app/updates](https://prep-platform-gray.vercel.app/updates) | Live auto-published `.gov.in` / `.ac.in` circulars (`upsc.gov.in`, `ssc.gov.in`, `nta.ac.in`, `ibps.in`, `sbi.co.in`) with 13-language Notice Summary & Voice Q&A |
+| **Pacing & Score Analytics (`/analytics`)** | [prep-platform-gray.vercel.app/analytics](https://prep-platform-gray.vercel.app/analytics) | SQL Pacing Quadrant + AI Performance Analyst with 13-language audio briefing & Live Voice Score Coach |
 
 ---
 
@@ -90,12 +102,16 @@ Supports `English`, `हिंदी`, `Hinglish`, `भोजपुरी (Purva
 
 ---
 
-## Tech Stack
+## Open-Source Frameworks, Packages & Public API Citations
 
-- **Frontend & PWA:** Next.js 16 (App Router, 61 routes), React 19, TypeScript, Tailwind CSS v4, KaTeX, Framer Motion, Web Audio API
-- **AI & Vernacular Speech:** Model-Agnostic Gateway (`modelGateway.ts`), Sarvam AI (`Saaras v4` STT + `Bulbul v3` TTS), Neural Audio & Browser Web Speech Fallbacks
-- **Database & Security:** Supabase PostgreSQL (22 RLS-protected tables), Prisma ORM, Fail-Closed Admin Auth, Rolling 24h Quota Guards (`usageGuard.ts`)
-- **Deployment & CI/CD:** Vercel (`bom1` Mumbai Region) + GitHub Actions Typecheck & Schema Validation (`ci.yml`)
+In compliance with hackathon rules, all third-party open-source packages, infrastructure, and public APIs used in PrepPlatform are cited below:
+
+| Layer | Cited Packages / Services / Public APIs |
+| :--- | :--- |
+| **Web Framework & UI** | [Next.js 16](https://nextjs.org) (App Router), [React 19](https://react.dev), [TypeScript](https://www.typescriptlang.org), [Tailwind CSS v4](https://tailwindcss.com), [Framer Motion](https://www.framer.com/motion/), [Lucide Icons](https://lucide.dev), [KaTeX](https://katex.org) (mathematical typesetting) |
+| **Database & Hosting** | [Prisma ORM](https://www.prisma.io), [Supabase PostgreSQL](https://supabase.com) (22 RLS-protected tables), [Vercel](https://vercel.com) (`bom1` Mumbai region), GitHub Actions CI |
+| **Public AI & Speech APIs** | [Google Gemini API (`@google/genai`)](https://ai.google.dev) (reasoning, structured JSON, bilingual adaptation & neural audio fallback), [Sarvam AI API](https://www.sarvam.ai) (`Saaras v4` Indic STT & `Bulbul v3` Indic TTS), Browser Web Audio & Web Speech APIs |
+| **Official Exam Data Sources** | Public `.gov.in` / `.nic.in` / conducting-body notice boards (`upsc.gov.in`, `ssc.gov.in`, `nta.ac.in`, `rrbcdg.gov.in`, `ibps.in`, `sbi.co.in`, `cbse.gov.in`) + Google News RSS (₹0 cached live exam pulse) |
 
 ---
 
