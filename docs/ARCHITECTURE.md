@@ -1,6 +1,8 @@
-# PrepPlatform — System Architecture (`v1.1.0`)
+# PrepPlatform — System Architecture (`v1.2.0`)
 
-PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Agent & Assessment Operating System** built with Next.js 16 (App Router, 61 routes), React 19, TypeScript, PostgreSQL (Supabase), and Prisma ORM — grounded in **262,559 official Indian PYQs across 39 competitive & board examinations**.
+PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Agent & Assessment Operating System** built with Next.js 16 (App Router), React 19, TypeScript, PostgreSQL (Supabase), and Prisma ORM — grounded in **262,559 official Indian PYQs across 39 competitive & board examinations**.
+
+> **Hack Uttar Pradesh 2026 Component Boundary:** Per written confirmation from the Organizing Team (CTO, RIWA Creatives), our pre-existing foundation covers the core Next.js/Prisma/Supabase assessment schema (`262,559` PYQs, CBT simulator `/exam`, `/library`, `/revision`, base SQL analytics, and `.gov.in` notice poller), while all AI, 13-language vernacular NLP, split voice (`🎙️` Dictation + `((•))` Live Voice Call Orb), grounded PYQ tutor (`/tutor`), citizen exam guide (`/exam-guide`), conversational study mentor (`/study-plan`), and live evals (`/ai-evals`) live modularly under `src/lib/ai/*`, `src/app/api/ai/*`, and `src/components/ai/*` (with plug-in dialect scalability to **Awadhi** and **Urdu** alongside live **Bhojpuri**, **Hindi**, and **Hinglish**).
 
 ---
 
@@ -10,16 +12,16 @@ PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Age
 flowchart TB
     subgraph Client["Mobile (360px PWA) & Desktop Workspace"]
         Wake["₹0 Wake-Word Standby<br/>(useWakeWordStandby.ts)"]
-        TwoWay["2-Way Web Audio VAD Engine<br/>(useTwoWayVoice.ts • 5s Auto-Sleep)"]
+        TwoWay["Split Voice UX: 🎙️ Dictation + ((•)) Live Voice Orb<br/>(useVoiceDictation.ts • LiveVoiceOrbOverlay.tsx)"]
         Bilingual["TCS iON Bilingual Paper Hook<br/>(useBilingualPaper.ts + Next-Q Prefetch)"]
-        Surfaces["Tutor • Study Mentor • Practice<br/>Analytics • Citizen Notice Copilot"]
+        Surfaces["Tutor • Exam Guide • Study Mentor<br/>Practice • Analytics • Citizen Notice Copilot"]
     end
 
     subgraph API["Next.js 16 Serverless Layer (Vercel Mumbai bom1)"]
-        IndicNLP["13-Language Indic NLP & Math-to-Speech<br/>(indicLanguages.ts • mathToSpeech.ts)"]
+        IndicNLP["13-Language Indic NLP & Math-to-Speech<br/>(indicLanguages.ts • mathToSpeech.ts • Awadhi/Urdu Scalable)"]
         Gateway["Vendor-Agnostic Model Gateway<br/>(modelGateway.ts)"]
         SpeechRoutes["3-Tier Speech Cascade<br/>(/api/ai/speech/stt & /tts + 60-Item LRU)"]
-        AgentRoutes["Agent & Mentor Endpoints<br/>(/tutor • /study-plan/chat • /voice-turn)"]
+        AgentRoutes["Agent & Mentor Endpoints<br/>(/tutor • /exam-guide • /study-plan/chat • /voice-turn)"]
         VernacularRoute["On-Demand Vernacular Engine<br/>(/api/ai/vernacular + 120-Item LRU)"]
         QuotaGuard["Rolling 24h Quota & Fail-Closed Auth<br/>(usageGuard.ts • auth.ts)"]
     end
@@ -62,8 +64,8 @@ flowchart TB
    - Maps regional exam vocabulary across Hindi, Bhojpuri, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Odia, Punjabi, and Hinglish directly to canonical syllabus chapters in `0ms`.
 5. **Telemetry-Aware Conversational Study Mentor (`src/app/api/ai/study-plan/chat/route.ts`, `src/lib/ai/studyPlannerEngine.ts`):**
    - Opens autonomously with the student's real weak-chapter telemetry, extracts multiple constraints in natural speech/text, and builds closed-loop 7-day study schedules.
-6. **Citizen Exam Workflow Automation (`src/components/VernacularNoticeCopilot.tsx`):**
-   - Translates dense official government circulars (`ExamUpdate`) into structured regional eligibility, date windows, and citizen checklists with 2-way voice Q&A.
+6. **Citizen Exam Guide & Official Circular Automation (`src/app/(student)/exam-guide/`, `src/lib/ai/examKnowledgeBase.ts`, `src/lib/ai/liveExamPulse.ts`, `src/components/VernacularNoticeCopilot.tsx`):**
+   - Strictly-scoped citizen workflow agent combining verified national exam dossiers, ₹0 cached live RSS + auto-published `.gov.in` circulars (`ExamUpdate`), interactive document checklists, and 13-language voice Q&A.
 
 ---
 
