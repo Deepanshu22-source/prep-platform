@@ -23,10 +23,12 @@ import {
   Volume2,
   Square,
   Plus,
-  Radio,
+  AudioLines,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
+import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
+import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
 import type { StudyPlannerIntake } from "@/lib/ai/studyPlannerEngine";
 import type { MentorDraftSlots } from "@/app/api/ai/study-plan/chat/route";
 import {
@@ -303,10 +305,11 @@ export default function StudyPlanPage() {
   const [planReadyInChat, setPlanReadyInChat] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Voice Input / Output State (2-Way Hands-Free Loop + 5s Auto-Sleep Guardrail)
+  // Voice Input / Output State (Dictation + Live Voice Orb + Wake Standby)
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
-  const [twoWayLoop, setTwoWayLoop] = useState(true);
-  const twoWayLoopRef = useRef(true);
+  const [twoWayLoop, setTwoWayLoop] = useState(false);
+  const twoWayLoopRef = useRef(false);
+  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
@@ -1069,26 +1072,32 @@ export default function StudyPlanPage() {
     }
   };
 
+  const dictation = useVoiceDictation({
+    language,
+    guestId: activeUserId,
+    onDictatedText: (text, det) => {
+      if (det && det !== languageRef.current) {
+        syncLanguage(det);
+      }
+      setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+    },
+    onError: (msg) => setErrorMsg(msg),
+  });
+
   const wakeStandby = useWakeWordStandby({
     enabled: wakeWordEnabled && (chatMode || !plan),
     suspended:
       mentorThinking ||
       generatingPlan ||
-      voiceState !== "idle" ||
+      dictation.state !== "idle" ||
+      liveVoiceOpen ||
       Boolean(speakingMsgId),
     language,
     onWakeOpenMic: () => {
-      handleStartVoice();
+      setLiveVoiceOpen(true);
     },
-    onWakeWithDirectQuery: (spokenQuestion) => {
-      const detected = detectTargetLanguageFromUtterance({
-        text: spokenQuestion,
-        currentLanguage: languageRef.current,
-      });
-      if (detected.autoSwitched) {
-        syncLanguage(detected.language);
-      }
-      sendUserTurn(spokenQuestion, true);
+    onWakeWithDirectQuery: () => {
+      setLiveVoiceOpen(true);
     },
     onUnsupported: () => {
       setWakeWordEnabled(false);
@@ -1458,31 +1467,31 @@ export default function StudyPlanPage() {
         {/* ── Clean Floating Bottom Composer + Optional Natural Suggestion Chips ── */}
         <div className="shrink-0 px-3 sm:px-5 pb-3 pt-1.5 bg-white dark:bg-[#0B0D14]">
           <div className="max-w-2xl mx-auto space-y-2">
-            {/* Subtle Single-Row Natural Suggestions + 2-Way Voice Toggle */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0">
-                {!mentorThinking &&
-                  !generatingPlan &&
-                  !planReadyInChat &&
-                  suggestions.map((sug, idx) => (
-                    <button
-                      key={`${idx}-${sug}`}
-                      type="button"
-                      onClick={() => sendUserTurn(sug, false)}
-                      className="shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-zinc-100/90 hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                    >
-                      {sug}
-                    </button>
-                  ))}
-              </div>
+            {/* Subtle Single-Row Natural Suggestions + Optional Wake Pill */}
+            {(suggestions.length > 0 || wakeStandby.supported) && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0">
+                  {!mentorThinking &&
+                    !generatingPlan &&
+                    !planReadyInChat &&
+                    suggestions.map((sug, idx) => (
+                      <button
+                        key={`${idx}-${sug}`}
+                        type="button"
+                        onClick={() => sendUserTurn(sug, false)}
+                        className="shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-zinc-100/90 hover:bg-zinc-200/70 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                      >
+                        {sug}
+                      </button>
+                    ))}
+                </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
                 {wakeStandby.supported && (
                   <button
                     type="button"
                     onClick={() => setWakeWordEnabled((p) => !p)}
-                    title='Hands-free wake phrase ("Hello Teacher" / "Hey Mentor" / "Namaste Guruji")'
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                    title='Hands-free wake phrase ("Hello Teacher" / "Hey Mentor") — opens Live Voice'
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer shrink-0 ${
                       wakeWordEnabled
                         ? "bg-amber-500/15 border-amber-500/45 text-amber-700 dark:text-amber-300"
                         : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
@@ -1494,38 +1503,14 @@ export default function StudyPlanPage() {
                     <span>Wake {wakeWordEnabled ? "ON" : "OFF"}</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTwoWayLoop((prev) => {
-                      const next = !prev;
-                      twoWayLoopRef.current = next;
-                      if (!next) {
-                        stopActiveSpeech();
-                        setSpeakingMsgId(null);
-                      }
-                      return next;
-                    });
-                  }}
-                  title="Hands-free 2-way voice interview (auto-sleeps after 5s silence)"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border transition-all cursor-pointer ${
-                    twoWayLoop
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
-                      : "bg-zinc-100 dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-500"
-                  }`}
-                >
-                  <Radio className="w-3 h-3 shrink-0" />
-                  <span>2-Way {twoWayLoop ? "ON" : "OFF"}</span>
-                </button>
               </div>
-            </div>
+            )}
 
-            {voiceState === "recording" ? (
+            {dictation.state === "recording" ? (
               <div className="rounded-[24px] bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-4 pr-1.5 py-1.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="flex items-center gap-0.5 h-4 shrink-0" aria-hidden="true">
-                    {vadBars.map((lvl, bIdx) => (
+                    {dictation.bars.map((lvl, bIdx) => (
                       <span
                         key={bIdx}
                         style={{ height: `${Math.round(lvl * 16)}px` }}
@@ -1534,56 +1519,38 @@ export default function StudyPlanPage() {
                     ))}
                   </div>
                   <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                    0:{String(recordingSeconds).padStart(2, "0")}
+                    0:{String(dictation.seconds).padStart(2, "0")}
                   </span>
                   <span className="text-xs text-zinc-700 dark:text-zinc-200 truncate">
-                    {liveVoicePreview
-                      ? `"${liveVoicePreview}"`
-                      : activeLangConfig.listeningLabel}
+                    {dictation.interimText
+                      ? dictation.interimText
+                      : "Dictating to text..."}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      cancelRecordingRef.current = true;
-                      cleanupRecording();
-                      setLiveVoicePreview("");
-                      setVoiceState("idle");
-                    }}
-                    aria-label="Cancel voice recording"
+                    onClick={dictation.cancelDictation}
+                    aria-label="Cancel dictation"
                     className="w-8 h-8 rounded-full bg-white/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (
-                        mediaRecorderRef.current &&
-                        mediaRecorderRef.current.state === "recording"
-                      ) {
-                        try {
-                          mediaRecorderRef.current.stop();
-                        } catch {}
-                      }
-                    }}
-                    aria-label="Send voice reply"
+                    onClick={dictation.finishDictation}
+                    aria-label="Insert dictated text"
                     className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center cursor-pointer"
                   >
                     <Check className="w-4 h-4 stroke-[2.5]" />
                   </button>
                 </div>
               </div>
-            ) : voiceState === "transcribing" ? (
+            ) : dictation.state === "transcribing" ? (
               <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-emerald-500/35 px-4 py-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200">
                 <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
-                <span className="truncate">
-                  {liveVoicePreview
-                    ? `"${liveVoicePreview}" — ${activeLangConfig.transcribingLabel}`
-                    : activeLangConfig.transcribingLabel}
-                </span>
+                <span className="truncate">Transcribing to text box...</span>
               </div>
             ) : (
               <form
@@ -1606,9 +1573,9 @@ export default function StudyPlanPage() {
                   disabled={mentorThinking || generatingPlan}
                   placeholder={
                     language === "Hindi"
-                      ? "अपनी तैयारी या समय के बारे में लिखें (या माइक दबाएं)..."
+                      ? "अपनी तैयारी या समय के बारे में लिखें..."
                       : language === "Bhojpuri"
-                      ? "आपन तैयारी अउर समय लिखीं या माइक दबा के बोलीं..."
+                      ? "आपन तैयारी अउर समय लिखीं..."
                       : language === "Hinglish"
                       ? "Apni prep, weak subject ya study hours likhein..."
                       : "Reply naturally or ask any planning question..."
@@ -1616,31 +1583,60 @@ export default function StudyPlanPage() {
                   className="flex-1 min-w-0 bg-transparent resize-none max-h-28 py-1 text-[14px] sm:text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
                 />
 
+                {/* 1. Mic = Voice-to-Text Dictation ONLY */}
                 <button
                   type="button"
-                  onClick={handleStartVoice}
+                  onClick={dictation.startDictation}
                   disabled={mentorThinking || generatingPlan}
-                  aria-label="Speak to Study Mentor"
-                  title="Speak in any of 13 Indian languages"
-                  className="w-8 h-8 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                  aria-label="Dictate voice to text"
+                  title="Dictate voice into text box"
+                  className="w-8 h-8 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-zinc-600 dark:text-zinc-300 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
                 >
                   <Mic className="w-4 h-4" />
                 </button>
 
-                <button
-                  type="submit"
-                  disabled={
-                    mentorThinking || generatingPlan || !inputText.trim()
-                  }
-                  aria-label="Send message"
-                  className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0"
-                >
-                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-                </button>
+                {/* 2. Send Text OR Live Voice Orb (exact ChatGPT / Gemini UX) */}
+                {inputText.trim() ? (
+                  <button
+                    type="submit"
+                    disabled={mentorThinking || generatingPlan}
+                    aria-label="Send message"
+                    className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                  >
+                    <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLiveVoiceOpen(true)}
+                    disabled={mentorThinking || generatingPlan}
+                    aria-label="Open Live Voice Mode"
+                    title="Live Voice Mode — talk back & forth naturally"
+                    className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 hover:opacity-90 text-white dark:text-zinc-950 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                  >
+                    <AudioLines className="w-4 h-4" />
+                  </button>
+                )}
               </form>
             )}
           </div>
         </div>
+
+        {/* ── FULL-SCREEN LIVE VOICE ORB ── */}
+        <LiveVoiceOrbOverlay
+          isOpen={liveVoiceOpen}
+          onClose={() => setLiveVoiceOpen(false)}
+          domain="STUDY_MENTOR"
+          title="Study Mentor Live"
+          targetExam={targetExam}
+          guestId={activeUserId}
+          language={language}
+          onLanguageChange={(nextLang) => syncLanguage(nextLang)}
+          onTurnCompleted={({ userText }) => {
+            // Also pass spoken turn through planner slot extractor silently so 7-day plan slots fill automatically!
+            sendUserTurn(userText, false);
+          }}
+        />
       </div>
     );
   }

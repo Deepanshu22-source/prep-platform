@@ -21,10 +21,13 @@ import {
   type SpeechProviderType,
 } from "@/lib/ai/speechClient";
 import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
+import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
+import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
 import type { ExamDocumentSpec } from "@/lib/ai/examKnowledgeBase";
 import {
   ShieldCheck,
   Mic,
+  AudioLines,
   ArrowUp,
   ArrowUpRight,
   ArrowRight,
@@ -296,10 +299,11 @@ function ExamGuideInner() {
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Voice Input / Output State (2-Way Loop + Wake Word + 5s Silence Auto-Sleep)
+  // Voice Input / Output State (Dictation + Live Voice Orb + Wake Standby)
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
-  const [twoWayLoop, setTwoWayLoop] = useState(true);
-  const twoWayLoopRef = useRef(true);
+  const [twoWayLoop, setTwoWayLoop] = useState(false);
+  const twoWayLoopRef = useRef(false);
+  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [vadBars, setVadBars] = useState<number[]>([0.2, 0.35, 0.5, 0.35, 0.2]);
@@ -752,15 +756,31 @@ function ExamGuideInner() {
     }
   };
 
+  const dictation = useVoiceDictation({
+    language,
+    guestId: activeUserId,
+    onDictatedText: (text, det) => {
+      if (det && det !== languageRef.current) {
+        syncLanguage(det);
+      }
+      setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+    },
+    onError: (msg) => setErrorMsg(msg),
+  });
+
   const wakeStandby = useWakeWordStandby({
     enabled: wakeWordEnabled,
-    suspended: sending || voiceState !== "idle" || Boolean(speakingMsgId),
+    suspended:
+      sending ||
+      dictation.state !== "idle" ||
+      liveVoiceOpen ||
+      Boolean(speakingMsgId),
     language,
     onWakeOpenMic: () => {
-      handleStartVoice();
+      setLiveVoiceOpen(true);
     },
-    onWakeWithDirectQuery: (spokenQuestion) => {
-      sendGuideQuery(spokenQuestion, true);
+    onWakeWithDirectQuery: () => {
+      setLiveVoiceOpen(true);
     },
     onUnsupported: () => {
       setWakeWordEnabled(false);
@@ -1066,79 +1086,65 @@ function ExamGuideInner() {
         )}
       </div>
 
-      {/* ── 3. Centered Voice + Text Composer Dock ── */}
+      {/* ── 3. ChatGPT / Gemini Composer Dock (🎙️ Dictate + ((•)) Live Voice Orb) ── */}
       <div className="shrink-0 px-3 sm:px-5 pb-3 pt-2 border-t border-zinc-200/70 dark:border-white/[0.06] bg-white dark:bg-[#090B14]">
         <div className="max-w-2xl mx-auto space-y-2">
-          {/* Quick Follow-Up Chips */}
-          {!sending && followUps.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {followUps.map((f, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => sendGuideQuery(f, false)}
-                  className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] hover:bg-emerald-500/15 border border-zinc-200/80 dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  {f}
-                </button>
-              ))}
+          {/* Quick Follow-Up Chips + Optional Wake Pill */}
+          {(followUps.length > 0 || wakeStandby.supported || errorMsg) && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0">
+                {!sending &&
+                  followUps.map((f, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => sendGuideQuery(f, false)}
+                      className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] hover:bg-emerald-500/15 border border-zinc-200/80 dark:border-white/[0.08] text-xs font-medium text-zinc-700 dark:text-zinc-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    >
+                      {f}
+                    </button>
+                  ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {errorMsg && (
+                  <span className="text-[11px] text-amber-600 dark:text-amber-400 truncate max-w-[160px]">
+                    {errorMsg}
+                  </span>
+                )}
+                {wakeStandby.supported && (
+                  <button
+                    type="button"
+                    onClick={() => setWakeWordEnabled((v) => !v)}
+                    title='Say "Hello Teacher" or "Namaste Sir" to open Live Voice'
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                      wakeWordEnabled
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                        : "bg-zinc-100 dark:bg-white/[0.05] border-zinc-200 dark:border-white/10 text-zinc-500"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        wakeStandby.standbyListening
+                          ? "bg-emerald-500 animate-pulse"
+                          : "bg-zinc-400"
+                      }`}
+                    />
+                    <span>Wake {wakeWordEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Centered Voice AI Pills (2-Way + Wake Standby) */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setTwoWayLoop((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
-                  twoWayLoop
-                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
-                    : "bg-zinc-100 dark:bg-white/[0.05] border-zinc-200 dark:border-white/10 text-zinc-500"
-                }`}
-              >
-                <Volume2 className="w-3 h-3" />
-                <span>2-Way {twoWayLoop ? "ON" : "OFF"}</span>
-              </button>
-
-              {wakeStandby.supported && (
-                <button
-                  type="button"
-                  onClick={() => setWakeWordEnabled((v) => !v)}
-                  title='Say "Hello Teacher" or "Namaste Sir" to trigger voice hands-free'
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
-                    wakeWordEnabled
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
-                      : "bg-zinc-100 dark:bg-white/[0.05] border-zinc-200 dark:border-white/10 text-zinc-500"
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      wakeStandby.standbyListening
-                        ? "bg-emerald-500 animate-pulse"
-                        : "bg-zinc-400"
-                    }`}
-                  />
-                  <span>Wake {wakeWordEnabled ? "ON" : "OFF"}</span>
-                </button>
-              )}
-            </div>
-
-            {errorMsg && (
-              <span className="text-[11px] text-amber-600 dark:text-amber-400 truncate">
-                {errorMsg}
-              </span>
-            )}
-          </div>
-
-          {voiceState === "recording" ? (
+          {dictation.state === "recording" ? (
             <div className="rounded-[24px] bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-4 pr-1.5 py-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <div
                   className="flex items-center gap-0.5 h-4 shrink-0"
                   aria-hidden="true"
                 >
-                  {vadBars.map((lvl, bIdx) => (
+                  {dictation.bars.map((lvl, bIdx) => (
                     <span
                       key={bIdx}
                       style={{ height: `${Math.round(lvl * 16)}px` }}
@@ -1147,52 +1153,38 @@ function ExamGuideInner() {
                   ))}
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                  0:{String(recordingSeconds).padStart(2, "0")}
+                  0:{String(dictation.seconds).padStart(2, "0")}
                 </span>
                 <span className="text-xs text-zinc-700 dark:text-zinc-200 truncate">
-                  {liveVoicePreview
-                    ? `"${liveVoicePreview}"`
-                    : activeLangConfig.listeningLabel}
+                  {dictation.interimText
+                    ? dictation.interimText
+                    : "Dictating to text..."}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    cancelRecordingRef.current = true;
-                    cleanupRecording();
-                    setLiveVoicePreview("");
-                    setVoiceState("idle");
-                  }}
-                  aria-label="Cancel voice recording"
+                  onClick={dictation.cancelDictation}
+                  aria-label="Cancel dictation"
                   className="w-8 h-8 rounded-full bg-white/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      mediaRecorderRef.current &&
-                      mediaRecorderRef.current.state === "recording"
-                    ) {
-                      try {
-                        mediaRecorderRef.current.stop();
-                      } catch {}
-                    }
-                  }}
-                  aria-label="Send voice question"
+                  onClick={dictation.finishDictation}
+                  aria-label="Insert dictated text"
                   className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center cursor-pointer"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" />
                 </button>
               </div>
             </div>
-          ) : voiceState === "transcribing" ? (
+          ) : dictation.state === "transcribing" ? (
             <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-emerald-500/35 px-4 py-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-200">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
-              <span className="truncate">{activeLangConfig.transcribingLabel}</span>
+              <span className="truncate">Transcribing to text box...</span>
             </div>
           ) : (
             <form
@@ -1225,29 +1217,67 @@ function ExamGuideInner() {
                 className="flex-1 min-w-0 bg-transparent resize-none max-h-28 py-1 text-[14px] sm:text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"
               />
 
+              {/* 1. Mic = Voice-to-Text Dictation ONLY */}
               <button
                 type="button"
-                onClick={handleStartVoice}
+                onClick={dictation.startDictation}
                 disabled={sending}
-                aria-label="Speak to Exam Guide"
-                title="Speak in any of 13 Indian languages"
-                className="w-8 h-8 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                aria-label="Dictate voice to text"
+                title="Dictate voice into text box"
+                className="w-8 h-8 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-zinc-600 dark:text-zinc-300 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
               >
                 <Mic className="w-4 h-4" />
               </button>
 
-              <button
-                type="submit"
-                disabled={sending || !inputText.trim()}
-                aria-label="Send message"
-                className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
-              >
-                <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-              </button>
+              {/* 2. Send Text OR Live Voice Orb (exact ChatGPT / Gemini UX) */}
+              {inputText.trim() ? (
+                <button
+                  type="submit"
+                  disabled={sending}
+                  aria-label="Send message"
+                  className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                >
+                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLiveVoiceOpen(true)}
+                  disabled={sending}
+                  aria-label="Open Live Voice Mode"
+                  title="Live Voice Mode — talk back & forth naturally"
+                  className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-emerald-500 hover:opacity-90 text-white dark:text-zinc-950 disabled:opacity-40 flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                >
+                  <AudioLines className="w-4 h-4" />
+                </button>
+              )}
             </form>
           )}
         </div>
       </div>
+
+      {/* ── FULL-SCREEN LIVE VOICE ORB ── */}
+      <LiveVoiceOrbOverlay
+        isOpen={liveVoiceOpen}
+        onClose={() => setLiveVoiceOpen(false)}
+        domain="EXAM_GUIDE"
+        title="Exam Guide Live"
+        targetExam={targetExam}
+        guestId={activeUserId}
+        language={language}
+        onLanguageChange={(nextLang) => syncLanguage(nextLang)}
+        onTurnCompleted={({ userText, assistantSpokenText }) => {
+          setMessages((prev) => [
+            ...prev,
+            { id: `vu-${Date.now()}`, role: "user", markdown: userText },
+            {
+              id: `va-${Date.now() + 1}`,
+              role: "assistant",
+              markdown: assistantSpokenText,
+            },
+          ]);
+        }}
+      />
     </div>
   );
 }

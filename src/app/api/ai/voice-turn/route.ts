@@ -1,10 +1,21 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import {
   buildLanguageRule,
   detectTargetLanguageFromUtterance,
   normalizeTutorLanguage,
 } from "@/lib/ai/indicLanguages";
 import { callModelText, type ModelTurnMessage } from "@/lib/ai/modelGateway";
+import { searchRelevantPyqs } from "@/lib/ai/pyqSearch";
+import {
+  detectAcademicSubjectDoubt,
+  resolveExamDossierFromText,
+} from "@/lib/ai/examKnowledgeBase";
+import {
+  extractAnyIndianExamTopic,
+  fetchLiveExamPulseRss,
+} from "@/lib/ai/liveExamPulse";
+import { getStudentTelemetrySummary } from "@/lib/ai/telemetrySummary";
 import {
   checkAiQuota,
   ensureActorUserRow,
@@ -20,13 +31,21 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const message = String(body.message || "").trim();
     const domain = String(body.domain || "PRACTICE_DOUBT").toUpperCase();
-    const contextTitle = String(body.contextTitle || "Exam Assistant").slice(0, 180);
+    const contextTitle = String(body.contextTitle || "Voice Assistant").slice(
+      0,
+      180
+    );
     const contextData = String(body.contextData || "").slice(0, 3200);
+    const targetExam = String(body.targetExam || "SSC CGL (Tier 1)").trim();
+    const questionId =
+      typeof body.questionId === "string" && body.questionId
+        ? body.questionId
+        : undefined;
     const guestId = typeof body.guestId === "string" ? body.guestId : null;
     const rawHistory: ModelTurnMessage[] = Array.isArray(body.history)
       ? body.history.slice(-8).map((h: any) => ({
           role: h?.role === "model" ? "model" : "user",
-          text: String(h?.text || "").slice(0, 700),
+          text: String(h?.text || "").slice(0, 600),
         }))
       : [];
 
@@ -45,10 +64,28 @@ export async function POST(req: Request) {
     const activeLang = detected.language;
     const langRule = buildLanguageRule(activeLang);
 
+    // Domain guardrail for EXAM_GUIDE in Live Voice Mode: redirect academic subject doubts politely
+    if (domain === "EXAM_GUIDE" && detectAcademicSubjectDoubt(message)) {
+      const refusal =
+        activeLang === "Hindi"
+          ? "Exam Guide केवल सरकारी परीक्षा की पात्रता, डॉक्यूमेंट्स और फॉर्म भरने की जानकारी देता है। पढ़ाई के सवाल हल करने के लिए कृपया AI Tutor खोलें।"
+          : activeLang === "Bhojpuri"
+          ? "Exam Guide खाली परीक्षा के योग्यता अउर डॉक्यूमेंट बतावेला। सवाल हल करे खातिर AI Tutor खोलीं।"
+          : activeLang === "Hinglish"
+          ? "Exam Guide sirf official exam eligibility, documents aur form filling ke liye hai. Subject questions solve karne ke liye AI Tutor use karein."
+          : "Exam Guide only covers official exam eligibility, documents, and application rules. Please switch to AI Tutor to solve subject questions.";
+      return NextResponse.json({
+        success: true,
+        language: activeLang,
+        autoSwitched: detected.autoSwitched,
+        replyMarkdown: refusal,
+      });
+    }
+
     const actor = await resolveAiActor(req, guestId);
     const [quota, dbUserId] = await Promise.all([
       checkAiQuota(actor),
-      ensureActorUserRow(actor),
+      ensureActorUserRow(actor, targetExam),
     ]);
 
     if (!quota.allowed) {
@@ -62,25 +99,108 @@ export async function POST(req: Request) {
       );
     }
 
-    const roleGuide =
-      domain === "CITIZEN_NOTICE"
-        ? "You are PrepPlatform's Voice Citizen Notice Agent helping an Indian aspirant understand an official government exam circular. Answer strictly from the provided circular context; if an exact detail (like fee or vacancy count) is not in the circular text, advise checking the official portal PDF."
-        : domain === "PERFORMANCE_COACH"
-        ? "You are PrepPlatform's Voice Score & Pacing Coach analyzing the student's real test telemetry, weak chapters, and negative-mark leaks. Give concrete, encouraging tactical advice."
-        : "You are PrepPlatform's Live 2-Way Voice Exam Teacher helping a student solve the pinned PYQ question step-by-step with 30-second mental shortcuts, strictly respecting the official answer key.";
+    let groundedContext = contextData;
+    let roleGuide =
+      "You are PrepPlatform's Live Voice Exam Teacher speaking naturally in a live voice call.";
+
+    if (domain === "TUTOR") {
+      roleGuide = `You are PrepPlatform's Live Voice PYQ Teacher for ${targetExam}, talking naturally to a student in a phone-call style session.`;
+      const rag = await searchRelevantPyqs({
+        query: message,
+        questionId,
+        targetExam,
+        limit: 2,
+      });
+      if (rag.sources.length > 0) {
+        const s = rag.sources[0];
+        groundedContext = `OFFICIAL PYQ REFERENCE (${s.exam} ${s.year} • ${s.chapter}):
+Question: ${s.text.slice(0, 420)}
+Official Answer Key: ${s.correctAnswer}
+${s.verifiedSolution ? `Shortcut/Solution: ${s.verifiedSolution.slice(0, 350)}` : ""}`;
+      }
+    } else if (domain === "EXAM_GUIDE") {
+      const explicitTopic = extractAnyIndianExamTopic(message, "");
+      const dossierMatch = resolveExamDossierFromText(
+        message,
+        explicitTopic ? undefined : targetExam
+      );
+      const dossier = dossierMatch.dossier;
+      const searchKw =
+        explicitTopic ||
+        dossier?.shortName.split("(")[0].trim() ||
+        targetExam.replace(/\(.*?\)/g, "").trim();
+
+      const [liveNotices, liveRss] = await Promise.all([
+        prisma.examUpdate.findMany({
+          where: {
+            status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+            OR: [
+              { examName: { contains: searchKw, mode: "insensitive" } },
+              { title: { contains: searchKw, mode: "insensitive" } },
+            ],
+          },
+          orderBy: { detectedAt: "desc" },
+          take: 2,
+          select: { title: true, sourcePortal: true, summaryEn: true },
+        }),
+        fetchLiveExamPulseRss(searchKw),
+      ]);
+
+      roleGuide = `You are PrepPlatform's Live Voice Exam Guide answering strictly about official exam eligibility, age limits, required documents, fee refunds, notifications, and form steps for ${searchKw}. Never invent fake dates.`;
+      groundedContext = [
+        dossier
+          ? `OFFICIAL DOSSIER (${dossier.shortName} — ${dossier.officialPortal}): Qualification: ${dossier.eligibility.education} | Age: ${dossier.eligibility.ageLimit} (${dossier.eligibility.ageRelaxation}) | Fee: ${dossier.feeAndRefund.generalObcEws}; ${dossier.feeAndRefund.refundOrPaymentTip} | Documents: ${dossier.requiredDocuments
+              .map((d) => d.label)
+              .join(", ")}`
+          : `REQUESTED EXAM: ${searchKw}`,
+        liveNotices.length > 0
+          ? `LIVE .GOV.IN CIRCULARS: ${liveNotices
+              .map((n) => `${n.title} (${n.sourcePortal}): ${n.summaryEn}`)
+              .join(" | ")}`
+          : "",
+        liveRss.length > 0
+          ? `RECENT NEWS: ${liveRss
+              .slice(0, 3)
+              .map((r) => `${r.title} (${r.sourceName}, ${r.ageLabel})`)
+              .join(" | ")}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    } else if (domain === "STUDY_MENTOR") {
+      roleGuide = `You are PrepPlatform's Live Voice Study Mentor helping the student plan their daily ${targetExam} preparation warmly and practically.`;
+      if (!groundedContext) {
+        try {
+          const tel = await getStudentTelemetrySummary({
+            userId: dbUserId,
+            examName: targetExam,
+          });
+          if (tel.totalAnswered >= 3) {
+            groundedContext = `STUDENT TELEMETRY: Accuracy ${tel.overallAccuracyPct}%, Top Weak Chapters: ${tel.weakTopics
+              .slice(0, 2)
+              .map((w) => `${w.chapterName} (${w.accuracyPct}%)`)
+              .join(", ")}`;
+          }
+        } catch {}
+      }
+    } else if (domain === "CITIZEN_NOTICE") {
+      roleGuide =
+        "You are PrepPlatform's Live Voice Notice Assistant explaining an official government exam circular clearly.";
+    } else if (domain === "PERFORMANCE_COACH") {
+      roleGuide =
+        "You are PrepPlatform's Live Voice Performance Coach giving sharp, encouraging advice from the student's mock telemetry.";
+    }
 
     const systemInstruction = `${roleGuide}
 ${langRule}
-VOICE CONVERSATION STYLE:
-- Keep every reply concise, conversational, and crystal-clear (2 to 4 short sentences max) so it sounds natural when spoken aloud in a 2-way voice call.
-- Preserve LaTeX ($...$) for formulas so both visual display and math-to-speech stay accurate.
-- End with a brief check-in or invitation only when helpful (never print numbered form headers).`;
+LIVE VOICE CALL RULES (CRITICAL — LIKE GEMINI LIVE / CHATGPT VOICE):
+- Speak in 1 to 3 short, natural, conversational sentences ONLY (under 55 words total!).
+- NEVER output markdown headings, bullet lists, tables, or walls of text — output pure natural spoken sentences that sound effortless when spoken out loud.
+- Explain math intuition verbally in plain words instead of long symbol strings.`;
 
-    const prompt = `CONTEXT (${contextTitle}):
-${contextData}
-
-STUDENT SPOKEN / TYPED TURN:
-${message}`;
+    const prompt = `${
+      groundedContext ? `CONTEXT (${contextTitle}):\n${groundedContext}\n\n` : ""
+    }STUDENT SPOKEN TURN:\n${message}`;
 
     const res = await callModelText({
       prompt,
@@ -88,15 +208,15 @@ ${message}`;
       history: rawHistory,
       tier: "fast",
       temperature: 0.25,
-      maxOutputTokens: 380,
+      maxOutputTokens: 220,
     });
 
     await recordAiUsage({
       userId: dbUserId,
       endpoint:
-        domain === "PERFORMANCE_COACH" || domain === "CITIZEN_NOTICE"
-          ? "ANALYST"
-          : "EXPLAIN_PYQ",
+        domain === "TUTOR" || domain === "PRACTICE_DOUBT"
+          ? "EXPLAIN_PYQ"
+          : "ANALYST",
       model: res.modelUsed,
       inputTokens: res.inputTokens,
       outputTokens: res.outputTokens,
@@ -115,7 +235,7 @@ ${message}`;
     return NextResponse.json(
       {
         success: false,
-        error: "Voice agent took a moment — please ask again.",
+        error: "Voice agent took a moment — tap orb to speak again.",
       },
       { status: 500 }
     );
