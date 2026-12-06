@@ -12,7 +12,7 @@ export interface BilingualTranslatedQuestion {
   options: Array<{ label: string; text: string }>;
 }
 
-const LOCAL_CACHE_KEY = "pp_bilingual_q_cache_v1";
+const LOCAL_CACHE_KEY = "pp_bilingual_q_cache_v2";
 const MAX_LOCAL_CACHE_ITEMS = 180;
 
 // Module-level memory mirror + in-flight deduplication across Practice, CBT & Revision

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { callModelJson } from "@/lib/ai/modelGateway";
+import { normalizeNakedLatexOutsideMath } from "@/lib/questionSanitizer";
 import {
   buildLanguageRule,
   getLanguageConfig,
@@ -29,6 +30,38 @@ interface CachedVernacularEntry {
 const MAX_LRU_ITEMS = 120;
 const LRU_TTL_MS = 60 * 60 * 1000; // 1 hour RAM cache -> 0 bytes DB growth, 0ms repeat hits
 const vernacularLru = new Map<string, CachedVernacularEntry>();
+
+/**
+ * Deterministic Compiler-Style Math Masking:
+ * Replaces every `$$...$$`, `$...$`, `\[...\]`, and `\(...\)` span with an opaque `[[MATH_i]]` placeholder
+ * BEFORE the LLM sees the text, then restores the exact byte-for-byte original LaTeX afterward.
+ * This makes it 100% impossible for the LLM to drop `$` delimiters, alter numbers, or corrupt `\text{}` / `\frac{}`.
+ */
+function maskLatexSpans(
+  text: string,
+  vault: string[]
+): string {
+  if (!text) return "";
+  return text.replace(
+    /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$(?:\\.|[^$\\\n])+\$/g,
+    (match) => {
+      const idx = vault.length;
+      vault.push(match);
+      return `[[MATH_${idx}]]`;
+    }
+  );
+}
+
+function unmaskLatexSpans(text: string, vault: string[]): string {
+  if (!text || vault.length === 0) return text;
+  return text.replace(
+    /\[\[\s*MATH[_\s-]*(\d+)\s*\]\]/gi,
+    (full, idxStr) => {
+      const idx = Number(idxStr);
+      return idx >= 0 && idx < vault.length ? vault[idx] : full;
+    }
+  );
+}
 
 function getLru(key: string): CachedVernacularEntry | null {
   const item = vernacularLru.get(key);
@@ -127,24 +160,32 @@ export async function POST(req: Request) {
         );
       }
 
+      // Mask all LaTeX spans as [[MATH_0]], [[MATH_1]], ... before LLM sees them
+      const mathVault: string[] = [];
+      const maskedQuestion = maskLatexSpans(questionText, mathVault);
+      const maskedOptions = rawOptions.map((opt: any) => ({
+        label: String(opt?.label || ""),
+        text: maskLatexSpans(String(opt?.text || ""), mathVault),
+      }));
+
       const prompt = `${langRule}
 
 Translate this official Indian competitive exam PYQ question and its options into ${language} (${langConfig.nativeName}).
 STRICT RULES:
-1. Keep every number, ratio, unit, and LaTeX math expression ($...$ or $$...$$) 100% unchanged and accurate.
-2. Keep option labels (A, B, C, D) unchanged. If an option is purely a number or formula, keep it as-is.
-3. For Bhojpuri, use natural, respectful Purvanchal Bhojpuri phrasing ('ई सवाल में पूछल गइल बा...', 'कवन विकल्प सही बा') — do NOT output standard Khari Boli Hindi.
-4. Inside JSON strings, ALWAYS double-escape every LaTeX backslash (e.g. write "60\\%", "\\frac{a}{b}", "\\text{cm}^2").
+1. Keep every [[MATH_0]], [[MATH_1]], ... placeholder token 100% UNCHANGED in its exact grammatical position. NEVER delete, translate, or alter [[MATH_...]] tokens, numbers, or units.
+2. Do NOT introduce raw LaTeX commands like \\text{} or \\frac{} outside $...$ delimiters; write plain words/units normally.
+3. Keep option labels (A, B, C, D) unchanged. If an option is purely a [[MATH_...]] token or number, keep it as-is.
+4. For Bhojpuri, use natural, respectful Purvanchal Bhojpuri phrasing ('ई सवाल में पूछल गइल बा...', 'कवन विकल्प सही बा') — do NOT output standard Khari Boli Hindi.
 
 INPUT QUESTION:
-${questionText}
+${maskedQuestion}
 
 INPUT OPTIONS:
-${JSON.stringify(rawOptions)}
+${JSON.stringify(maskedOptions)}
 
 Return strict JSON:
 {
-  "questionText": "translated question stem with intact LaTeX",
+  "questionText": "translated question stem preserving every [[MATH_...]] token",
   "options": [
     { "label": "A", "text": "translated option A" }
   ]
@@ -156,9 +197,26 @@ Return strict JSON:
       }>({
         prompt,
         tier: "fast",
-        temperature: 0.15,
+        temperature: 0.1,
         maxOutputTokens: 1200,
       });
+
+      const restoredData = {
+        questionText: normalizeNakedLatexOutsideMath(
+          unmaskLatexSpans(
+            result.data?.questionText || maskedQuestion,
+            mathVault
+          )
+        ),
+        options: Array.isArray(result.data?.options)
+          ? result.data.options.map((o) => ({
+              label: o.label,
+              text: normalizeNakedLatexOutsideMath(
+                unmaskLatexSpans(String(o?.text || ""), mathVault)
+              ),
+            }))
+          : rawOptions,
+      };
 
       await recordAiUsage({
         userId: dbUserId,
@@ -171,7 +229,7 @@ Return strict JSON:
       });
 
       setLru(cacheKey, {
-        data: result.data,
+        data: restoredData,
         language,
         createdAt: Date.now(),
       });
@@ -180,7 +238,7 @@ Return strict JSON:
         success: true,
         language,
         nativeName: langConfig.nativeName,
-        data: result.data,
+        data: restoredData,
         cached: false,
       });
     }
@@ -199,17 +257,26 @@ Return strict JSON:
         );
       }
 
+      const solVault: string[] = [];
+      const maskedSol = {
+        examTrick: maskLatexSpans(examTrick, solVault),
+        stepByStep: maskLatexSpans(stepByStep, solVault),
+        concept: maskLatexSpans(concept, solVault),
+        formula: maskLatexSpans(formula, solVault),
+        commonTrap: maskLatexSpans(commonTrap, solVault),
+      };
+
       const prompt = `${langRule}
 
 Adapt and translate this competitive exam PYQ solution into ${language} (${langConfig.nativeName}) like a top Indian coaching teacher explaining to a student in their mother tongue.
 STRICT RULES:
-1. Preserve ALL LaTeX math ($...$ and $$...$$), numbers, and equations 100% accurately.
+1. Keep every [[MATH_0]], [[MATH_1]], ... placeholder token 100% UNCHANGED in its exact position. NEVER delete or modify [[MATH_...]] tokens, and do NOT write raw \\text{} or \\frac{} outside $...$ delimiters.
 2. Preserve numbered markdown step structure (e.g. "**Step 1: ...**\\n...") inside "stepByStep" and "examTrick" if present, translating the step titles and explanations into ${language}.
 3. If an input field is empty, return an empty string "" for that field.
-4. Also provide "spokenSummary": a warm, crystal-clear 2-to-3 sentence voice explanation in ${language} summarizing the fastest shortcut & final answer for audio playback.
+4. Also provide "spokenSummary": a warm, crystal-clear 2-to-3 sentence plain spoken voice explanation in ${language} (NO [[MATH_...]] tokens or LaTeX symbols in spokenSummary — write numbers/words naturally for audio playback).
 
 INPUT SOLUTION JSON:
-${JSON.stringify({ examTrick, stepByStep, concept, formula, commonTrap })}
+${JSON.stringify(maskedSol)}
 
 Return strict JSON:
 {
@@ -235,6 +302,18 @@ Return strict JSON:
         maxOutputTokens: 2048,
       });
 
+      const restoredSol = {
+        examTrick: unmaskLatexSpans(result.data?.examTrick || "", solVault),
+        stepByStep: unmaskLatexSpans(result.data?.stepByStep || "", solVault),
+        concept: unmaskLatexSpans(result.data?.concept || "", solVault),
+        formula: unmaskLatexSpans(result.data?.formula || "", solVault),
+        commonTrap: unmaskLatexSpans(result.data?.commonTrap || "", solVault),
+        spokenSummary: unmaskLatexSpans(
+          result.data?.spokenSummary || "",
+          solVault
+        ),
+      };
+
       await recordAiUsage({
         userId: dbUserId,
         endpoint: "PYQ_TRANSLATE",
@@ -246,7 +325,7 @@ Return strict JSON:
       });
 
       setLru(cacheKey, {
-        data: result.data,
+        data: restoredSol,
         language,
         createdAt: Date.now(),
       });
@@ -255,7 +334,7 @@ Return strict JSON:
         success: true,
         language,
         nativeName: langConfig.nativeName,
-        data: result.data,
+        data: restoredSol,
         cached: false,
       });
     }

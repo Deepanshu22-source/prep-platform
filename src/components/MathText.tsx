@@ -10,7 +10,8 @@ import {
   cleanMarkingSchemeFromText, 
   formatMatchColumns,
   cleanOcrTypos,
-  stripDeadLocalDiagrams
+  stripDeadLocalDiagrams,
+  normalizeNakedLatexOutsideMath,
 } from '@/lib/questionSanitizer';
 
 interface MathTextProps {
@@ -173,6 +174,10 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
     .replace(/\\\]/g, () => '\n$$\n')
     .replace(/\$\$(?!\n)/g, () => '$$\n')
     .replace(/(?<!\n)\$\$/g, () => '\n$$');
+
+  // Auto-wrap any naked LaTeX commands (e.g. `15\text{ cm}`, `180\text{ cm}^2`, `\frac{a}{b}`) that leaked outside `$...$`
+  sanitizedContent = normalizeNakedLatexOutsideMath(sanitizedContent)
+    .replace(/\\frac(?=\{)/g, "\\dfrac");
 
   // Fix fused LaTeX macros where a letter immediately touches a command (e.g. \pix -> \pi x, \muF -> \mu F, \omegat -> \omega t)
   sanitizedContent = sanitizedContent.replace(/\\(pi|mu|omega|theta|alpha|beta|gamma|delta|epsilon|lambda|rho|sigma|tau|phi|psi|Delta|Phi|Omega|sin|cos|tan|cot|sec|csc|log|ln|lim)(?=[a-zA-Z])/g, (_, m) => `\\${m} `);

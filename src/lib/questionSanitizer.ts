@@ -151,6 +151,70 @@ export function cleanOcrTypos(text: string): string {
 }
 
 /**
+ * Deterministic safety net for naked LaTeX commands (`15\text{ cm}`, `180\text{ cm}^2`,
+ * `\frac{a}{b}`, `\sqrt{x}`, `60\%`, `\times`, `\theta`) that appear OUTSIDE `$...$` / `$$...$$` delimiters.
+ * Existing `$...$` and `$$...$$` spans are split out first and left 100% untouched.
+ */
+export function normalizeNakedLatexOutsideMath(input: string): string {
+  if (!input || !input.includes("\\")) return input;
+
+  const replaceOutsideMath = (
+    str: string,
+    regex: RegExp,
+    replacer: (...args: any[]) => string
+  ): string => {
+    if (!str.includes("\\")) return str;
+    const chunks = str.split(/(\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\\n])+\$)/g);
+    return chunks
+      .map((chunk, i) => (i % 2 === 1 ? chunk : chunk.replace(regex, replacer)))
+      .join("");
+  };
+
+  let s = input;
+
+  // 1. Number + \text{ unit } (+ optional ^2 / ^{...}): e.g. `15\text{ cm}` or `180\text{ cm}^2` -> `$15\text{ cm}$` / `$180\text{ cm}^2$`
+  s = replaceOutsideMath(
+    s,
+    /(\d+(?:\.\d+)?)\s*\\(?:text|mathrm|textrm)\{([^{}]*)\}(\s*\^(?:\{[^{}]+\}|\d+))?/g,
+    (_m, num, unit, pow) => `$${num}\\text{${unit}}${pow || ""}$`
+  );
+
+  // 2. Standalone \text{...} (+ optional ^2 / _{...}) outside math: e.g. `\text{cm}^2` -> `$\text{cm}^2$`, plain `\text{cm}` -> `cm`
+  s = replaceOutsideMath(
+    s,
+    /\\(?:text|mathrm|textrm)\{([^{}]*)\}(\s*[\^_](?:\{[^{}]+\}|\w+))?/g,
+    (_m, inner, supSub) =>
+      supSub ? `$\\text{${inner}}${supSub}$` : inner.trim()
+  );
+
+  // 3. Naked fractions `\frac{...}{...}` or `\dfrac{...}{...}` (supports 1 level of nested braces)
+  s = replaceOutsideMath(
+    s,
+    /\\d?frac\{(?:[^{}]|\{[^{}]*\})*\}\{(?:[^{}]|\{[^{}]*\})*\}/g,
+    (m) => `$${m}$`
+  );
+
+  // 4. Naked roots `\sqrt{...}` or `\sqrt[n]{...}`
+  s = replaceOutsideMath(
+    s,
+    /\\sqrt(?:\[[^\]]+\])?\{(?:[^{}]|\{[^{}]*\})*\}/g,
+    (m) => `$${m}$`
+  );
+
+  // 5. Naked escaped percent `60\%` outside math -> plain `60%`
+  s = replaceOutsideMath(s, /\\%/g, () => "%");
+
+  // 6. Naked standalone math/Greek/operator symbols outside $...$
+  s = replaceOutsideMath(
+    s,
+    /\\(?:times|div|pm|mp|neq|ne|leq|le|geq|ge|approx|equiv|propto|infty|theta|alpha|beta|gamma|delta|pi|sigma|omega|triangle|angle|perp|parallel|therefore|because|circ|degree)(?![a-zA-Z])/g,
+    (m) => `$${m}$`
+  );
+
+  return s;
+}
+
+/**
  * Strips prepended KrutiDev Hindi font garble on bilingual CBSE questions,
  * preserving the authentic English question text.
  */
