@@ -1,8 +1,19 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useUser } from "@/context/UserContext";
+import {
+  INDIC_LANGUAGES,
+  getSavedTutorLanguage,
+  setSavedTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  getCachedBilingualQuestion,
+  translateQuestionOnDemand,
+  type BilingualTranslatedQuestion,
+} from "@/lib/ai/useBilingualPaper";
 import { getErrorLog } from "@/actions/errorLog";
 import {
   getUserBookmarksAction,
@@ -67,6 +78,7 @@ import {
   Eye,
   EyeOff,
   Zap,
+  Loader2,
 } from "lucide-react";
 
 function getSubjectIcon(name: string) {
@@ -91,6 +103,11 @@ export default function RevisionHubPage() {
   const [activeTab, setActiveTab] = useState<RevisionTab>("mistakes");
   const [incomingPlanTaskId, setIncomingPlanTaskId] = useState<string>("");
   const [language, setLanguage] = useState<"en" | "hi">("en");
+  const [revLang, setRevLangState] = useState<TutorLanguage>("English");
+  const [revTranslations, setRevTranslations] = useState<
+    Record<string, BilingualTranslatedQuestion>
+  >({});
+  const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
   const [flashcardMode, setFlashcardMode] = useState<boolean>(false);
   const [flashcardIndex, setFlashcardIndex] = useState<number>(0);
   const [revealedFlashcard, setRevealedFlashcard] = useState<Record<string, boolean>>({});
@@ -448,6 +465,83 @@ export default function RevisionHubPage() {
   const activeListCount =
     activeTab === "mistakes" ? filteredErrors.length : filteredBookmarks.length;
 
+  // Hydrate saved student language preference on mount
+  useEffect(() => {
+    const saved = getSavedTutorLanguage();
+    if (saved && saved !== "English") {
+      setRevLangState(saved);
+      setLanguage(saved === "Hindi" ? "hi" : "en");
+    }
+  }, []);
+
+  const handleSetRevLang = useCallback((next: TutorLanguage) => {
+    setRevLangState(next);
+    setSavedTutorLanguage(next);
+    setLanguage(next === "Hindi" ? "hi" : "en");
+  }, []);
+
+  const ensureRevisionQuestionTranslated = useCallback(
+    async (q: any, lang: TutorLanguage, showSpinner: boolean) => {
+      if (!q?.id || !q?.text || lang === "English") return;
+      const key = `${q.id}:${lang}`;
+      const syncHit = getCachedBilingualQuestion(q, lang);
+      if (syncHit) {
+        setRevTranslations((prev) =>
+          prev[key] ? prev : { ...prev, [key]: syncHit }
+        );
+        return;
+      }
+      if (showSpinner) {
+        setTranslatingIds((prev) => ({ ...prev, [key]: true }));
+      }
+      try {
+        const fetched = await translateQuestionOnDemand(q, lang, activeUserId);
+        if (fetched) {
+          setRevTranslations((prev) => ({ ...prev, [key]: fetched }));
+        }
+      } finally {
+        if (showSpinner) {
+          setTranslatingIds((prev) => {
+            if (!prev[key]) return prev;
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+        }
+      }
+    },
+    [activeUserId]
+  );
+
+  // Auto-translate active flashcard (+ prefetch next) OR top 3 visible list cards when language != English
+  useEffect(() => {
+    if (revLang === "English") return;
+    if (flashcardMode && activeFlashcardItems.length > 0) {
+      const idx = Math.min(flashcardIndex, activeFlashcardItems.length - 1);
+      const curr = activeFlashcardItems[idx]?.question;
+      const next = activeFlashcardItems[idx + 1]?.question;
+      if (curr) void ensureRevisionQuestionTranslated(curr, revLang, true);
+      if (next) void ensureRevisionQuestionTranslated(next, revLang, false);
+      return;
+    }
+    const topQuestions =
+      activeTab === "mistakes"
+        ? filteredErrors.slice(0, 3).map((e) => e.question)
+        : filteredBookmarks.slice(0, 3).map((b) => b.question);
+    topQuestions.forEach((q) => {
+      if (q) void ensureRevisionQuestionTranslated(q, revLang, true);
+    });
+  }, [
+    revLang,
+    flashcardMode,
+    flashcardIndex,
+    activeFlashcardItems,
+    activeTab,
+    filteredErrors,
+    filteredBookmarks,
+    ensureRevisionQuestionTranslated,
+  ]);
+
   const practiceHref =
     activeTab === "mistakes"
       ? `/exam?mode=reattempt&source=error-log&filter=incorrect&exam=${encodeURIComponent(
@@ -486,7 +580,15 @@ export default function RevisionHubPage() {
   ) => {
     const isExpanded = expandedId === q.id;
     const isCurrentlyExplaining = explainingId === q.id;
-    const qText = language === "hi" && q.text_hi ? q.text_hi : q.text;
+    const transKey = `${q.id}:${revLang}`;
+    const cardTranslation =
+      revLang === "English"
+        ? null
+        : revTranslations[transKey] || getCachedBilingualQuestion(q, revLang);
+    const isCardTranslating = Boolean(translatingIds[transKey]);
+    const qText =
+      cardTranslation?.questionText ||
+      (language === "hi" && q.text_hi ? q.text_hi : q.text);
     const subjectName = q.chapter?.subject?.name || q.subject?.name || "Subject";
     const chapterName = q.chapter?.name || "General";
     const bmStyle = options.bookmarkMeta
@@ -548,12 +650,48 @@ export default function RevisionHubPage() {
           </div>
         )}
 
-        {/* Question Text */}
-        <MathText
-          content={qText}
-          imageUrls={q.imageUrls}
-          className="text-[14px] sm:text-[15px] text-zinc-900 dark:text-zinc-100 font-normal leading-relaxed mb-4"
-        />
+        {/* Question Text (13-language capable + 1-tap on-demand card convert) */}
+        {revLang !== "English" && !cardTranslation && (
+          <div className="mb-2.5 flex items-center">
+            <button
+              type="button"
+              disabled={isCardTranslating}
+              onClick={() => void ensureRevisionQuestionTranslated(q, revLang, true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {isCardTranslating ? (
+                <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+              ) : (
+                <Globe className="w-3 h-3 shrink-0" />
+              )}
+              <span>
+                {isCardTranslating
+                  ? `Translating to ${revLang}...`
+                  : `Translate to ${revLang}`}
+              </span>
+            </button>
+          </div>
+        )}
+        {cardTranslation ? (
+          <div className="mb-4 space-y-2">
+            <MathText
+              content={cardTranslation.questionText}
+              imageUrls={q.imageUrls}
+              className="text-[14px] sm:text-[15px] text-zinc-900 dark:text-zinc-100 font-medium leading-relaxed"
+            />
+            <MathText
+              content={q.text}
+              imageUrls={[]}
+              className="text-[12.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed border-l-2 border-emerald-500/35 pl-2.5"
+            />
+          </div>
+        ) : (
+          <MathText
+            content={qText}
+            imageUrls={q.imageUrls}
+            className="text-[14px] sm:text-[15px] text-zinc-900 dark:text-zinc-100 font-normal leading-relaxed mb-4"
+          />
+        )}
 
         {/* Card Footer Bar */}
         <div className="flex flex-col gap-2.5 pt-3 border-t border-zinc-100 dark:border-white/[0.04]">
@@ -693,34 +831,34 @@ export default function RevisionHubPage() {
             </p>
           </div>
 
-          {/* Action Controls: Flashcards + Practice & Clear + Timed Sprint */}
+          {/* Action Controls: 13-Language Switcher + Flashcards + Practice & Clear + Timed Sprint */}
           <div className="flex items-center gap-2 flex-wrap">
-            {hasAnyHindi && (
-              <div className="inline-flex rounded-xl p-1 bg-zinc-100 dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={() => setLanguage("en")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    language === "en"
-                      ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLanguage("hi")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    language === "hi"
-                      ? "bg-white text-zinc-950 dark:bg-zinc-800 dark:text-white shadow-xs"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                  }`}
-                >
-                  हिं
-                </button>
-              </div>
-            )}
+            <label
+              title="Convert revision questions into any of 13 languages"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                revLang !== "English"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                  : "bg-zinc-100 dark:bg-white/[0.05] border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200"
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <select
+                aria-label="Select revision question language"
+                value={revLang}
+                onChange={(e) => handleSetRevLang(e.target.value as TutorLanguage)}
+                className="bg-transparent focus:outline-none cursor-pointer text-xs font-semibold"
+              >
+                {INDIC_LANGUAGES.map((l) => (
+                  <option
+                    key={l.id}
+                    value={l.id}
+                    className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                  >
+                    {l.fullLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             {activeListCount > 0 && (
               <>
@@ -801,6 +939,12 @@ export default function RevisionHubPage() {
           const item = activeFlashcardItems[safeIdx];
           const q = item.question;
           const isRevealed = Boolean(revealedFlashcard[q.id]);
+          const fcKey = `${q.id}:${revLang}`;
+          const fcTranslation =
+            revLang === "English"
+              ? null
+              : revTranslations[fcKey] || getCachedBilingualQuestion(q, revLang);
+          const isFcTranslating = Boolean(translatingIds[fcKey]);
 
           return (
             <div className="max-w-2xl mx-auto space-y-4">
@@ -820,12 +964,33 @@ export default function RevisionHubPage() {
                   </div>
                 )}
 
-                <div className="text-base text-zinc-900 dark:text-zinc-100 font-medium leading-relaxed">
-                  <MathText
-                    content={language === "hi" && q.text_hi ? q.text_hi : q.text}
-                    imageUrls={q.imageUrls}
-                  />
-                </div>
+                {isFcTranslating && !fcTranslation && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Translating flashcard to {revLang}...</span>
+                  </div>
+                )}
+
+                {fcTranslation ? (
+                  <div className="space-y-2">
+                    <div className="text-base text-zinc-900 dark:text-zinc-100 font-medium leading-relaxed">
+                      <MathText
+                        content={fcTranslation.questionText}
+                        imageUrls={q.imageUrls}
+                      />
+                    </div>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed border-l-2 border-emerald-500/35 pl-2.5">
+                      <MathText content={q.text} imageUrls={[]} />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-base text-zinc-900 dark:text-zinc-100 font-medium leading-relaxed">
+                    <MathText
+                      content={language === "hi" && q.text_hi ? q.text_hi : q.text}
+                      imageUrls={q.imageUrls}
+                    />
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                   {[
@@ -840,6 +1005,10 @@ export default function RevisionHubPage() {
                       const isCorrect =
                         evaluateAnswerCorrectness(q, opt.label) ||
                         evaluateAnswerCorrectness(q, opt.val);
+                      const translatedOpt =
+                        fcTranslation?.options?.find(
+                          (x) => x.label.toUpperCase() === opt.label
+                        )?.text || opt.val;
                       return (
                         <div
                           key={opt.label}
@@ -853,7 +1022,7 @@ export default function RevisionHubPage() {
                             {opt.label}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <MathText content={opt.val} />
+                            <MathText content={translatedOpt} />
                           </div>
                         </div>
                       );

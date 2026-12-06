@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  getSavedTutorLanguage,
   setSavedTutorLanguage,
   type TutorLanguage,
 } from "./indicLanguages";
@@ -11,7 +12,64 @@ export interface BilingualTranslatedQuestion {
   options: Array<{ label: string; text: string }>;
 }
 
-function buildOptionPayload(q: any): Array<{ label: string; text: string }> {
+const LOCAL_CACHE_KEY = "pp_bilingual_q_cache_v1";
+const MAX_LOCAL_CACHE_ITEMS = 180;
+
+// Module-level memory mirror + in-flight deduplication across Practice, CBT & Revision
+let memoryCacheMirror: Record<string, BilingualTranslatedQuestion> | null = null;
+const inflightPromises = new Map<
+  string,
+  Promise<BilingualTranslatedQuestion | null>
+>();
+
+function loadLocalCache(): Record<string, BilingualTranslatedQuestion> {
+  if (memoryCacheMirror) return memoryCacheMirror;
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_CACHE_KEY);
+    if (!raw) {
+      memoryCacheMirror = {};
+      return memoryCacheMirror;
+    }
+    const parsed = JSON.parse(raw);
+    memoryCacheMirror =
+      parsed && typeof parsed === "object" ? parsed : {};
+    return memoryCacheMirror!;
+  } catch {
+    memoryCacheMirror = {};
+    return memoryCacheMirror;
+  }
+}
+
+function writeLocalCacheEntry(
+  key: string,
+  val: BilingualTranslatedQuestion
+): void {
+  const store = loadLocalCache();
+  // Refresh LRU insertion order
+  if (key in store) {
+    delete store[key];
+  }
+  store[key] = val;
+  const keys = Object.keys(store);
+  if (keys.length > MAX_LOCAL_CACHE_ITEMS) {
+    const overflow = keys.length - MAX_LOCAL_CACHE_ITEMS;
+    for (let i = 0; i < overflow; i++) {
+      delete store[keys[i]];
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(store));
+    } catch {
+      // Ignore storage quota blips cleanly
+    }
+  }
+}
+
+export function buildOptionPayload(
+  q: any
+): Array<{ label: string; text: string }> {
   if (!q) return [];
   const raw = [q.optA, q.optB, q.optC, q.optD, q.optE];
   const labels = ["A", "B", "C", "D", "E"];
@@ -25,9 +83,104 @@ function buildOptionPayload(q: any): Array<{ label: string; text: string }> {
 }
 
 /**
+ * Synchronous 0ms lookup from native DB `text_hi` (for Hindi) or persistent browser cache.
+ */
+export function getCachedBilingualQuestion(
+  q: any,
+  lang: TutorLanguage
+): BilingualTranslatedQuestion | null {
+  if (!q?.id || !q?.text || lang === "English") return null;
+
+  if (lang === "Hindi" && q.text_hi) {
+    const hiOpts = [q.optA_hi, q.optB_hi, q.optC_hi, q.optD_hi, q.optE_hi];
+    const fallbackOpts = [q.optA, q.optB, q.optC, q.optD, q.optE];
+    const labels = ["A", "B", "C", "D", "E"];
+    const built: Array<{ label: string; text: string }> = [];
+    for (let i = 0; i < fallbackOpts.length; i++) {
+      if (fallbackOpts[i]) {
+        built.push({
+          label: labels[i],
+          text: String(hiOpts[i] || fallbackOpts[i]),
+        });
+      }
+    }
+    return { questionText: String(q.text_hi), options: built };
+  }
+
+  const store = loadLocalCache();
+  return store[`${q.id}:${lang}`] || null;
+}
+
+/**
+ * Shared on-demand question translator with 0ms local cache check + in-flight deduplication.
+ * Used by Practice, Timed CBT Mock, and Revision Hub (Flashcards & Cards).
+ */
+export async function translateQuestionOnDemand(
+  q: any,
+  lang: TutorLanguage,
+  guestId?: string | null
+): Promise<BilingualTranslatedQuestion | null> {
+  if (!q?.id || !q?.text || lang === "English") return null;
+
+  const immediate = getCachedBilingualQuestion(q, lang);
+  if (immediate) return immediate;
+
+  const key = `${q.id}:${lang}`;
+  const existing = inflightPromises.get(key);
+  if (existing) return existing;
+
+  const task = (async (): Promise<BilingualTranslatedQuestion | null> => {
+    try {
+      const resolvedGuest =
+        guestId ||
+        (typeof window !== "undefined"
+          ? window.localStorage.getItem("pp_guest_uid")
+          : null);
+
+      const res = await fetch("/api/ai/vernacular", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(resolvedGuest ? { "x-guest-uid": resolvedGuest } : {}),
+        },
+        body: JSON.stringify({
+          kind: "PYQ_QUESTION",
+          language: lang,
+          questionText: q.text,
+          options: buildOptionPayload(q),
+          guestId: resolvedGuest,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success && json.data?.questionText) {
+        const result: BilingualTranslatedQuestion = {
+          questionText: json.data.questionText,
+          options: Array.isArray(json.data.options)
+            ? json.data.options
+            : buildOptionPayload(q),
+        };
+        writeLocalCacheEntry(key, result);
+        return result;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightPromises.delete(key);
+    }
+  })();
+
+  inflightPromises.set(key, task);
+  return task;
+}
+
+/**
  * Provides TCS iON-style 13-Language Bilingual Question + Options rendering across all 262,559 PYQs
- * at 0 bytes extra DB storage, using native DB `text_hi` when available (0ms) and on-demand cached
- * translation + silent next-question prefetching otherwise.
+ * at 0 bytes extra DB storage:
+ *  - Auto-restores student's chosen language across sessions
+ *  - Instant 0ms DB path when `text_hi` exists
+ *  - Persistent 180-item browser localStorage cache (₹0 repeat views)
+ *  - Silent next-question prefetching (`currentIndex + 1`)
  */
 export function useBilingualPaper(params: {
   questions: any[];
@@ -35,79 +188,48 @@ export function useBilingualPaper(params: {
   guestId?: string | null;
 }) {
   const { questions, currentIndex, guestId } = params;
+  // SSR-safe initial "English", hydrated on mount from student's saved preference
   const [paperLang, setPaperLangState] = useState<TutorLanguage>("English");
   const [translating, setTranslating] = useState(false);
   const [cache, setCache] = useState<
     Record<string, BilingualTranslatedQuestion>
   >({});
-  const inflightRef = useRef<Set<string>>(new Set());
 
-  const setPaperLang = useCallback((next: TutorLanguage) => {
-    setPaperLangState(next);
-    if (next !== "English") {
-      setSavedTutorLanguage(next);
+  // Hydrate saved student language + local translation cache on mount
+  useEffect(() => {
+    const saved = getSavedTutorLanguage();
+    if (saved && saved !== "English") {
+      setPaperLangState(saved);
+    }
+    const persisted = loadLocalCache();
+    if (Object.keys(persisted).length > 0) {
+      setCache((prev) => ({ ...persisted, ...prev }));
     }
   }, []);
 
-  const fetchTranslationForQuestion = useCallback(
+  const setPaperLang = useCallback((next: TutorLanguage) => {
+    setPaperLangState(next);
+    setSavedTutorLanguage(next);
+  }, []);
+
+  const ensureQuestionLoaded = useCallback(
     async (q: any, lang: TutorLanguage, isPrefetch: boolean) => {
       if (!q?.id || !q?.text || lang === "English") return;
+      const key = `${q.id}:${lang}`;
 
-      // Instant 0ms DB path if Hindi already exists on row
-      if (lang === "Hindi" && q.text_hi) {
-        const hiOpts = [q.optA_hi, q.optB_hi, q.optC_hi, q.optD_hi, q.optE_hi];
-        const fallbackOpts = [q.optA, q.optB, q.optC, q.optD, q.optE];
-        const labels = ["A", "B", "C", "D", "E"];
-        const built: Array<{ label: string; text: string }> = [];
-        for (let i = 0; i < fallbackOpts.length; i++) {
-          if (fallbackOpts[i]) {
-            built.push({
-              label: labels[i],
-              text: String(hiOpts[i] || fallbackOpts[i]),
-            });
-          }
-        }
-        setCache((prev) => ({
-          ...prev,
-          [`${q.id}:Hindi`]: { questionText: q.text_hi, options: built },
-        }));
+      const syncHit = getCachedBilingualQuestion(q, lang);
+      if (syncHit) {
+        setCache((prev) => (prev[key] ? prev : { ...prev, [key]: syncHit }));
         return;
       }
 
-      const key = `${q.id}:${lang}`;
-      if (inflightRef.current.has(key)) return;
-      inflightRef.current.add(key);
-
       if (!isPrefetch) setTranslating(true);
       try {
-        const resolvedGuest =
-          guestId ||
-          (typeof window !== "undefined"
-            ? localStorage.getItem("pp_guest_uid")
-            : null);
-
-        const res = await fetch("/api/ai/vernacular", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(resolvedGuest ? { "x-guest-uid": resolvedGuest } : {}),
-          },
-          body: JSON.stringify({
-            kind: "PYQ_QUESTION",
-            language: lang,
-            questionText: q.text,
-            options: buildOptionPayload(q),
-            guestId: resolvedGuest,
-          }),
-        });
-        const json = await res.json();
-        if (res.ok && json?.success && json.data?.questionText) {
-          setCache((prev) => ({ ...prev, [key]: json.data }));
+        const fetched = await translateQuestionOnDemand(q, lang, guestId);
+        if (fetched) {
+          setCache((prev) => ({ ...prev, [key]: fetched }));
         }
-      } catch {
-        // Keep original English cleanly on network blip
       } finally {
-        inflightRef.current.delete(key);
         if (!isPrefetch) setTranslating(false);
       }
     },
@@ -119,34 +241,43 @@ export function useBilingualPaper(params: {
     const activeQ = questions[currentIndex];
     if (!activeQ) return;
 
-    const currKey = `${activeQ.id}:${paperLang}`;
-    if (!cache[currKey]) {
-      fetchTranslationForQuestion(activeQ, paperLang, false);
-    }
+    void ensureQuestionLoaded(activeQ, paperLang, false);
 
-    // Background prefetch for the next question (currentIndex + 1) so Next feels 0ms!
+    // Prefetch next question (`currentIndex + 1`) silently after 300ms
     const nextQ = questions[currentIndex + 1];
     if (nextQ) {
-      const nextKey = `${nextQ.id}:${paperLang}`;
-      if (!cache[nextKey]) {
-        const t = setTimeout(() => {
-          fetchTranslationForQuestion(nextQ, paperLang, true);
-        }, 450);
-        return () => clearTimeout(t);
-      }
+      const timer = setTimeout(() => {
+        void ensureQuestionLoaded(nextQ, paperLang, true);
+      }, 300);
+      return () => clearTimeout(timer);
     }
-  }, [paperLang, currentIndex, questions, cache, fetchTranslationForQuestion]);
+  }, [paperLang, currentIndex, questions, ensureQuestionLoaded]);
 
   const activeQ = questions?.[currentIndex];
-  const activeTranslation =
-    paperLang !== "English" && activeQ?.id
-      ? cache[`${activeQ.id}:${paperLang}`] || null
-      : null;
+  const activeKey = activeQ?.id ? `${activeQ.id}:${paperLang}` : "";
+  const activeTranslation: BilingualTranslatedQuestion | null =
+    paperLang === "English"
+      ? null
+      : cache[activeKey] ||
+        (activeQ ? getCachedBilingualQuestion(activeQ, paperLang) : null);
+
+  const getTranslatedOptionText = useCallback(
+    (label: string, fallbackText: string): string => {
+      if (!activeTranslation?.options?.length) return fallbackText;
+      const found = activeTranslation.options.find(
+        (o) => o.label.toUpperCase() === label.toUpperCase()
+      );
+      if (!found?.text) return fallbackText;
+      return `${found.text}`;
+    },
+    [activeTranslation]
+  );
 
   return {
     paperLang,
     setPaperLang,
     translating,
     activeTranslation,
+    getTranslatedOptionText,
   };
 }

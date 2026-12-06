@@ -105,6 +105,10 @@ function ExamEngineContent() {
     currentIndex,
     guestId: activeUserId,
   });
+
+  useEffect(() => {
+    setLanguage(paperLang === "Hindi" ? "hi" : "en");
+  }, [paperLang]);
   
   // Paper Canvas / Eye Comfort Mode (Warm off-white for zero eye-strain)
   const [paperMode, setPaperMode] = useState<boolean>(false);

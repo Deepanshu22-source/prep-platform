@@ -238,6 +238,11 @@ export default function ApplePracticeWorkspace({
     translating: translatingPaper,
     activeTranslation,
   } = useBilingualPaper({ questions, currentIndex });
+
+  // Keep native `language` ("hi" | "en") aligned when `paperLang` auto-hydrates from saved preference
+  useEffect(() => {
+    setLanguage(paperLang === "Hindi" ? "hi" : "en");
+  }, [paperLang, setLanguage]);
   const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
   const [mistakeTags, setMistakeTags] = useState<Record<string, string>>(() => {
     if (typeof window !== "undefined") {
@@ -948,6 +953,95 @@ export default function ApplePracticeWorkspace({
               </div>
             </div>
           )}
+
+          {/* Eye-level Live Language Switcher (1-tap Hindi + 13 Languages, zero overflow at 360px) */}
+          <div className="flex items-center justify-between gap-2 flex-wrap -mt-1.5">
+            {paperLang === "English" ? (
+              <div className="inline-flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setPaperLang("Hindi");
+                    setLanguage("hi");
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer"
+                >
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>हिंदी में पढ़ें</span>
+                </button>
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-black/[0.03] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border border-black/[0.08] dark:border-white/[0.08] cursor-pointer">
+                  <select
+                    aria-label="Translate question into another Indian language"
+                    value={paperLang}
+                    onChange={(e) => {
+                      const next = e.target.value as TutorLanguage;
+                      setPaperLang(next);
+                      setLanguage(next === "Hindi" ? "hi" : "en");
+                    }}
+                    className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-medium"
+                  >
+                    <option
+                      value="English"
+                      className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                    >
+                      Other Languages (13) ▾
+                    </option>
+                    {INDIC_LANGUAGES.filter((l) => l.id !== "English").map((l) => (
+                      <option
+                        key={l.id}
+                        value={l.id}
+                        className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                      >
+                        {l.fullLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 flex-wrap">
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 cursor-pointer">
+                  {translatingPaper ? (
+                    <Loader2 className="w-3 h-3 animate-spin text-emerald-500 shrink-0" />
+                  ) : (
+                    <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  )}
+                  <select
+                    aria-label="Change active question language"
+                    value={paperLang}
+                    onChange={(e) => {
+                      const next = e.target.value as TutorLanguage;
+                      setPaperLang(next);
+                      setLanguage(next === "Hindi" ? "hi" : "en");
+                    }}
+                    className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold"
+                  >
+                    {INDIC_LANGUAGES.map((l) => (
+                      <option
+                        key={l.id}
+                        value={l.id}
+                        className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                      >
+                        {l.fullLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setPaperLang("English");
+                    setLanguage("en");
+                  }}
+                  className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white px-2 py-0.5 cursor-pointer"
+                >
+                  English Only
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Question Text (Bilingual-capable across 13 Bharat languages with MathText) */}
           {activeTranslation ? (
