@@ -32,35 +32,18 @@ const LRU_TTL_MS = 60 * 60 * 1000; // 1 hour RAM cache -> 0 bytes DB growth, 0ms
 const vernacularLru = new Map<string, CachedVernacularEntry>();
 
 /**
- * Deterministic Compiler-Style Math Masking:
- * Replaces every `$$...$$`, `$...$`, `\[...\]`, and `\(...\)` span with an opaque `[[MATH_i]]` placeholder
- * BEFORE the LLM sees the text, then restores the exact byte-for-byte original LaTeX afterward.
- * This makes it 100% impossible for the LLM to drop `$` delimiters, alter numbers, or corrupt `\text{}` / `\frac{}`.
+ * Checks if an MCQ option is purely numeric / currency / unit / LaTeX formula with no English prose words
+ * (e.g. "2", "90%", "₹18.85", "45 cm, $1180.8\\text{ cm}^2$") so we preserve it 100% verbatim.
  */
-function maskLatexSpans(
-  text: string,
-  vault: string[]
-): string {
-  if (!text) return "";
-  return text.replace(
-    /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$(?:\\.|[^$\\\n])+\$/g,
-    (match) => {
-      const idx = vault.length;
-      vault.push(match);
-      return `[[MATH_${idx}]]`;
-    }
-  );
-}
-
-function unmaskLatexSpans(text: string, vault: string[]): string {
-  if (!text || vault.length === 0) return text;
-  return text.replace(
-    /\[\[\s*MATH[_\s-]*(\d+)\s*\]\]/gi,
-    (full, idxStr) => {
-      const idx = Number(idxStr);
-      return idx >= 0 && idx < vault.length ? vault[idx] : full;
-    }
-  );
+function isPureNumericOrFormulaOption(text: string): boolean {
+  const t = (text || "").trim();
+  if (!t) return true;
+  // Strip valid $...$ math blocks and standard units, then check if any 2+ letter English words remain
+  const withoutMath = t
+    .replace(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\\n])+\$/g, "")
+    .replace(/\\(?:text|mathrm|frac|dfrac|sqrt|times|div|pm|circ|degree)\b/g, "")
+    .replace(/\b(?:cm|mm|km|kg|mg|ml|sec|min|hr|hrs|sq|m)\b/gi, "");
+  return !/[A-Za-z]{2,}/.test(withoutMath);
 }
 
 function getLru(key: string): CachedVernacularEntry | null {
@@ -160,32 +143,24 @@ export async function POST(req: Request) {
         );
       }
 
-      // Mask all LaTeX spans as [[MATH_0]], [[MATH_1]], ... before LLM sees them
-      const mathVault: string[] = [];
-      const maskedQuestion = maskLatexSpans(questionText, mathVault);
-      const maskedOptions = rawOptions.map((opt: any) => ({
-        label: String(opt?.label || ""),
-        text: maskLatexSpans(String(opt?.text || ""), mathVault),
-      }));
-
       const prompt = `${langRule}
 
 Translate this official Indian competitive exam PYQ question and its options into ${language} (${langConfig.nativeName}).
 STRICT RULES:
-1. Keep every [[MATH_0]], [[MATH_1]], ... placeholder token 100% UNCHANGED in its exact grammatical position. NEVER delete, translate, or alter [[MATH_...]] tokens, numbers, or units.
-2. Do NOT introduce raw LaTeX commands like \\text{} or \\frac{} outside $...$ delimiters; write plain words/units normally.
-3. Keep option labels (A, B, C, D) unchanged. If an option is purely a [[MATH_...]] token or number, keep it as-is.
+1. Keep every number, decimal, currency symbol (₹), percentage (%), and any $...$ math expression 100% accurate and unchanged in value.
+2. Keep $...$ dollar delimiters around any LaTeX math expressions, and NEVER write raw LaTeX commands like \\text{} outside $...$.
+3. Keep option labels (A, B, C, D) unchanged. If an option is purely a number, currency amount, or formula, copy it unchanged.
 4. For Bhojpuri, use natural, respectful Purvanchal Bhojpuri phrasing ('ई सवाल में पूछल गइल बा...', 'कवन विकल्प सही बा') — do NOT output standard Khari Boli Hindi.
 
 INPUT QUESTION:
-${maskedQuestion}
+${questionText}
 
 INPUT OPTIONS:
-${JSON.stringify(maskedOptions)}
+${JSON.stringify(rawOptions)}
 
 Return strict JSON:
 {
-  "questionText": "translated question stem preserving every [[MATH_...]] token",
+  "questionText": "translated question text",
   "options": [
     { "label": "A", "text": "translated option A" }
   ]
@@ -201,21 +176,36 @@ Return strict JSON:
         maxOutputTokens: 1200,
       });
 
+      const cleanedQuestionText = normalizeNakedLatexOutsideMath(
+        String(result.data?.questionText || questionText)
+      );
+
+      const cleanedOptions = rawOptions.map((origOpt: any, idx: number) => {
+        const origLabel = String(origOpt?.label || ["A", "B", "C", "D", "E"][idx] || "");
+        const origText = String(origOpt?.text || "");
+        // Never allow LLM to touch pure numeric / currency / unit / formula options
+        if (isPureNumericOrFormulaOption(origText)) {
+          return { label: origLabel, text: origText };
+        }
+        const modelOpt =
+          Array.isArray(result.data?.options)
+            ? result.data.options.find(
+                (o) =>
+                  String(o?.label || "").replace(/[^A-Ea-e]/g, "").toUpperCase() ===
+                  origLabel.toUpperCase()
+              ) || result.data.options[idx]
+            : null;
+        return {
+          label: origLabel,
+          text: normalizeNakedLatexOutsideMath(
+            String(modelOpt?.text || origText)
+          ),
+        };
+      });
+
       const restoredData = {
-        questionText: normalizeNakedLatexOutsideMath(
-          unmaskLatexSpans(
-            result.data?.questionText || maskedQuestion,
-            mathVault
-          )
-        ),
-        options: Array.isArray(result.data?.options)
-          ? result.data.options.map((o) => ({
-              label: o.label,
-              text: normalizeNakedLatexOutsideMath(
-                unmaskLatexSpans(String(o?.text || ""), mathVault)
-              ),
-            }))
-          : rawOptions,
+        questionText: cleanedQuestionText,
+        options: cleanedOptions,
       };
 
       await recordAiUsage({
@@ -257,26 +247,17 @@ Return strict JSON:
         );
       }
 
-      const solVault: string[] = [];
-      const maskedSol = {
-        examTrick: maskLatexSpans(examTrick, solVault),
-        stepByStep: maskLatexSpans(stepByStep, solVault),
-        concept: maskLatexSpans(concept, solVault),
-        formula: maskLatexSpans(formula, solVault),
-        commonTrap: maskLatexSpans(commonTrap, solVault),
-      };
-
       const prompt = `${langRule}
 
 Adapt and translate this competitive exam PYQ solution into ${language} (${langConfig.nativeName}) like a top Indian coaching teacher explaining to a student in their mother tongue.
 STRICT RULES:
-1. Keep every [[MATH_0]], [[MATH_1]], ... placeholder token 100% UNCHANGED in its exact position. NEVER delete or modify [[MATH_...]] tokens, and do NOT write raw \\text{} or \\frac{} outside $...$ delimiters.
+1. Preserve ALL numbers, equations, and $...$ / $$...$$ LaTeX math delimiters 100% accurately. Never write raw LaTeX commands outside $...$.
 2. Preserve numbered markdown step structure (e.g. "**Step 1: ...**\\n...") inside "stepByStep" and "examTrick" if present, translating the step titles and explanations into ${language}.
 3. If an input field is empty, return an empty string "" for that field.
-4. Also provide "spokenSummary": a warm, crystal-clear 2-to-3 sentence plain spoken voice explanation in ${language} (NO [[MATH_...]] tokens or LaTeX symbols in spokenSummary — write numbers/words naturally for audio playback).
+4. Also provide "spokenSummary": a warm, crystal-clear 2-to-3 sentence plain spoken voice explanation in ${language} (write numbers/words naturally for audio playback).
 
 INPUT SOLUTION JSON:
-${JSON.stringify(maskedSol)}
+${JSON.stringify({ examTrick, stepByStep, concept, formula, commonTrap })}
 
 Return strict JSON:
 {
@@ -303,15 +284,12 @@ Return strict JSON:
       });
 
       const restoredSol = {
-        examTrick: unmaskLatexSpans(result.data?.examTrick || "", solVault),
-        stepByStep: unmaskLatexSpans(result.data?.stepByStep || "", solVault),
-        concept: unmaskLatexSpans(result.data?.concept || "", solVault),
-        formula: unmaskLatexSpans(result.data?.formula || "", solVault),
-        commonTrap: unmaskLatexSpans(result.data?.commonTrap || "", solVault),
-        spokenSummary: unmaskLatexSpans(
-          result.data?.spokenSummary || "",
-          solVault
-        ),
+        examTrick: normalizeNakedLatexOutsideMath(result.data?.examTrick || ""),
+        stepByStep: normalizeNakedLatexOutsideMath(result.data?.stepByStep || ""),
+        concept: normalizeNakedLatexOutsideMath(result.data?.concept || ""),
+        formula: normalizeNakedLatexOutsideMath(result.data?.formula || ""),
+        commonTrap: normalizeNakedLatexOutsideMath(result.data?.commonTrap || ""),
+        spokenSummary: String(result.data?.spokenSummary || ""),
       };
 
       await recordAiUsage({

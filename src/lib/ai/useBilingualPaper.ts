@@ -12,7 +12,8 @@ export interface BilingualTranslatedQuestion {
   options: Array<{ label: string; text: string }>;
 }
 
-const LOCAL_CACHE_KEY = "pp_bilingual_q_cache_v2";
+const LOCAL_CACHE_KEY = "pp_bilingual_q_cache_v3";
+const STALE_CACHE_KEYS = ["pp_bilingual_q_cache_v1", "pp_bilingual_q_cache_v2"];
 const MAX_LOCAL_CACHE_ITEMS = 180;
 
 // Module-level memory mirror + in-flight deduplication across Practice, CBT & Revision
@@ -26,6 +27,9 @@ function loadLocalCache(): Record<string, BilingualTranslatedQuestion> {
   if (memoryCacheMirror) return memoryCacheMirror;
   if (typeof window === "undefined") return {};
   try {
+    for (const staleKey of STALE_CACHE_KEYS) {
+      window.localStorage.removeItem(staleKey);
+    }
     const raw = window.localStorage.getItem(LOCAL_CACHE_KEY);
     if (!raw) {
       memoryCacheMirror = {};
