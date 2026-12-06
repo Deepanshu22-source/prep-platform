@@ -135,6 +135,139 @@ export async function callModelText(
   throw lastError || new Error("All models in fallback chain failed.");
 }
 
+/**
+ * Repairs unescaped LaTeX backslashes (`\%`, `\frac`, `\text`, `\mathrm`, `\sqrt`, `\times`, `\neq`, etc.)
+ * and raw control characters inside LLM JSON string literals before calling `JSON.parse`.
+ */
+export function parseLatexSafeJson<T = any>(rawInput: string): T {
+  const clean = (rawInput || "{}")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const extractJsonEnvelope = (src: string): string => {
+    const firstObj = src.indexOf("{");
+    const lastObj = src.lastIndexOf("}");
+    if (firstObj !== -1 && lastObj !== -1 && lastObj > firstObj) {
+      return src.substring(firstObj, lastObj + 1);
+    }
+    return src;
+  };
+
+  const repairJsonStrings = (src: string): string => {
+    let out = "";
+    let inString = false;
+    let i = 0;
+
+    while (i < src.length) {
+      const ch = src[i];
+
+      if (!inString) {
+        if (ch === '"') inString = true;
+        out += ch;
+        i++;
+        continue;
+      }
+
+      // Inside a JSON string literal
+      if (ch === '"') {
+        inString = false;
+        out += ch;
+        i++;
+        continue;
+      }
+
+      if (ch === "\n") {
+        out += "\\n";
+        i++;
+        continue;
+      }
+      if (ch === "\r") {
+        out += "\\r";
+        i++;
+        continue;
+      }
+      if (ch === "\t") {
+        out += "\\t";
+        i++;
+        continue;
+      }
+
+      if (ch === "\\") {
+        const next = src[i + 1];
+        if (next === undefined) {
+          out += "\\\\";
+          i++;
+          continue;
+        }
+        // Valid structural escapes: \\, \", \/
+        if (next === "\\" || next === '"' || next === "/") {
+          out += ch + next;
+          i += 2;
+          continue;
+        }
+        // Valid \uXXXX unicode escape
+        if (next === "u" && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 2, i + 6))) {
+          out += src.slice(i, i + 6);
+          i += 6;
+          continue;
+        }
+        // \f and \b are never real formatting in exam JSON — always LaTeX (\frac, \beta, \binom, \bar, \boxed)
+        if (next === "f" || next === "b") {
+          out += "\\\\" + next;
+          i += 2;
+          continue;
+        }
+        // \t or \r followed by letters = LaTeX (\text, \times, \theta, \tan, \triangle, \to, \right, \rho, \Rightarrow)
+        if ((next === "t" || next === "r") && /[a-zA-Z]/.test(src[i + 2] || "")) {
+          out += "\\\\" + next;
+          i += 2;
+          continue;
+        }
+        if (next === "t" || next === "r") {
+          out += ch + next;
+          i += 2;
+          continue;
+        }
+        // \n: preserve real JSON newlines UNLESS it matches a LaTeX macro (\neq, \ne, \not, \nu, \nabla, \natural)
+        if (next === "n") {
+          const rest = src.slice(i + 1, i + 12);
+          if (
+            /^(?:neq|ne(?![a-zA-Z])|not(?![a-zA-Z])|nu(?![a-zA-Z])|nabla|natural|nmid|nparallel|nsubseteq)/.test(
+              rest
+            )
+          ) {
+            out += "\\\\n";
+          } else {
+            out += "\\n";
+          }
+          i += 2;
+          continue;
+        }
+
+        // Any other \X (\%, \mathrm, \sqrt, \cm, \alpha, \div, \pm, \le, \ge, \{, \}, etc.) -> escape backslash!
+        out += "\\\\" + next;
+        i += 2;
+        continue;
+      }
+
+      out += ch;
+      i++;
+    }
+
+    return out;
+  };
+
+  const candidate = extractJsonEnvelope(clean);
+  const repaired = repairJsonStrings(candidate);
+  try {
+    return JSON.parse(repaired) as T;
+  } catch {
+    return JSON.parse(candidate) as T;
+  }
+}
+
 export async function callModelJson<T = any>(
   opts: ModelCallOptions
 ): Promise<ModelJsonResult<T>> {
@@ -176,23 +309,7 @@ export async function callModelJson<T = any>(
       });
 
       const raw = (response.text || "{}").trim();
-      const clean = raw
-        .replace(/^```(?:json)?\s*/i, "")
-        .replace(/\s*```$/i, "")
-        .trim();
-
-      let parsed: T;
-      try {
-        parsed = JSON.parse(clean) as T;
-      } catch {
-        const firstBrace = clean.indexOf("{");
-        const lastBrace = clean.lastIndexOf("}");
-        if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-          parsed = JSON.parse(clean.substring(firstBrace, lastBrace + 1)) as T;
-        } else {
-          throw new Error(`Malformed JSON returned by ${modelName}`);
-        }
-      }
+      const parsed = parseLatexSafeJson<T>(raw);
 
       const usage = (response as any).usageMetadata || {};
       return {

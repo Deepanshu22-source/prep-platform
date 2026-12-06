@@ -236,6 +236,8 @@ export default function ApplePracticeWorkspace({
     paperLang,
     setPaperLang,
     translating: translatingPaper,
+    translationFailed,
+    retryActiveQuestion,
     activeTranslation,
   } = useBilingualPaper({ questions, currentIndex });
 
@@ -450,9 +452,9 @@ export default function ApplePracticeWorkspace({
   };
 
   // Auto-heal solution once if absent or a generic answer-key placeholder when revealed/expanded
+  // (Hints generate strictly on-demand when student clicks Hint button via `toggleHint`)
   useEffect(() => {
     if (!activeQuestion?.id) return;
-    loadAiHintIfNeeded(activeQuestion.id);
 
     const isExpanded =
       (activeStats.isCorrect || revealedSolutions[activeQuestion.id]) &&
@@ -1039,6 +1041,18 @@ export default function ApplePracticeWorkspace({
                 >
                   English Only
                 </button>
+                {translationFailed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("light");
+                      retryActiveQuestion();
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 cursor-pointer"
+                  >
+                    <span>↻ Retry {paperLang}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1293,9 +1307,11 @@ export default function ApplePracticeWorkspace({
 
                 let displayOpt = opt;
                 if (activeTranslation?.options) {
-                  const foundTranslated = activeTranslation.options.find(
-                    (to) => to.label === letter
-                  );
+                  const foundTranslated =
+                    activeTranslation.options.find(
+                      (to) =>
+                        (to.label || "").replace(/[^A-Ea-e]/g, "").toUpperCase() === letter
+                    ) || activeTranslation.options[i];
                   if (foundTranslated?.text) {
                     displayOpt = foundTranslated.text;
                   }

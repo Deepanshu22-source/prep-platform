@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai/indicLanguages";
 import {
   checkAiQuota,
+  checkVernacularQuestionQuota,
   ensureActorUserRow,
   recordAiUsage,
   resolveAiActor,
@@ -99,7 +100,9 @@ export async function POST(req: Request) {
 
     const actor = await resolveAiActor(req, guestId);
     const [quota, dbUserId] = await Promise.all([
-      checkAiQuota(actor),
+      kind === "PYQ_QUESTION"
+        ? checkVernacularQuestionQuota(actor)
+        : checkAiQuota(actor),
       ensureActorUserRow(actor),
     ]);
 
@@ -131,6 +134,7 @@ STRICT RULES:
 1. Keep every number, ratio, unit, and LaTeX math expression ($...$ or $$...$$) 100% unchanged and accurate.
 2. Keep option labels (A, B, C, D) unchanged. If an option is purely a number or formula, keep it as-is.
 3. For Bhojpuri, use natural, respectful Purvanchal Bhojpuri phrasing ('ई सवाल में पूछल गइल बा...', 'कवन विकल्प सही बा') — do NOT output standard Khari Boli Hindi.
+4. Inside JSON strings, ALWAYS double-escape every LaTeX backslash (e.g. write "60\\%", "\\frac{a}{b}", "\\text{cm}^2").
 
 INPUT QUESTION:
 ${questionText}
@@ -158,7 +162,7 @@ Return strict JSON:
 
       await recordAiUsage({
         userId: dbUserId,
-        endpoint: "EXPLAIN_PYQ",
+        endpoint: "PYQ_TRANSLATE",
         model: result.modelUsed,
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
@@ -233,7 +237,7 @@ Return strict JSON:
 
       await recordAiUsage({
         userId: dbUserId,
-        endpoint: "EXPLAIN_PYQ",
+        endpoint: "PYQ_TRANSLATE",
         model: result.modelUsed,
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,

@@ -191,6 +191,7 @@ export function useBilingualPaper(params: {
   // SSR-safe initial "English", hydrated on mount from student's saved preference
   const [paperLang, setPaperLangState] = useState<TutorLanguage>("English");
   const [translating, setTranslating] = useState(false);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const [cache, setCache] = useState<
     Record<string, BilingualTranslatedQuestion>
   >({});
@@ -223,11 +224,19 @@ export function useBilingualPaper(params: {
         return;
       }
 
-      if (!isPrefetch) setTranslating(true);
+      if (!isPrefetch) {
+        setTranslating(true);
+        setFailedKey((curr) => (curr === key ? null : curr));
+      }
       try {
         const fetched = await translateQuestionOnDemand(q, lang, guestId);
         if (fetched) {
           setCache((prev) => ({ ...prev, [key]: fetched }));
+          if (!isPrefetch) {
+            setFailedKey((curr) => (curr === key ? null : curr));
+          }
+        } else if (!isPrefetch) {
+          setFailedKey(key);
         }
       } finally {
         if (!isPrefetch) setTranslating(false);
@@ -261,11 +270,18 @@ export function useBilingualPaper(params: {
       : cache[activeKey] ||
         (activeQ ? getCachedBilingualQuestion(activeQ, paperLang) : null);
 
+  const retryActiveQuestion = useCallback(() => {
+    if (!activeQ || paperLang === "English") return;
+    void ensureQuestionLoaded(activeQ, paperLang, false);
+  }, [activeQ, paperLang, ensureQuestionLoaded]);
+
   const getTranslatedOptionText = useCallback(
     (label: string, fallbackText: string): string => {
       if (!activeTranslation?.options?.length) return fallbackText;
       const found = activeTranslation.options.find(
-        (o) => o.label.toUpperCase() === label.toUpperCase()
+        (o) =>
+          (o.label || "").replace(/[^A-Ea-e]/g, "").toUpperCase() ===
+          label.toUpperCase()
       );
       if (!found?.text) return fallbackText;
       return `${found.text}`;
@@ -277,6 +293,9 @@ export function useBilingualPaper(params: {
     paperLang,
     setPaperLang,
     translating,
+    translationFailed:
+      paperLang !== "English" && !translating && !activeTranslation && failedKey === activeKey,
+    retryActiveQuestion,
     activeTranslation,
     getTranslatedOptionText,
   };

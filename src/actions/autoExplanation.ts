@@ -5,6 +5,7 @@ import { GoogleGenAI } from "@google/genai";
 import { parseExplanation, getQuestionHint, QuestionHint, isPlaceholderExplanation, isPlaceholderHint, cleanSectionPrefix } from "@/lib/hintEngine";
 import { createClient } from "@/utils/supabase/server";
 import { recordAiUsage } from "@/lib/ai/usageGuard";
+import { parseLatexSafeJson } from "@/lib/ai/modelGateway";
 
 export interface ExplanationResponse {
   success: boolean;
@@ -162,20 +163,7 @@ CRITICAL FORMATTING & PEDAGOGICAL RULES (Testbook / MARKS App Standard):
     });
 
     const raw = (response.text || "{}").trim();
-    const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-
-    let generated: any;
-    try {
-      generated = JSON.parse(clean);
-    } catch {
-      const firstBrace = clean.indexOf("{");
-      const lastBrace = clean.lastIndexOf("}");
-      if (firstBrace !== -1 && lastBrace !== -1) {
-        generated = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
-      } else {
-        throw new Error("Invalid AI JSON format returned by Gemini");
-      }
-    }
+    const generated: any = parseLatexSafeJson(raw);
 
     // 4. Sanitize section prefixes and math syntax so stored data remains pristine
     const cleanMath = (s: string) => {
@@ -393,40 +381,17 @@ Return strict JSON:
     });
 
     const raw = (response.text || "{}").trim();
-    const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-
-    let hintObj: QuestionHint;
-    try {
-      const parsedJson = JSON.parse(clean);
-      hintObj = {
-        title: parsedJson.title || "Guiding Principle",
-        content: Array.isArray(parsedJson.clues) ? parsedJson.clues.join("\n") : (parsedJson.concept || parsedJson.content || "Apply the fundamental principles of this topic."),
-        concept: parsedJson.formula || (Array.isArray(parsedJson.clues) ? parsedJson.clues[0] : parsedJson.concept),
-        strategy: Array.isArray(parsedJson.clues) ? parsedJson.clues.slice(1).join("\n") : parsedJson.strategy,
-        formula: parsedJson.formula || undefined,
-        clues: Array.isArray(parsedJson.clues) ? parsedJson.clues : undefined,
-        trap: parsedJson.trap || undefined,
-        icon: parsedJson.icon || "💡",
-      };
-    } catch {
-      const firstBrace = clean.indexOf("{");
-      const lastBrace = clean.lastIndexOf("}");
-      if (firstBrace !== -1 && lastBrace !== -1) {
-        const parsedJson = JSON.parse(clean.substring(firstBrace, lastBrace + 1));
-        hintObj = {
-          title: parsedJson.title || "Guiding Principle",
-          content: Array.isArray(parsedJson.clues) ? parsedJson.clues.join("\n") : (parsedJson.concept || parsedJson.content || "Apply the fundamental principles of this topic."),
-          concept: parsedJson.formula || (Array.isArray(parsedJson.clues) ? parsedJson.clues[0] : parsedJson.concept),
-          strategy: Array.isArray(parsedJson.clues) ? parsedJson.clues.slice(1).join("\n") : parsedJson.strategy,
-          formula: parsedJson.formula || undefined,
-          clues: Array.isArray(parsedJson.clues) ? parsedJson.clues : undefined,
-          trap: parsedJson.trap || undefined,
-          icon: parsedJson.icon || "💡",
-        };
-      } else {
-        throw new Error("Invalid AI JSON format returned by Gemini for hint");
-      }
-    }
+    const parsedJson = parseLatexSafeJson<any>(raw);
+    const hintObj: QuestionHint = {
+      title: parsedJson.title || "Guiding Principle",
+      content: Array.isArray(parsedJson.clues) ? parsedJson.clues.join("\n") : (parsedJson.concept || parsedJson.content || "Apply the fundamental principles of this topic."),
+      concept: parsedJson.formula || (Array.isArray(parsedJson.clues) ? parsedJson.clues[0] : parsedJson.concept),
+      strategy: Array.isArray(parsedJson.clues) ? parsedJson.clues.slice(1).join("\n") : parsedJson.strategy,
+      formula: parsedJson.formula || undefined,
+      clues: Array.isArray(parsedJson.clues) ? parsedJson.clues : undefined,
+      trap: parsedJson.trap || undefined,
+      icon: parsedJson.icon || "💡",
+    };
 
     // 5. Permanently save to PostgreSQL so future students get it with 0 API calls
     const merged = { ...existing, hint: hintObj };
