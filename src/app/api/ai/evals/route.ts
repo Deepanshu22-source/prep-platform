@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { INDIC_LANGUAGES } from "@/lib/ai/indicLanguages";
+import benchmarkReport from "@/lib/ai/aiBenchmarkReport.json";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -196,6 +197,7 @@ export async function GET() {
         language: l.language,
         threads: l._count._all,
       })),
+      benchmark: benchmarkReport,
     };
 
     evalsCache = { payload, createdAt: Date.now() };

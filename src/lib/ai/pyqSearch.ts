@@ -88,7 +88,7 @@ const INDIC_TOPIC_SYNONYMS: Array<{ patterns: string[]; englishTokens: string[] 
   },
   {
     patterns: ["त्रिकोणमिति", "ऊंचाई और दूरी", "त्रिकोणमिती", "ত্রিকোণমিতি", "முக்கோணவியல்", "త్రికోణమితి", "ત્રિકોણમિતિ", "ತ್ರಿಕೋನಮಿತಿ", "ത്രികോണമിതി", "ତ୍ରିକୋଣମିତି", "ਤ੍ਰਿਕੋਣਮਿਤੀ"],
-    englishTokens: ["trigonometry", "height", "distance"],
+    englishTokens: ["trigonometry", "trigonometric"],
   },
   {
     patterns: ["ज्यामिति", "त्रिभुज", "वृत्त", "भूमिती", "वर्तुळ", "জ্যামিতি", "বৃত্ত", "வடிவியல்", "రేఖాగణితం", "ભૂમિતિ", "ರೇಖಾಗಣಿತ", "ജ്യാമിതി", "ଜ୍ୟାମିତି", "ਜਿਆਮਿਤੀ"],

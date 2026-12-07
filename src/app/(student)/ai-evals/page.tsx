@@ -15,7 +15,10 @@ import {
   ShieldCheck,
   Sparkles,
   Volume2,
+  XCircle,
   Zap,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { AppleBadge, AppleCard } from "@/components/ui";
 import { INDIC_LANGUAGES } from "@/lib/ai/indicLanguages";
@@ -71,6 +74,35 @@ interface EvalsData {
     totalCostInr: number;
     avgCostPerCallInr: number;
   }>;
+  benchmark?: {
+    benchmarkVersion: string;
+    executedAt: string;
+    reproduceCommand: string;
+    totalCases: number;
+    passedCases: number;
+    overallPassRatePct: number;
+    methodology: string;
+    knownLimitations: string[];
+    suites: Array<{
+      suiteId: string;
+      title: string;
+      description: string;
+      totalCases: number;
+      passedCases: number;
+      passRatePct: number;
+      medianLatencyMs: number;
+      avgLatencyMs: number;
+    }>;
+    cases: Array<{
+      id: string;
+      suite: string;
+      language: string;
+      promptSummary: string;
+      passed: boolean;
+      latencyMs: number;
+      evidenceNote: string;
+    }>;
+  };
 }
 
 export default function AiEvalsObservatoryPage() {
@@ -78,6 +110,7 @@ export default function AiEvalsObservatoryPage() {
   const [loading, setLoading] = useState(true);
   const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>("sarvam_hd");
   const [testingLang, setTestingLang] = useState<string | null>(null);
+  const [showAllCases, setShowAllCases] = useState(false);
 
   useEffect(() => {
     setVoiceEngine(getSavedVoiceEngine());
@@ -223,7 +256,7 @@ export default function AiEvalsObservatoryPage() {
             <AppleCard padding="sm" className="space-y-1">
               <div className="flex items-center justify-between text-zinc-400">
                 <span className="text-[10px] font-mono uppercase font-bold">
-                  PYQ Grounding
+                  DB Retrieval Rate
                 </span>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
               </div>
@@ -231,7 +264,7 @@ export default function AiEvalsObservatoryPage() {
                 {data.kpis.groundingRatePct}%
               </div>
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {data.kpis.helpfulRatePct}% student helpful rating
+                Turns with DB PYQ context
               </div>
             </AppleCard>
 
@@ -265,6 +298,147 @@ export default function AiEvalsObservatoryPage() {
               </div>
             </AppleCard>
           </div>
+
+          {/* 2B. Verified 40-Case Repeatable AI Accuracy Benchmark Suite */}
+          {data.benchmark && (
+            <AppleCard padding="md" className="space-y-4">
+              <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
+                      Verified {data.benchmark.totalCases}-Case AI Evaluation Benchmark
+                    </h2>
+                    <AppleBadge variant="emerald" size="sm">
+                      {data.benchmark.passedCases}/{data.benchmark.totalCases} Passed ({data.benchmark.overallPassRatePct}%)
+                    </AppleBadge>
+                  </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Measured on{" "}
+                    {new Date(data.benchmark.executedAt).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}{" "}
+                    &bull; Reproducible via{" "}
+                    <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06] text-zinc-800 dark:text-zinc-200">
+                      {data.benchmark.reproduceCommand}
+                    </code>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllCases((v) => !v)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200 dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <span>
+                    {showAllCases
+                      ? "Hide Test Cases"
+                      : `Inspect All ${data.benchmark.totalCases} Cases`}
+                  </span>
+                  {showAllCases ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {/* 4 Suite Scorecards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {data.benchmark.suites.map((s) => (
+                  <div
+                    key={s.suiteId}
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.07] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {s.title}
+                      </span>
+                      <span className="font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400 shrink-0">
+                        {s.passedCases}/{s.totalCases} ({s.passRatePct}%)
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {s.description}
+                    </p>
+                    <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      Median latency: <strong className="text-zinc-800 dark:text-zinc-200">{s.medianLatencyMs}ms</strong> &bull; Avg: {s.avgLatencyMs}ms
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Methodology & Known Limitations */}
+              <div className="p-3 rounded-xl bg-zinc-50/70 dark:bg-white/[0.02] border border-zinc-200/70 dark:border-white/[0.06] space-y-2 text-[11px] text-zinc-600 dark:text-zinc-300">
+                <div>
+                  <strong className="text-zinc-900 dark:text-white">Methodology:</strong>{" "}
+                  {data.benchmark.methodology}
+                </div>
+                <div className="space-y-1">
+                  <strong className="text-zinc-900 dark:text-white">Documented Limitations:</strong>
+                  <ul className="list-disc pl-4 space-y-0.5 text-zinc-500 dark:text-zinc-400">
+                    {data.benchmark.knownLimitations.map((lim, i) => (
+                      <li key={i}>{lim}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* Expandable Full 40-Case Audit Table */}
+              {showAllCases && (
+                <div className="overflow-x-auto max-h-96 overflow-y-auto border border-zinc-200/80 dark:border-white/[0.07] rounded-xl">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-zinc-100 dark:bg-[#111420] border-b border-zinc-200 dark:border-white/[0.08] text-[10px] font-mono uppercase text-zinc-500">
+                      <tr>
+                        <th className="py-2 px-3">ID</th>
+                        <th className="py-2 px-2">Lang</th>
+                        <th className="py-2 px-2">Test Prompt &amp; Evidence</th>
+                        <th className="py-2 px-2 text-right">Latency</th>
+                        <th className="py-2 px-3 text-right">Result</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05]">
+                      {data.benchmark.cases.map((c) => (
+                        <tr key={c.id}>
+                          <td className="py-2 px-3 font-mono font-bold text-zinc-800 dark:text-zinc-200">
+                            {c.id}
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
+                            {c.language}
+                          </td>
+                          <td className="py-2 px-2 min-w-[220px]">
+                            <div className="font-medium text-zinc-900 dark:text-zinc-100">
+                              {c.promptSummary}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {c.evidenceNote}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] text-right text-zinc-500">
+                            {c.latencyMs}ms
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            {c.passed ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                PASS
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                                <XCircle className="w-3.5 h-3.5" />
+                                FAIL
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </AppleCard>
+          )}
 
           {/* 3. Vernacular Speech & Agent Provider Matrix */}
           <AppleCard padding="md" className="space-y-4">

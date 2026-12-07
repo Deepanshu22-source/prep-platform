@@ -848,7 +848,7 @@ export function detectAcademicSubjectDoubt(message: string): boolean {
     );
 
   const hasAcademicProblemKeywords =
-    /\b(solve\s+this|find\s+the\s+value|calculate|compound\s+interest|simple\s+interest|profit\s+and\s+loss|cost\s+price|selling\s+price|time\s+and\s+work|train\s+crosses|boat\s+and\s+stream|ohm'?s\s+law|newton'?s\s+law|thermodynamics|molarity|oxidation|photosynthesis|mitosis|syllogism|blood\s+relation|coding\s+decoding|synonym|antonym|active\s+passive)\b|सवाल\s+हल|मान\s+ज्ञात|चक्रवृद्धि\s+ब्याज|साधारण\s+ब्याज|लाभ\s+और\s+हानि|समय\s+और\s+कार्य|ओम\s+का\s+नियम|प्रकाश\s+संश्लेषण/i.test(
+    /\b(solve\s+this|find\s+the\s+value|calculate|derivation|compound\s+interest|simple\s+interest|profit\s+and\s+loss|cost\s+price|selling\s+price|time\s+and\s+work|train\s+crosses|boat\s+and\s+stream|ohm'?s\s+law|newton'?s\s+(?:first\s+|second\s+|third\s+)?law|thermodynamics|molarity|oxidation|photosynthesis|mitosis|syllogism|blood\s+relation|coding\s+decoding|synonym|antonym|active\s+passive)\b|सवाल\s+हल|मान\s+ज्ञात|चक्रवृद्धि\s+ब्याज|साधारण\s+ब्याज|लाभ\s+और\s+हानि|समय\s+और\s+कार्य|ओम\s+का\s+नियम|न्यूटन\s+का\s+नियम|प्रकाश\s+संश्लेषण/i.test(
       m
     );
 
