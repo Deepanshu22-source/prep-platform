@@ -310,3 +310,76 @@ export function selectTargetedRecoveryQuestions(params: {
         : `${chosen.length} targeted practice PYQs ordered by difficulty to verify recovery`,
   };
 }
+
+export interface ExamTopicMasterySummary {
+  trackedCount: number;
+  avgMasteryPct: number | null;
+  weakestTopics: Array<{
+    chapterName: string;
+    masteryPct: number;
+    attempts: number;
+    deltaPct: number;
+  }>;
+  strongestTopics: Array<{
+    chapterName: string;
+    masteryPct: number;
+    attempts: number;
+  }>;
+}
+
+/**
+ * Summarizes the student's Laplace-smoothed Bayesian Topic Mastery across an exam
+ * from `pp_topic_mastery_v1` so the Personal Study Mentor can reference real topic mastery.
+ */
+export function getExamTopicMasterySummary(
+  examName: string
+): ExamTopicMasterySummary {
+  const store = readMasteryStore();
+  const examClean = (examName || "").split("(")[0].trim().toLowerCase();
+
+  const matching = Object.values(store).filter((r) => {
+    if (!r || r.attempts <= 0) return false;
+    if (!examClean) return true;
+    const rExam = (r.examName || "").toLowerCase();
+    return rExam.includes(examClean) || examClean.includes(rExam.split("(")[0].trim());
+  });
+
+  if (matching.length === 0) {
+    return {
+      trackedCount: 0,
+      avgMasteryPct: null,
+      weakestTopics: [],
+      strongestTopics: [],
+    };
+  }
+
+  const avgMasteryPct = Math.round(
+    matching.reduce((acc, r) => acc + r.masteryPct, 0) / matching.length
+  );
+
+  const sortedAsc = [...matching].sort(
+    (a, b) => a.masteryPct - b.masteryPct || b.attempts - a.attempts
+  );
+  const sortedDesc = [...matching].sort(
+    (a, b) => b.masteryPct - a.masteryPct || b.attempts - a.attempts
+  );
+
+  return {
+    trackedCount: matching.length,
+    avgMasteryPct,
+    weakestTopics: sortedAsc.slice(0, 3).map((r) => ({
+      chapterName: r.chapterName,
+      masteryPct: r.masteryPct,
+      attempts: r.attempts,
+      deltaPct: r.masteryPct - (r.previousMasteryPct ?? r.masteryPct),
+    })),
+    strongestTopics: sortedDesc
+      .filter((r) => r.masteryPct >= 65)
+      .slice(0, 2)
+      .map((r) => ({
+        chapterName: r.chapterName,
+        masteryPct: r.masteryPct,
+        attempts: r.attempts,
+      })),
+  };
+}

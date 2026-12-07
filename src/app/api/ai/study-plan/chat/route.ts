@@ -6,11 +6,13 @@ import {
   type TutorLanguage,
 } from "@/lib/ai/indicLanguages";
 import { callModelJson, type ModelTurnMessage } from "@/lib/ai/modelGateway";
-import type {
-  ExamTimeline,
-  MockPreference,
-  PrepStage,
-  ScoreBlocker,
+import {
+  mutateActiveStudyPlan,
+  type ExamTimeline,
+  type MentorPlanActionType,
+  type MockPreference,
+  type PrepStage,
+  type ScoreBlocker,
 } from "@/lib/ai/studyPlannerEngine";
 import {
   checkAiQuota,
@@ -47,6 +49,13 @@ interface MentorTurnModelResponse {
   suggestions: string[];
 }
 
+interface MentorCoachTurnResponse {
+  replyMarkdown: string;
+  planAction: MentorPlanActionType;
+  remedialChapterName?: string | null;
+  suggestions: string[];
+}
+
 const VALID_STAGES = new Set<PrepStage>([
   "BEGINNER",
   "BUILDING",
@@ -70,6 +79,13 @@ const VALID_MOCKS = new Set<MockPreference>([
   "YES",
   "TWO_PER_WEEK",
   "NO",
+]);
+const VALID_PLAN_ACTIONS = new Set<MentorPlanActionType>([
+  "NONE",
+  "REBALANCE_BACKLOG",
+  "CRUNCH_TODAY",
+  "INJECT_REMEDIAL",
+  "CONVERT_HARD_TO_LEARN",
 ]);
 
 function mergeAndSanitizeSlots(
@@ -97,10 +113,15 @@ function mergeAndSanitizeSlots(
     Number.isFinite(incoming.dailyMinutes) &&
     incoming.dailyMinutes >= 30
   ) {
-    merged.dailyMinutes = Math.min(Math.max(Math.round(incoming.dailyMinutes), 60), 360);
+    merged.dailyMinutes = Math.min(
+      Math.max(Math.round(incoming.dailyMinutes), 60),
+      360
+    );
   }
 
-  const normalizeSubjectList = (rawList?: string[] | null): string[] | undefined => {
+  const normalizeSubjectList = (
+    rawList?: string[] | null
+  ): string[] | undefined => {
     if (!Array.isArray(rawList)) return undefined;
     if (rawList.length === 0) return [];
     const matched: string[] = [];
@@ -127,7 +148,10 @@ function mergeAndSanitizeSlots(
     const normWeak = normalizeSubjectList(incoming.weakSubjects);
     if (normWeak !== undefined) merged.weakSubjects = normWeak;
   }
-  if (incoming.strongSubjects !== undefined && incoming.strongSubjects !== null) {
+  if (
+    incoming.strongSubjects !== undefined &&
+    incoming.strongSubjects !== null
+  ) {
     const normStrong = normalizeSubjectList(incoming.strongSubjects);
     if (normStrong !== undefined) merged.strongSubjects = normStrong;
   }
@@ -138,21 +162,21 @@ function mergeAndSanitizeSlots(
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
+    const mode =
+      String(body.mode || "INTAKE").toUpperCase() === "COACH"
+        ? "COACH"
+        : "INTAKE";
     const targetExam = String(body.targetExam || "SSC CGL (Tier 1)").trim();
     const examSubjects: string[] = Array.isArray(body.examSubjects)
       ? body.examSubjects.map((s: any) => String(s))
       : [];
     const userMessage = String(body.message || "").trim();
     const guestId = typeof body.guestId === "string" ? body.guestId : null;
-    const prevSlots: MentorDraftSlots =
-      body.draftSlots && typeof body.draftSlots === "object" ? body.draftSlots : {};
     const rawHistory: ModelTurnMessage[] = Array.isArray(body.history)
-      ? body.history
-          .slice(-8)
-          .map((h: any) => ({
-            role: h?.role === "model" ? "model" : "user",
-            text: String(h?.text || "").slice(0, 800),
-          }))
+      ? body.history.slice(-8).map((h: any) => ({
+          role: h?.role === "model" ? "model" : "user",
+          text: String(h?.text || "").slice(0, 800),
+        }))
       : [];
 
     if (!userMessage) {
@@ -188,11 +212,150 @@ export async function POST(req: Request) {
     }
 
     const telemetry = body.telemetrySnapshot || {};
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // BRANCH 1: PERSISTENT ACTIVE-PLAN PERSONAL MENTOR COACHING MODE
+    // Knows latest test result, panic swaps, slow questions, absence gap,
+    // Bayesian Topic Mastery %, & active tasks — and mutates PostgreSQL plan!
+    // ═════════════════════════════════════════════════════════════════════════
+    if (mode === "COACH") {
+      const mentorPulse = body.mentorPulse || {};
+      const activePlanSummary = body.activePlanSummary || {};
+      const masterySummary = body.masterySummary || {};
+      const planId =
+        typeof body.planId === "string" && body.planId ? body.planId : undefined;
+
+      const coachSystemInstruction = `You are the student's personal, deeply invested 1-on-1 Indian competitive exam mentor for ${targetExam} (like a trusted senior coaching mentor who tracks their tests, notices when they skip a day, and adapts their daily plan).
+${langRule}
+
+HOW TO ACT LIKE A REAL HUMAN MENTOR:
+1. Reference SPECIFIC facts from their data (exact test score/accuracy, option-swaps, >90s slow questions, Bayesian topic mastery %, overdue blocks, or today's tasks) whenever relevant — NEVER give vague generic motivational quotes.
+2. Keep "replyMarkdown" crisp, warm, and actionable (2 to 4 short sentences max; bold key numbers or chapter names).
+3. EMPATHETIC ABSENCE & REAL-LIFE HANDLING:
+   - If they missed yesterday / were absent due to **college, work, family, or illness/health**, validate them warmly without guilt and set "planAction": "REBALANCE_BACKLOG" so their missed blocks spread evenly across upcoming days.
+   - If they skipped or stalled because **a chapter/topic felt too tough or confusing**, reassure them and set "planAction": "CONVERT_HARD_TO_LEARN" so their hard drill converts into a 20-min step-by-step AI Tutor concept session first.
+   - If they are **short on time today / busy today / feeling distracted or overwhelmed** ("only 30 mins today", "got distracted"), give them a sharp "No-Zero-Day" pep talk and set "planAction": "CRUNCH_TODAY" to compress today down to 1 single 25-minute high-ROI block.
+4. POST-TEST RESULT DEBRIEF & REMEDIATION:
+   - If they ask about their last test result, mock score drop, negative marking, or ask to fix their weak chapter from the test, cite their exact latest attempt stats (correct/answered, panic answer-swaps, >90s slow questions, worstChapter) and set "planAction": "INJECT_REMEDIAL" (with "remedialChapterName" set to the exact weak chapter) ONLY if they want a fix added to today's plan or clearly need an immediate remedial block today.
+5. For pure strategy Q&A where no schedule change is needed (e.g. "How to avoid negative marking in exam hall?"), set "planAction": "NONE".
+6. Return 2 to 3 short, natural follow-up chips in "suggestions" (written in ${activeLanguage}, max 6 words each).`;
+
+      const coachPrompt = `TARGET EXAM: ${targetExam}
+ACTIVE 7-DAY PLAN SNAPSHOT: ${JSON.stringify(activePlanSummary)}
+LATEST TEST & ABSENCE PULSE (PostgreSQL): ${JSON.stringify(mentorPulse)}
+TOPIC MASTERY SNAPSHOT (Bayesian %): ${JSON.stringify(masterySummary)}
+OVERALL TELEMETRY: ${JSON.stringify(telemetry)}
+
+STUDENT'S MESSAGE TO MENTOR:
+"${userMessage}"
+
+Respond as their personal mentor and choose whether to mutate their active study plan right now. Return strict JSON:
+{
+  "replyMarkdown": "2-4 sharp, warm mentor sentences in ${activeLanguage}",
+  "planAction": "NONE" | "REBALANCE_BACKLOG" | "CRUNCH_TODAY" | "INJECT_REMEDIAL" | "CONVERT_HARD_TO_LEARN",
+  "remedialChapterName": "exact chapter name if planAction is INJECT_REMEDIAL, else null",
+  "suggestions": ["short follow-up 1", "short follow-up 2", "short follow-up 3"]
+}`;
+
+      const aiRes = await callModelJson<MentorCoachTurnResponse>({
+        prompt: coachPrompt,
+        systemInstruction: coachSystemInstruction,
+        history: rawHistory,
+        tier: "fast",
+        temperature: 0.25,
+        maxOutputTokens: 700,
+      });
+
+      await recordAiUsage({
+        userId: dbUserId,
+        endpoint: "STUDY_PLAN",
+        model: aiRes.modelUsed,
+        inputTokens: aiRes.inputTokens,
+        outputTokens: aiRes.outputTokens,
+        latencyMs: aiRes.latencyMs,
+        status: "SUCCESS",
+      });
+
+      const rawAction = String(
+        aiRes.data?.planAction || "NONE"
+      ).toUpperCase() as MentorPlanActionType;
+      const chosenAction: MentorPlanActionType = VALID_PLAN_ACTIONS.has(
+        rawAction
+      )
+        ? rawAction
+        : "NONE";
+
+      let updatedPlan: any = null;
+      let actionApplied: MentorPlanActionType = "NONE";
+      let actionSummary: string | null = null;
+
+      if (chosenAction !== "NONE") {
+        try {
+          const fallbackWorstChap =
+            mentorPulse?.latestAttempt?.worstChapter?.chapterName ||
+            telemetry?.weakChapters?.[0]?.chapterName ||
+            masterySummary?.weakestTopics?.[0]?.chapterName ||
+            null;
+
+          const mut = await mutateActiveStudyPlan({
+            userId: actor.userId,
+            planId,
+            targetExam,
+            action: chosenAction,
+            todayOffsetOverride:
+              typeof body.todayOffset === "number"
+                ? body.todayOffset
+                : undefined,
+            remedialChapterName:
+              aiRes.data?.remedialChapterName || fallbackWorstChap,
+          });
+          updatedPlan = mut.updatedPlan;
+          actionApplied = mut.actionApplied;
+          actionSummary = mut.actionSummary;
+        } catch (mutErr) {
+          console.warn("[MentorCoach] Schedule mutation skipped:", mutErr);
+        }
+      }
+
+      const cleanSuggestions = Array.isArray(aiRes.data?.suggestions)
+        ? aiRes.data.suggestions
+            .map((s) => String(s || "").trim())
+            .filter((s) => s.length > 0 && s.length <= 68)
+            .slice(0, 3)
+        : [];
+
+      return NextResponse.json({
+        success: true,
+        mode: "COACH",
+        language: activeLanguage,
+        autoSwitchedLanguage: detected.autoSwitched,
+        replyMarkdown:
+          aiRes.data?.replyMarkdown?.trim() ||
+          "I checked your progress — focus on your top priority block today before taking another full test.",
+        actionApplied,
+        actionSummary,
+        updatedPlan,
+        suggestions: cleanSuggestions,
+      });
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // BRANCH 2: INITIAL / REBUILD 7-DAY PLAN INTAKE MODE
+    // ═════════════════════════════════════════════════════════════════════════
+    const prevSlots: MentorDraftSlots =
+      body.draftSlots && typeof body.draftSlots === "object"
+        ? body.draftSlots
+        : {};
+
     const missingEssentials: string[] = [];
-    if (!prevSlots.examTimeline) missingEssentials.push("examTimeline (when is the exam)");
-    if (!prevSlots.prepStage) missingEssentials.push("prepStage (syllabus completion level)");
+    if (!prevSlots.examTimeline)
+      missingEssentials.push("examTimeline (when is the exam)");
+    if (!prevSlots.prepStage)
+      missingEssentials.push("prepStage (syllabus completion level)");
     if (examSubjects.length > 1 && prevSlots.weakSubjects === undefined) {
-      missingEssentials.push("weakSubjects (which syllabus subject feels toughest)");
+      missingEssentials.push(
+        "weakSubjects (which syllabus subject feels toughest)"
+      );
     }
     if (!prevSlots.dailyMinutes) {
       missingEssentials.push("dailyMinutes (realistic daily study hours)");
@@ -291,6 +454,7 @@ Analyze the student's message, update any newly revealed slots, and return stric
 
     return NextResponse.json({
       success: true,
+      mode: "INTAKE",
       language: activeLanguage,
       autoSwitchedLanguage: detected.autoSwitched,
       replyMarkdown:
@@ -301,7 +465,10 @@ Analyze the student's message, update any newly revealed slots, and return stric
       suggestions: cleanSuggestions,
     });
   } catch (error: any) {
-    console.error("[POST /api/ai/study-plan/chat] Error:", error?.message || error);
+    console.error(
+      "[POST /api/ai/study-plan/chat] Error:",
+      error?.message || error
+    );
     return NextResponse.json(
       {
         success: false,

@@ -703,3 +703,302 @@ Keep it warm, specific, and plain text (no markdown headings).`,
 
   return createdPlan;
 }
+
+export type MentorPlanActionType =
+  | "NONE"
+  | "REBALANCE_BACKLOG"
+  | "CRUNCH_TODAY"
+  | "INJECT_REMEDIAL"
+  | "CONVERT_HARD_TO_LEARN";
+
+export function computePlanTodayOffset(createdAt?: Date | string | null): number {
+  if (!createdAt) return 0;
+  const created = new Date(createdAt);
+  const now = new Date();
+  const cMid = new Date(
+    created.getFullYear(),
+    created.getMonth(),
+    created.getDate()
+  ).getTime();
+  const nMid = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
+  const diffDays = Math.floor((nMid - cMid) / (1000 * 60 * 60 * 24));
+  return Math.min(Math.max(diffDays, 0), 6);
+}
+
+/**
+ * Atomic PostgreSQL Schedule Mutator for Real Personal Mentor Coaching.
+ * Mutates existing `StudyPlanTask` rows without adding any extra database tables (`0 bytes` schema bloat).
+ */
+export async function mutateActiveStudyPlan(params: {
+  userId: string;
+  planId?: string;
+  targetExam?: string;
+  action: Exclude<MentorPlanActionType, "NONE">;
+  todayOffsetOverride?: number;
+  remedialChapterName?: string | null;
+  remedialSubjectName?: string | null;
+  remedialChapterId?: string | null;
+}): Promise<{
+  updatedPlan: any;
+  actionApplied: Exclude<MentorPlanActionType, "NONE">;
+  actionSummary: string;
+  mutatedCount: number;
+}> {
+  const { userId, planId, targetExam, action } = params;
+
+  const plan = await prisma.studyPlan.findFirst({
+    where: planId
+      ? { id: planId, userId }
+      : {
+          userId,
+          ...(targetExam ? { targetExam } : {}),
+          status: "ACTIVE",
+        },
+    orderBy: { createdAt: "desc" },
+    include: {
+      tasks: {
+        orderBy: [{ dayOffset: "asc" }, { priorityScore: "desc" }],
+      },
+    },
+  });
+
+  if (!plan) {
+    throw new Error("No active 7-day study plan found to adjust.");
+  }
+
+  const todayOffset =
+    typeof params.todayOffsetOverride === "number" &&
+    params.todayOffsetOverride >= 0 &&
+    params.todayOffsetOverride <= 6
+      ? Math.floor(params.todayOffsetOverride)
+      : computePlanTodayOffset(plan.createdAt);
+
+  let mutatedCount = 0;
+  let actionSummary = "";
+
+  await prisma.$transaction(async (tx) => {
+    if (action === "REBALANCE_BACKLOG") {
+      const overdue = plan.tasks.filter(
+        (t) => !t.completed && t.dayOffset < todayOffset
+      );
+
+      // Compute current minute load per upcoming day (todayOffset..6)
+      const dayLoads = new Map<number, number>();
+      for (let d = todayOffset; d <= 6; d++) {
+        const mins = plan.tasks
+          .filter((t) => !t.completed && t.dayOffset === d)
+          .reduce((acc, t) => acc + t.allocatedMinutes, 0);
+        dayLoads.set(d, mins);
+      }
+
+      if (overdue.length > 0) {
+        const sortedOverdue = [...overdue].sort(
+          (a, b) => b.priorityScore - a.priorityScore
+        );
+        for (const task of sortedOverdue) {
+          let bestDay = todayOffset;
+          let minLoad = Infinity;
+          for (let d = todayOffset; d <= 6; d++) {
+            const load = dayLoads.get(d) ?? 0;
+            if (load < minLoad) {
+              minLoad = load;
+              bestDay = d;
+            }
+          }
+          await tx.studyPlanTask.update({
+            where: { id: task.id },
+            data: {
+              dayOffset: bestDay,
+              reason: `🔄 Rebalanced by Mentor • Catch-up from Day ${task.dayOffset + 1}`,
+            },
+          });
+          dayLoads.set(bestDay, (dayLoads.get(bestDay) ?? 0) + task.allocatedMinutes);
+          mutatedCount += 1;
+        }
+        actionSummary = `Redistributed ${mutatedCount} missed block${
+          mutatedCount > 1 ? "s" : ""
+        } evenly across remaining days.`;
+      } else {
+        // If tested on Day 1 (0 overdue tasks), lighten Today by shifting secondary unfinished blocks across upcoming days
+        const todayPending = plan.tasks
+          .filter((t) => !t.completed && t.dayOffset === todayOffset)
+          .sort((a, b) => b.priorityScore - a.priorityScore);
+        const toShift = todayPending.slice(1);
+        for (let i = 0; i < toShift.length; i++) {
+          const targetDay = Math.min(6, todayOffset + 1 + (i % 2));
+          await tx.studyPlanTask.update({
+            where: { id: toShift[i].id },
+            data: {
+              dayOffset: targetDay,
+              reason: "🔄 Rebalanced by Mentor • Lighter pace today",
+            },
+          });
+          mutatedCount += 1;
+        }
+        actionSummary =
+          mutatedCount > 0
+            ? `Spread ${mutatedCount} block${
+                mutatedCount > 1 ? "s" : ""
+              } forward to keep today light and achievable.`
+            : "Your schedule is already balanced with zero overdue backlog.";
+      }
+    } else if (action === "CRUNCH_TODAY") {
+      const todayPending = plan.tasks
+        .filter((t) => !t.completed && t.dayOffset === todayOffset)
+        .sort((a, b) => b.priorityScore - a.priorityScore);
+
+      if (todayPending.length > 0) {
+        const topTask = todayPending[0];
+        const nextDay = Math.min(6, todayOffset + 1);
+        await tx.studyPlanTask.update({
+          where: { id: topTask.id },
+          data: {
+            allocatedMinutes: Math.min(topTask.allocatedMinutes, 25),
+            questionCount: Math.min(topTask.questionCount || 10, 10),
+            priorityScore: 0.99,
+            reason: "⚡ 25m Busy-Day Quick Win • Protect your daily streak",
+          },
+        });
+        mutatedCount += 1;
+
+        for (const extra of todayPending.slice(1)) {
+          if (nextDay !== todayOffset) {
+            await tx.studyPlanTask.update({
+              where: { id: extra.id },
+              data: {
+                dayOffset: nextDay,
+                reason: `↪ Shifted from busy Today by Mentor`,
+              },
+            });
+            mutatedCount += 1;
+          }
+        }
+        actionSummary = `Compressed Today to 1 high-ROI 25-min block (${topTask.chapterName}) and moved remaining blocks forward.`;
+      } else {
+        actionSummary = "All of today's blocks are already completed!";
+      }
+    } else if (action === "INJECT_REMEDIAL") {
+      const chapName =
+        (params.remedialChapterName || "").trim() ||
+        plan.tasks.find((t) => !t.completed)?.chapterName ||
+        "Priority Weak Topic";
+      const subjName =
+        (params.remedialSubjectName || "").trim() ||
+        plan.tasks.find(
+          (t) => t.chapterName.toLowerCase() === chapName.toLowerCase()
+        )?.subjectName ||
+        "Core Subject";
+
+      const existingTodayLearn = plan.tasks.find(
+        (t) =>
+          !t.completed &&
+          t.dayOffset === todayOffset &&
+          t.taskType === "LEARN" &&
+          t.chapterName.toLowerCase() === chapName.toLowerCase()
+      );
+
+      if (existingTodayLearn) {
+        await tx.studyPlanTask.update({
+          where: { id: existingTodayLearn.id },
+          data: {
+            priorityScore: 0.99,
+            allocatedMinutes: 20,
+            reason: "🎯 Prioritized #1 by Mentor from your latest test debrief",
+          },
+        });
+        mutatedCount = 1;
+      } else {
+        await tx.studyPlanTask.create({
+          data: {
+            planId: plan.id,
+            dayOffset: todayOffset,
+            subjectName: subjName,
+            chapterId: params.remedialChapterId || null,
+            chapterName: chapName,
+            taskType: "LEARN",
+            title: `Post-Test Fix: ${chapName} (Concept & 30s Shortcuts)`,
+            reason: "🎯 Added by Mentor from your latest test mistakes & pacing",
+            priorityScore: 0.99,
+            allocatedMinutes: 20,
+            questionCount: 5,
+            actionUrl: `/tutor?mode=TEACH&topic=${encodeURIComponent(chapName)}`,
+          },
+        });
+        mutatedCount = 1;
+      }
+      actionSummary = `Added a 20-min targeted concept & shortcut session on ${chapName} at the top of Today's plan.`;
+    } else if (action === "CONVERT_HARD_TO_LEARN") {
+      const candidate =
+        plan.tasks
+          .filter(
+            (t) =>
+              !t.completed &&
+              t.dayOffset <= todayOffset &&
+              (t.taskType === "PRACTICE" || t.taskType === "MOCK")
+          )
+          .sort((a, b) => b.priorityScore - a.priorityScore)[0] ||
+        plan.tasks.find((t) => !t.completed && t.taskType === "PRACTICE");
+
+      if (candidate) {
+        await tx.studyPlanTask.update({
+          where: { id: candidate.id },
+          data: {
+            dayOffset: todayOffset,
+            taskType: "LEARN",
+            allocatedMinutes: 20,
+            questionCount: 5,
+            priorityScore: 0.98,
+            title: `Zero-to-Basics Guided Lesson: ${candidate.chapterName}`,
+            reason: "💡 Switched from hard drill to guided AI Tutor lesson by Mentor",
+            actionUrl: `/tutor?mode=TEACH&topic=${encodeURIComponent(
+              candidate.chapterName
+            )}`,
+          },
+        });
+        mutatedCount += 1;
+      }
+
+      // Also push any remaining overdue tasks to upcoming days so backlog disappears
+      const otherOverdue = plan.tasks.filter(
+        (t) =>
+          !t.completed &&
+          t.dayOffset < todayOffset &&
+          (!candidate || t.id !== candidate.id)
+      );
+      for (let i = 0; i < otherOverdue.length; i++) {
+        await tx.studyPlanTask.update({
+          where: { id: otherOverdue[i].id },
+          data: {
+            dayOffset: Math.min(6, todayOffset + 1 + (i % 3)),
+            reason: "🔄 Rebalanced forward while fixing tough chapter basics",
+          },
+        });
+        mutatedCount += 1;
+      }
+
+      actionSummary = candidate
+        ? `Switched ${candidate.chapterName} into a 20-min guided concept session first and cleared overdue pressure.`
+        : "Adjusted today's plan to focus on foundational concepts first.";
+    }
+  });
+
+  const updatedPlan = await prisma.studyPlan.findUnique({
+    where: { id: plan.id },
+    include: {
+      tasks: {
+        orderBy: [{ dayOffset: "asc" }, { priorityScore: "desc" }],
+      },
+    },
+  });
+
+  return {
+    updatedPlan,
+    actionApplied: action,
+    actionSummary,
+    mutatedCount,
+  };
+}

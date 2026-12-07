@@ -24,13 +24,24 @@ import {
   Square,
   Plus,
   AudioLines,
+  Zap,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
 import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
-import type { StudyPlannerIntake } from "@/lib/ai/studyPlannerEngine";
+import type {
+  MentorPlanActionType,
+  StudyPlannerIntake,
+} from "@/lib/ai/studyPlannerEngine";
 import type { MentorDraftSlots } from "@/app/api/ai/study-plan/chat/route";
+import type { MentorPulsePayload } from "@/app/api/ai/study-plan/route";
+import {
+  getExamTopicMasterySummary,
+  type ExamTopicMasterySummary,
+} from "@/lib/learningEngine";
 import {
   DIALECT_TUTOR_LANGUAGES,
   PRIMARY_TUTOR_LANGUAGES,
@@ -96,6 +107,410 @@ interface MentorChatMessage {
   role: "mentor" | "user";
   markdown: string;
   isPlanReveal?: boolean;
+  actionSummary?: string | null;
+}
+
+type MentorCheckInMode =
+  | "POST_TEST_DEBRIEF"
+  | "ABSENCE_ACCOUNTABILITY"
+  | "DAILY_MOMENTUM";
+
+const CHECKIN_STORAGE_PREFIX = "pp_mentor_checkin_v1_";
+
+function buildPersonalMentorCheckIn(params: {
+  examName: string;
+  language: TutorLanguage;
+  pulse: MentorPulsePayload | null;
+  mastery: ExamTopicMasterySummary | null;
+  todayTasks: StudyPlanTaskItem[];
+  lastDebriefedAttemptId?: string | null;
+}): {
+  mode: MentorCheckInMode;
+  badgeLabel: string;
+  greeting: string;
+  chips: string[];
+} {
+  const {
+    examName,
+    language,
+    pulse,
+    mastery,
+    todayTasks,
+    lastDebriefedAttemptId,
+  } = params;
+
+  const la = pulse?.latestAttempt || null;
+  const isFreshAttempt = Boolean(
+    la &&
+      (la.id !== lastDebriefedAttemptId ||
+        Date.now() - new Date(la.createdAt).getTime() < 4 * 3600 * 1000)
+  );
+
+  const overdueCount = pulse?.overdueCount || 0;
+  const daysAbsent = pulse?.daysSinceLastActive || 0;
+  const isAbsentOrBehind = overdueCount > 0 || daysAbsent >= 1;
+
+  // 1. POST-TEST RESULT DEBRIEF (Student solved a test/drill!)
+  if (isFreshAttempt && la) {
+    const worstChap = la.worstChapter?.chapterName || mastery?.weakestTopics?.[0]?.chapterName || null;
+    const swapNoteEn =
+      la.panicSwaps > 0
+        ? ` You changed options on **${la.panicSwaps} question${la.panicSwaps > 1 ? "s" : ""}** that turned wrong`
+        : "";
+    const slowNoteEn =
+      la.slowCount > 0
+        ? `${swapNoteEn ? " and" : " You"} spent **>90s on ${la.slowCount} question${la.slowCount > 1 ? "s" : ""}**`
+        : "";
+    const leakSentenceEn =
+      swapNoteEn || slowNoteEn
+        ? `${swapNoteEn}${slowNoteEn}.`
+        : la.rushGuesses >= 2
+        ? ` Watch out for fast **<7s guesses (${la.rushGuesses} wrong)** hurting negative marking.`
+        : "";
+
+    if (language === "Hindi") {
+      return {
+        mode: "POST_TEST_DEBRIEF",
+        badgeLabel: "🎯 टेस्ट रिज़ल्ट रिव्यू",
+        greeting: `मैंने अभी आपका हालिया टेस्ट **${la.examName}** देखा — आपने **${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%)** सही किए।${
+          la.panicSwaps > 0
+            ? ` आपने **${la.panicSwaps} सवालों** में विकल्प बदलकर गलती की।`
+            : la.slowCount > 0
+            ? ` **${la.slowCount} सवालों** में 90 सेकंड से ज़्यादा समय लगा।`
+            : ""
+        }${
+          worstChap
+            ? ` सबसे ज़्यादा ध्यान **${worstChap}** पर देने की ज़रूरत है — क्या मैं आज के प्लान में इसका 20-मिनट सुधार सेशन जोड़ दूँ?`
+            : " बताइए, आज किस हिस्से को पहले मज़बूत करें?"
+        }`,
+        chips: [
+          worstChap
+            ? `हाँ, ${worstChap} का 20m सेशन आज जोड़ें`
+            : "कमज़ोर चैप्टर का 20m सेशन जोड़ें",
+          "गलत सवालों और नेगेटिव मार्किंग को कैसे रोकूँ?",
+          "आज समय कम है — सिर्फ़ 25 मिनट का प्लान करें",
+        ],
+      };
+    }
+
+    if (language === "Bhojpuri") {
+      return {
+        mode: "POST_TEST_DEBRIEF",
+        badgeLabel: "🎯 टेस्ट रिज़ल्ट चर्चा",
+        greeting: `रउआ के हाल के टेस्ट **${la.examName}** हम देखनी हँ — **${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%)** सवाल सही भइल बा।${
+          worstChap
+            ? ` **${worstChap}** में सबसे जादा गलती भइल बा। का हम आज के प्लान में 20 मिनट के ट्रिक क्लास जोड़ दीं?`
+            : " बताईं आज कइसे सुधार कइल जाव?"
+        }`,
+        chips: [
+          worstChap
+            ? `हाँ, ${worstChap} के 20m क्लास आज जोड़ीं`
+            : "कमजोर चैप्टर आज प्लान में जोड़ीं",
+          "निगेटिव मार्किंग कइसे कम करीं?",
+          "आज खाली 25 मिनट टाइम बा",
+        ],
+      };
+    }
+
+    if (language === "Awadhi") {
+      return {
+        mode: "POST_TEST_DEBRIEF",
+        badgeLabel: "🎯 टेस्ट रिज़ल्ट समीक्षा",
+        greeting: `भइया हम आप के ताज़ा टेस्ट **${la.examName}** देखेन — **${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%)** सही भा हवै।${
+          worstChap
+            ? ` **${worstChap}** मा सुधार के जरूरत हवै — का आज के प्लान मा 20 मिनट के शॉर्टकट सेशन जोड़ि देईं?`
+            : " बतावा आज कउन भाग पहिले सुधारा जाय?"
+        }`,
+        chips: [
+          worstChap
+            ? `हाँ, ${worstChap} के 20m सेशन जोड़ा`
+            : "कमजोर टॉपिक आज के प्लान मा जोड़ा",
+          "निगेटिव मार्किंग से कइसे बचीं?",
+          "आज खाली 25 मिनट समय हवै",
+        ],
+      };
+    }
+
+    if (language === "Urdu") {
+      return {
+        mode: "POST_TEST_DEBRIEF",
+        badgeLabel: "🎯 ٹیسٹ رزلٹ تجزیہ",
+        greeting: `میں نے ابھی آپ کا حالیہ ٹیسٹ **${la.examName}** دیکھا — آپ نے **${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%)** سوالات درست حل کیے۔${
+          worstChap
+            ? ` سب سے زیادہ توجہ **${worstChap}** پر دینے کی ضرورت ہے — کیا میں آج کے پلان میں اس کا 20 منٹ کا شارٹ کٹ سیشن شامل کر دوں؟`
+            : " بتائیے آج کس حصے پر پہلے کام کریں؟"
+        }`,
+        chips: [
+          worstChap
+            ? `جی ہاں، ${worstChap} کا 20m سیشن شامل کریں`
+            : "کمزोर باب آج کے پلان میں شامل کریں",
+          "نیگیٹو مارکنگ کیسے کم کروں؟",
+          "آج صرف 25 منٹ کا وقت ہے",
+        ],
+      };
+    }
+
+    if (language === "Hinglish") {
+      return {
+        mode: "POST_TEST_DEBRIEF",
+        badgeLabel: "🎯 Post-Test Debrief",
+        greeting: `Maine abhi aapka recent **${la.examName}** attempt check kiya — **${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%)** correct hue.${leakSentenceEn}${
+          worstChap
+            ? ` Sabse zyada marks **${worstChap}** mein kate hain — kya main aaj ke plan ke top par iska 20-min concept + shortcut fix add kar doon?`
+            : " Batayein aaj pehle kis weak area ko fix karein?"
+        }`,
+        chips: [
+          worstChap
+            ? `Haan, ${worstChap} ka 20m fix aaj add karo`
+            : "Weak chapter ka 20m fix add karo",
+          "Option swaps aur negative marking kaise rokein?",
+          "Aaj sirf 25 mins hain — crunch today",
+        ],
+      };
+    }
+
+    return {
+      mode: "POST_TEST_DEBRIEF",
+      badgeLabel: "🎯 Post-Test Debrief",
+      greeting: `I just reviewed your **${la.examName}** session (**${la.correctCount}/${la.answeredCount}** correct, **${la.accuracyPct}%**).${leakSentenceEn}${
+        worstChap
+          ? ` **${worstChap}** cost you the most marks — want me to slot a 20-minute shortcut & concept fix at the top of Today's plan?`
+          : " How did the paper feel — speed issue or concept traps?"
+      }`,
+      chips: [
+        worstChap
+          ? `Add 20m ${worstChap} fix to Today`
+          : "Add 20m remedial block to Today",
+        "Why am I losing marks to swaps & speed?",
+        "Only 25 mins today — compress schedule",
+      ],
+    };
+  }
+
+  // 2. ABSENCE / MISSED-DAY ACCOUNTABILITY CHECK-IN
+  if (isAbsentOrBehind) {
+    const gapLabel =
+      daysAbsent >= 2 ? `${daysAbsent} days` : "yesterday";
+    const overdueNote =
+      overdueCount > 0
+        ? `**${overdueCount} study block${overdueCount > 1 ? "s" : ""}** (${pulse?.overdueChapters.slice(0, 2).join(", ")})`
+        : "your scheduled blocks";
+
+    if (language === "Hindi") {
+      return {
+        mode: "ABSENCE_ACCOUNTABILITY",
+        badgeLabel: "👋 अनुपस्थिति चेक-इन",
+        greeting: `कल आपकी पढ़ाई छूट गई और ${
+          overdueCount > 0 ? `**${overdueCount} स्टडी ब्लॉक्स** बाकी हैं` : "पिछला लक्ष्य अधूरा रह गया"
+        }। सच-सच बताइए, क्यों अनुपस्थित रहे — कॉलेज/काम की व्यस्तता थी, तबीयत ठीक नहीं थी, या कोई चैप्टर बहुत कठिन लग रहा था? कारण बताइए ताकि मैं आज का प्लान उसी हिसाब से सेट करूँ।`,
+        chips: [
+          "कॉलेज/काम में व्यस्त था — बैकलॉग एडजस्ट करें",
+          "टॉपिक बहुत कठिन लगा — बेसिक से समझाएं",
+          "तबीयत ठीक नहीं थी — आज हल्का रखें",
+          "ध्यान भटक गया था — आज 25m से वापसी",
+        ],
+      };
+    }
+
+    if (language === "Bhojpuri") {
+      return {
+        mode: "ABSENCE_ACCOUNTABILITY",
+        badgeLabel: "👋 गैरहाजिरी चेक-इन",
+        greeting: `काल्ह रउआ पढ़ाई ना कइनी हँ अउर पिछला ब्लॉक बाचल बा। साफ-साफ बताईं काहे छूट गइल — कॉलेज/काम रहे, तबीयत खराब रहे, कि कवनो चैप्टर बहुत भारी लगत रहे? बताईं त हम आज के शेड्यूल ठीक कर दीं।`,
+        chips: [
+          "कॉलेज/काम में व्यस्त रहनी — शेड्यूल बाँट दीं",
+          "चैप्टर कठिन लगत रहे — बेसिक से सिखाईं",
+          "तबीयत ठीक ना रहे — आज हल्का रखीं",
+          "ध्यान भटक गइल रहे — 25m से शुरू करीं",
+        ],
+      };
+    }
+
+    if (language === "Awadhi") {
+      return {
+        mode: "ABSENCE_ACCOUNTABILITY",
+        badgeLabel: "👋 गैरहाजिरी चेक-इन",
+        greeting: `काल्हि आप पढ़ाई मा नाहीं रहे अउर पिछला ब्लॉक बाकी हवै। बतावा भइया काहे छूटि गवा — कॉलेज/काम रहा, तबीयत नरम रही, या कउनो टॉपिक कठिन लागिस? बतावा तौ आज के प्लान ठीक करि देईं।`,
+        chips: [
+          "कॉलेज/काम मा व्यस्त रहेन — बैकलॉग बाँटि देईं",
+          "टॉपिक कठिन लागिस — बेसिक से सिखावा",
+          "तबीयत ठीक नाहीं रही — आज हल्का रखा",
+          "मन भटकि गवा रहा — 25m से सुरुआत करा",
+        ],
+      };
+    }
+
+    if (language === "Urdu") {
+      return {
+        mode: "ABSENCE_ACCOUNTABILITY",
+        badgeLabel: "👋 غیر حاضری چیک اِن",
+        greeting: `کل آپ کی پڑھائی چھوٹ گئی اور پچھلے اسٹڈی بلاکس باقی ہیں۔ ایمانداری سے بتائیے غیر حاضری کی وجہ کیا تھی — کالج یا کام کی مصروفیت، طبیعت ناساز، یا کوئی باب بہت مشکل لگا؟ وجہ بتائیں تاکہ میں آج کا پلان اسی حساب سے ترتیب دوں۔`,
+        chips: [
+          "کالج/کام کی مصروفیت تھی — بیک لاگ تقسیم کریں",
+          "موضوع بہت مشکل لگا — بنیاد سے سکھائیں",
+          "طبیعت ٹھیک نہیں تھی — آج ہلکا رکھیں",
+          "توجہ بھٹک گئی تھی — 25 منٹ سے واپسی",
+        ],
+      };
+    }
+
+    if (language === "Hinglish") {
+      return {
+        mode: "ABSENCE_ACCOUNTABILITY",
+        badgeLabel: "👋 Missed-Day Check-In",
+        greeting: `Hey, aap ${gapLabel} absent the aur ${overdueNote} pending hain. Honestly batayein — kyun miss hua? College/work busy tha, health down thi, ya koi chapter bahut tough lag raha tha? Reason batayein taaki main bina overload kiye aaj ka plan rebalance kar doon.`,
+        chips: [
+          "College / work busy tha — backlog rebalance karo",
+          "Topic bahut hard laga — basics se padhao",
+          "Health / tired tha — aaj light rakho",
+          "Distract ho gaya tha — 25m quick restart do",
+        ],
+      };
+    }
+
+    return {
+      mode: "ABSENCE_ACCOUNTABILITY",
+      badgeLabel: "👋 Missed-Day Check-In",
+      greeting: `I noticed you were away ${gapLabel} and ${overdueNote} are still pending. No guilt — just tell me honestly why you missed it (busy with college/work, health, or stuck on a tough chapter) so I can adjust today's plan the right way.`,
+      chips: [
+        "Busy with college/work — rebalance backlog",
+        "Topic felt too hard — switch to basics first",
+        "Wasn't feeling well — lighten today's load",
+        "Got distracted — give me a 25m quick win",
+      ],
+    };
+  }
+
+  // 3. DAILY MOMENTUM / MASTERY & PLATEAU CHECK-IN
+  const doneToday = todayTasks.filter((t) => t.completed).length;
+  const pendingToday = todayTasks.filter((t) => !t.completed);
+  const nextTask = pendingToday[0];
+  const weakMastery = mastery?.weakestTopics?.[0];
+
+  const masteryLineEn = weakMastery
+    ? ` Your tracked mastery in **${weakMastery.chapterName}** is **${weakMastery.masteryPct}%**, so keep focus sharp there.`
+    : pulse?.isPlateau
+    ? ` Your last 3 test accuracies (**${pulse.lastThreeAccuracies.join("% → ")}%**) have plateaued — clear your error vault before taking another mock.`
+    : "";
+
+  if (language === "Hindi") {
+    return {
+      mode: "DAILY_MOMENTUM",
+      badgeLabel: "🔥 पर्सनल मेंटर लाइव",
+      greeting:
+        doneToday > 0 && pendingToday.length === 0
+          ? `शानदार! आपने आज के सभी **${doneToday} स्टडी ब्लॉक्स** पूरे कर लिए हैं। अगर कोई डाउट है या कल का लोड बदलना है तो मुझसे पूछें।`
+          : `आज के **${todayTasks.length}** ब्लॉक्स में से **${doneToday}** पूरे हुए हैं।${
+              nextTask
+                ? ` अभी सबसे ज़रूरी ब्लॉक **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)** है।`
+                : ""
+            }${
+              weakMastery
+                ? ` **${weakMastery.chapterName}** में आपकी मास्टरी अभी **${weakMastery.masteryPct}%** है।`
+                : ""
+            }`,
+      chips: [
+        "मेरे पिछले टेस्ट रिज़ल्ट का विश्लेषण करें",
+        "कल मैं अनुपस्थित था — बैकलॉग एडजस्ट करें",
+        "आज सिर्फ़ 25 मिनट का समय है",
+        "मॉक स्कोर अटक गया है — क्या बदलूँ?",
+      ],
+    };
+  }
+
+  if (language === "Bhojpuri") {
+    return {
+      mode: "DAILY_MOMENTUM",
+      badgeLabel: "🔥 पर्सनल मेंटर लाइव",
+      greeting: `आज के **${todayTasks.length}** ब्लॉक में से **${doneToday}** पूरा भइल बा।${
+        nextTask
+          ? ` अबहीं सबसे पहिले **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)** निपटाईं।`
+          : ""
+      } कवनो दिक्कत या टेस्ट के सवाल बा त सीधा हमसे पूछीं!`,
+      chips: [
+        "हमरा पिछला टेस्ट रिज़ल्ट के हिसाब से बताईं",
+        "काल्ह पढ़ाई छूट गइल रहे — शेड्यूल बाँट दीं",
+        "आज खाली 25 मिनट टाइम बा",
+        "मॉक में नंबर नइखे बढ़त — का करीं?",
+      ],
+    };
+  }
+
+  if (language === "Awadhi") {
+    return {
+      mode: "DAILY_MOMENTUM",
+      badgeLabel: "🔥 पर्सनल मेंटर लाइव",
+      greeting: `आज के **${todayTasks.length}** ब्लॉक मा से **${doneToday}** पूरा भा हवै।${
+        nextTask
+          ? ` अबहीं सबसे पहिले **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)** पूरा करा।`
+          : ""
+      } कउनो सवाल या शेड्यूल मा बदलाव चाही तौ हमसे बतावा!`,
+      chips: [
+        "पिछले टेस्ट रिज़ल्ट के हिसाब से सलाह देईं",
+        "काल्हि हम नाहीं पढ़ि पायेन — प्लान बाँटि देईं",
+        "आज खाली 25 मिनट समय हवै",
+        "मॉक मा नंबर अटक गवा हवै — का करीं?",
+      ],
+    };
+  }
+
+  if (language === "Urdu") {
+    return {
+      mode: "DAILY_MOMENTUM",
+      badgeLabel: "🔥 پرسنل مینٹر لائیو",
+      greeting: `آج کے **${todayTasks.length}** بلاکس میں سے **${doneToday}** مکمل ہو چکے ہیں۔${
+        nextTask
+          ? ` اس وقت آپ کا سب سے اہم ہدف **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)** ہے۔`
+          : ""
+      } ٹیسٹ کے نتائج، غیر حاضری یا شیڈول کی تبدیلی کے لیے مجھ سے پوچھیں۔`,
+      chips: [
+        "میرے پچھلے ٹیسٹ کے نتیجے کا تجزیہ کریں",
+        "کل میں غیر حاضر تھا — بیک لاگ ترتیب دیں",
+        "آج صرف 25 منٹ کا وقت ہے",
+        "ماک اسکور رک گیا ہے — کیا تبدیل کروں؟",
+      ],
+    };
+  }
+
+  if (language === "Hinglish") {
+    return {
+      mode: "DAILY_MOMENTUM",
+      badgeLabel: "🔥 Personal Mentor Live",
+      greeting:
+        doneToday > 0 && pendingToday.length === 0
+          ? `Superb discipline! Aapne aaj ke saare **${doneToday} blocks** complete kar liye hain. Next mock strategy ya revision par baat karni ho toh poochein.`
+          : `Aaj **${doneToday}/${todayTasks.length}** blocks done hain.${
+              nextTask
+                ? ` Abhi aapka #1 focus **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)** hai.`
+                : ""
+            }${masteryLineEn}`,
+      chips: [
+        "Analyze my last test result",
+        "Kal absent tha — backlog rebalance karo",
+        "Aaj sirf 25 mins hain (Crunch Today)",
+        "Mock score stuck hai — kya change karoon?",
+      ],
+    };
+  }
+
+  return {
+    mode: "DAILY_MOMENTUM",
+    badgeLabel: "🔥 Personal Mentor Live",
+    greeting:
+      doneToday > 0 && pendingToday.length === 0
+        ? `Great consistency — you finished all **${doneToday} study blocks** for **${examName}** today! Ask me anything about your mock strategy or tomorrow's focus.`
+        : `You've completed **${doneToday}/${todayTasks.length}** blocks today.${
+            nextTask
+              ? ` Your #1 priority right now is **${nextTask.chapterName} (${nextTask.allocatedMinutes}m)**.`
+              : ""
+          }${masteryLineEn}`,
+    chips: [
+      "Analyze my last test result",
+      "I missed yesterday — rebalance my plan",
+      "Only 25 mins today (Crunch Mode)",
+      "My mock score is stuck — what should I change?",
+    ],
+  };
 }
 
 type VoiceState = "idle" | "recording" | "transcribing";
@@ -319,10 +734,31 @@ export default function StudyPlanPage() {
   const [examSubjects, setExamSubjects] = useState<string[]>([]);
   const [telemetrySnapshot, setTelemetrySnapshot] =
     useState<TelemetrySnapshot | null>(null);
+  const [mentorPulse, setMentorPulse] = useState<MentorPulsePayload | null>(
+    null
+  );
+  const [masterySummary, setMasterySummary] =
+    useState<ExamTopicMasterySummary | null>(null);
+  const [lastDebriefedAttemptId, setLastDebriefedAttemptId] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [chatMode, setChatMode] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number>(0);
   const [savedIntake, setSavedIntake] = useState<Partial<StudyPlannerIntake>>({});
+
+  // Persistent Active-Plan Personal Mentor Console State (VIEW B)
+  const [coachMessages, setCoachMessages] = useState<MentorChatMessage[]>([]);
+  const [coachChips, setCoachChips] = useState<string[]>([]);
+  const [coachCheckInMode, setCoachCheckInMode] =
+    useState<MentorCheckInMode>("DAILY_MOMENTUM");
+  const [coachBadgeLabel, setCoachBadgeLabel] = useState<string>(
+    "🔥 Personal Mentor Live"
+  );
+  const [coachInput, setCoachInput] = useState("");
+  const [coachThinking, setCoachThinking] = useState(false);
+  const [mutatingAction, setMutatingAction] = useState<string | null>(null);
+  const [mutationBanner, setMutationBanner] = useState<string | null>(null);
 
   // Conversational AI Mentor State (13 Languages + Streaming + Voice)
   const [language, setLanguage] = useState<TutorLanguage>("English");
@@ -492,6 +928,8 @@ export default function StudyPlanPage() {
     if (!activeUserId) return;
     let cancelled = false;
     setLoading(true);
+    setCoachMessages([]);
+    setMutationBanner(null);
 
     fetch(
       `/api/ai/study-plan?targetExam=${encodeURIComponent(
@@ -504,8 +942,24 @@ export default function StudyPlanPage() {
         if (cancelled) return;
         const subjs = Array.isArray(data.examSubjects) ? data.examSubjects : [];
         const telem: TelemetrySnapshot | null = data.telemetrySnapshot || null;
+        const pulse: MentorPulsePayload | null = data.mentorPulse || null;
+        const localMastery = getExamTopicMasterySummary(targetExam);
         setExamSubjects(subjs);
         setTelemetrySnapshot(telem);
+        setMentorPulse(pulse);
+        setMasterySummary(localMastery);
+
+        let storedDebriefId: string | null = null;
+        try {
+          const rawCheckin = localStorage.getItem(
+            `${CHECKIN_STORAGE_PREFIX}${targetExam}`
+          );
+          if (rawCheckin) {
+            const parsed = JSON.parse(rawCheckin);
+            storedDebriefId = parsed?.lastDebriefedAttemptId || null;
+            setLastDebriefedAttemptId(storedDebriefId);
+          }
+        } catch {}
 
         const urlParams =
           typeof window !== "undefined"
@@ -615,6 +1069,8 @@ export default function StudyPlanPage() {
       setPlan(cleanPlan);
       setSelectedDay(0);
       setSavedIntake(payloadIntake);
+      setCoachMessages([]);
+      setMutationBanner(null);
       setPlanReadyInChat(true);
 
       try {
@@ -1117,13 +1573,17 @@ export default function StudyPlanPage() {
       if (det && det !== languageRef.current) {
         syncLanguage(det);
       }
-      setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      if (!chatMode && plan) {
+        setCoachInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      } else {
+        setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      }
     },
     onError: (msg) => setErrorMsg(msg),
   });
 
   const wakeStandby = useWakeWordStandby({
-    enabled: wakeWordEnabled && (chatMode || !plan),
+    enabled: wakeWordEnabled,
     suspended:
       mentorThinking ||
       generatingPlan ||
@@ -1146,9 +1606,240 @@ export default function StudyPlanPage() {
     setDialectMenuOpen(false);
     const prevLang = languageRef.current;
     syncLanguage(nextLang);
-    // If the student hasn't typed anything yet, refresh the Mentor's autonomous opening into the newly selected language!
-    if (messages.length === 1 && messages[0].role === "mentor" && prevLang !== nextLang) {
+    // Refresh initial greeting when user hasn't replied yet
+    if (
+      (chatMode || !plan) &&
+      messages.length === 1 &&
+      messages[0].role === "mentor" &&
+      prevLang !== nextLang
+    ) {
       startNewMentorSession({ lang: nextLang });
+    }
+    if (
+      !chatMode &&
+      plan &&
+      coachMessages.length <= 1 &&
+      prevLang !== nextLang
+    ) {
+      const tOffset = getTodayOffsetFromCreatedAt(plan.createdAt);
+      const tTasks = plan.tasks.filter((t) => t.dayOffset === tOffset);
+      const checkIn = buildPersonalMentorCheckIn({
+        examName: targetExam,
+        language: nextLang,
+        pulse: mentorPulse,
+        mastery: masterySummary,
+        todayTasks: tTasks,
+        lastDebriefedAttemptId,
+      });
+      setCoachCheckInMode(checkIn.mode);
+      setCoachBadgeLabel(checkIn.badgeLabel);
+      setCoachMessages([
+        {
+          id: `c-open-${Date.now()}`,
+          role: "mentor",
+          markdown: checkIn.greeting,
+        },
+      ]);
+      setCoachChips(checkIn.chips);
+    }
+  };
+
+  // Initialize / refresh Personal Mentor Check-In whenever an active plan is loaded
+  useEffect(() => {
+    if (!plan || chatMode) return;
+    if (coachMessages.length > 0) return;
+
+    const tOffset = getTodayOffsetFromCreatedAt(plan.createdAt);
+    const tTasks = plan.tasks.filter((t) => t.dayOffset === tOffset);
+    const checkIn = buildPersonalMentorCheckIn({
+      examName: targetExam,
+      language: languageRef.current,
+      pulse: mentorPulse,
+      mastery: masterySummary,
+      todayTasks: tTasks,
+      lastDebriefedAttemptId,
+    });
+    setCoachCheckInMode(checkIn.mode);
+    setCoachBadgeLabel(checkIn.badgeLabel);
+    setCoachMessages([
+      {
+        id: `c-open-${Date.now()}`,
+        role: "mentor",
+        markdown: checkIn.greeting,
+      },
+    ]);
+    setCoachChips(checkIn.chips);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.id, chatMode, mentorPulse]);
+
+  const markLatestAttemptDebriefed = () => {
+    const attId = mentorPulse?.latestAttempt?.id;
+    if (!attId) return;
+    setLastDebriefedAttemptId(attId);
+    try {
+      localStorage.setItem(
+        `${CHECKIN_STORAGE_PREFIX}${targetExam}`,
+        JSON.stringify({
+          lastDebriefedAttemptId: attId,
+          lastSeenDate: new Date().toISOString().slice(0, 10),
+        })
+      );
+    } catch {}
+  };
+
+  const applyDirectPlanAction = async (
+    action: Exclude<MentorPlanActionType, "NONE">,
+    remedialChapterName?: string | null
+  ) => {
+    if (!plan || !activeUserId || mutatingAction) return;
+    setMutatingAction(action);
+    setMutationBanner(null);
+
+    try {
+      const res = await fetch("/api/ai/study-plan", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-guest-uid": activeUserId,
+        },
+        body: JSON.stringify({
+          planId: plan.id,
+          targetExam,
+          guestId: activeUserId,
+          action,
+          todayOffset: getTodayOffsetFromCreatedAt(plan.createdAt),
+          remedialChapterName:
+            remedialChapterName ||
+            mentorPulse?.latestAttempt?.worstChapter?.chapterName ||
+            telemetrySnapshot?.weakChapters?.[0]?.chapterName ||
+            masterySummary?.weakestTopics?.[0]?.chapterName ||
+            null,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success && data?.plan) {
+        const { cleanSummary } = parsePlanSummaryAndIntake(data.plan.aiSummary);
+        setPlan({ ...data.plan, aiSummary: cleanSummary });
+        setSelectedDay(getTodayOffsetFromCreatedAt(data.plan.createdAt));
+        setMutationBanner(data.actionSummary || "Schedule updated by Mentor.");
+        markLatestAttemptDebriefed();
+      }
+    } catch {
+      setErrorMsg("Could not adjust schedule right now — please try again.");
+    } finally {
+      setMutatingAction(null);
+    }
+  };
+
+  const sendCoachTurn = async (rawText: string, fromVoice = false) => {
+    const clean = rawText.trim();
+    if (!clean || !plan || coachThinking) return;
+
+    stopActiveSpeech();
+    setSpeakingMsgId(null);
+    setCoachInput("");
+    setMutationBanner(null);
+
+    const userTurn: MentorChatMessage = {
+      id: `cu-${Date.now()}`,
+      role: "user",
+      markdown: clean,
+    };
+    const prevThread = [...coachMessages, userTurn];
+    setCoachMessages(prevThread);
+    setCoachThinking(true);
+
+    const tOffset = getTodayOffsetFromCreatedAt(plan.createdAt);
+    const todayBlocks = plan.tasks.filter((t) => t.dayOffset === tOffset);
+
+    try {
+      const res = await fetch("/api/ai/study-plan/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeUserId ? { "x-guest-uid": activeUserId } : {}),
+        },
+        body: JSON.stringify({
+          mode: "COACH",
+          planId: plan.id,
+          todayOffset: tOffset,
+          targetExam,
+          examSubjects,
+          language: languageRef.current,
+          message: clean,
+          guestId: activeUserId,
+          telemetrySnapshot,
+          mentorPulse,
+          masterySummary,
+          activePlanSummary: {
+            dailyMinutes: plan.dailyMinutes,
+            completedTotal: plan.tasks.filter((t) => t.completed).length,
+            totalBlocks: plan.tasks.length,
+            todayCompleted: todayBlocks.filter((t) => t.completed).map((t) => t.title),
+            todayPending: todayBlocks
+              .filter((t) => !t.completed)
+              .map((t) => `${t.taskType}: ${t.chapterName} (${t.allocatedMinutes}m)`),
+          },
+          history: coachMessages.slice(-6).map((m) => ({
+            role: m.role === "mentor" ? "model" : "user",
+            text: m.markdown,
+          })),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Coach unavailable");
+      }
+
+      const resolvedLang = normalizeTutorLanguage(data.language);
+      if (resolvedLang !== languageRef.current) {
+        syncLanguage(resolvedLang);
+      }
+
+      if (data.updatedPlan) {
+        const { cleanSummary } = parsePlanSummaryAndIntake(
+          data.updatedPlan.aiSummary
+        );
+        setPlan({ ...data.updatedPlan, aiSummary: cleanSummary });
+        setSelectedDay(getTodayOffsetFromCreatedAt(data.updatedPlan.createdAt));
+      }
+
+      if (data.actionSummary) {
+        setMutationBanner(data.actionSummary);
+      }
+      markLatestAttemptDebriefed();
+
+      const replyId = `cm-${Date.now()}`;
+      const replyText = String(data.replyMarkdown || "").trim();
+      setCoachMessages((prev) => [
+        ...prev,
+        {
+          id: replyId,
+          role: "mentor",
+          markdown: replyText,
+          actionSummary: data.actionSummary || null,
+        },
+      ]);
+      if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+        setCoachChips(data.suggestions);
+      }
+      setCoachThinking(false);
+
+      if (fromVoice && replyText) {
+        handleSpeakTurn(replyId, replyText, resolvedLang, false);
+      }
+    } catch {
+      setCoachThinking(false);
+      setCoachMessages((prev) => [
+        ...prev,
+        {
+          id: `cm-fb-${Date.now()}`,
+          role: "mentor",
+          markdown:
+            "I checked your progress — start with your #1 priority block today, or tap one of the quick schedule adjustment buttons right below.",
+        },
+      ]);
     }
   };
 
@@ -1498,6 +2189,76 @@ export default function StudyPlanPage() {
               </div>
             )}
 
+            {/* 1-Tap Instant Diagnostic Plan + UP Heartland Vernacular Trial Pills */}
+            {messages.length === 1 &&
+              !mentorThinking &&
+              !generatingPlan &&
+              !planReadyInChat && (
+                <div className="pt-1 pl-10 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        buildAndPersistPlan(
+                          {
+                            prepStage:
+                              (telemetrySnapshot?.attemptCount || 0) >= 3
+                                ? "INTERMEDIATE"
+                                : "BUILDING",
+                            examTimeline: "1_TO_3_MONTHS",
+                            weakSubjects: telemetrySnapshot?.weakChapters?.length
+                              ? Array.from(
+                                  new Set(
+                                    telemetrySnapshot.weakChapters.map(
+                                      (w) => w.subjectName
+                                    )
+                                  )
+                                )
+                              : examSubjects.slice(0, 1),
+                            primaryBlocker: "ACCURACY_TRAPS",
+                            dailyMinutes: 120,
+                            mockPreference: "AUTO",
+                          },
+                          languageRef.current,
+                          false
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 shadow-2xs transition-all cursor-pointer active:scale-95"
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>Instant 7-Day Plan from My Telemetry</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 mr-1">
+                      Talk in:
+                    </span>
+                    {(
+                      [
+                        { label: "हिंदी", lang: "Hindi" as TutorLanguage },
+                        { label: "भोजपुरी", lang: "Bhojpuri" as TutorLanguage },
+                        { label: "अवधी", lang: "Awadhi" as TutorLanguage },
+                        { label: "اردو", lang: "Urdu" as TutorLanguage },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => handleSelectLanguage(item.lang)}
+                        className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold border transition-colors cursor-pointer ${
+                          language === item.lang
+                            ? "bg-emerald-500 text-zinc-950 border-emerald-500"
+                            : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             <div ref={chatEndRef} />
           </div>
         </div>
@@ -1685,32 +2446,421 @@ export default function StudyPlanPage() {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // VIEW B: ACTIVE 7-DAY PERSONALIZED SCHEDULE DASHBOARD
+  // VIEW B: ACTIVE 7-DAY PERSONALIZED SCHEDULE + PERSISTENT PERSONAL MENTOR
   // ═══════════════════════════════════════════════════════════════════════════
+  const la = mentorPulse?.latestAttempt || null;
+  const worstChapForAction =
+    la?.worstChapter?.chapterName ||
+    telemetrySnapshot?.weakChapters?.[0]?.chapterName ||
+    masterySummary?.weakestTopics?.[0]?.chapterName ||
+    null;
+
+  const coachVoiceContext = [
+    `Active Exam: ${targetExam} (${plan.dailyMinutes}m/day, ${progressStats.completed}/${progressStats.total} blocks completed)`,
+    la
+      ? `Latest Test (${la.examName}): ${la.correctCount}/${la.answeredCount} (${la.accuracyPct}%), Panic Option Swaps: ${la.panicSwaps}, Slow >90s Qs: ${la.slowCount}, Weakest Chapter: ${
+          la.worstChapter?.chapterName || "N/A"
+        }`
+      : "No recent test recorded yet",
+    `Days Since Last Active: ${mentorPulse?.daysSinceLastActive ?? 0}, Overdue Blocks: ${
+      mentorPulse?.overdueCount ?? 0
+    }`,
+    masterySummary?.weakestTopics?.length
+      ? `Bayesian Topic Mastery: ${masterySummary.weakestTopics
+          .map((w) => `${w.chapterName} (${w.masteryPct}%)`)
+          .join(", ")}`
+      : "",
+    `Today's Pending Blocks: ${
+      todayPreviewTasks
+        .filter((t) => !t.completed)
+        .map((t) => `${t.chapterName} (${t.allocatedMinutes}m)`)
+        .join(", ") || "All done today"
+    }`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   return (
     <div className="max-w-4xl mx-auto py-2 sm:py-4 space-y-5 font-sans">
-      {/* ── 1. HEADER WITH "ADJUST PLAN" CTA ── */}
+      {/* ── 1. HEADER WITH LIVE VOICE & REBUILD PLAN CTAS ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <CalendarCheck className="w-5 h-5" />
           </div>
-          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">
-            7-Day Study Plan
-          </h1>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white truncate">
+              Personal Mentor &amp; 7-Day Plan
+            </h1>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            startNewMentorSession({ lang: languageRef.current });
-            setChatMode(true);
-          }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span>Adjust Plan</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setLiveVoiceOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+          >
+            <AudioLines className="w-3.5 h-3.5" />
+            <span>Call Mentor</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              startNewMentorSession({ lang: languageRef.current });
+              setChatMode(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 text-xs font-semibold transition-all cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Rebuild Plan</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ── 1B. PERSISTENT PERSONAL MENTOR CONSOLE (NEVER DISAPPEARS!) ── */}
+      <div className="rounded-2xl bg-white dark:bg-[#0E111B] border border-emerald-500/30 shadow-2xs overflow-hidden">
+        {/* Top Mentor Status & 15-Language Bar */}
+        <div className="px-4 py-2.5 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08] border-b border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                coachCheckInMode === "POST_TEST_DEBRIEF"
+                  ? "bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30"
+                  : coachCheckInMode === "ABSENCE_ACCOUNTABILITY"
+                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35"
+                  : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30"
+              }`}
+            >
+              {coachBadgeLabel}
+            </span>
+
+            {la && (
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/80 dark:bg-white/[0.06] text-zinc-700 dark:text-zinc-300 border border-zinc-200/70 dark:border-white/[0.08]">
+                Last Test: {la.correctCount}/{la.answeredCount} ({la.accuracyPct}%)
+              </span>
+            )}
+            {(mentorPulse?.overdueCount || 0) > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-md bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25">
+                <AlertCircle className="w-3 h-3" />
+                {mentorPulse?.overdueCount} overdue
+              </span>
+            )}
+            {masterySummary?.avgMasteryPct !== null &&
+              masterySummary?.avgMasteryPct !== undefined && (
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-800 dark:text-purple-300 border border-purple-500/25">
+                  Mastery: {masterySummary.avgMasteryPct}%
+                </span>
+              )}
+          </div>
+
+          {/* 15-Language Switcher inside Mentor Console */}
+          <div
+            ref={dialectMenuRef}
+            className="relative flex items-center bg-white/90 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]"
+          >
+            {PRIMARY_TUTOR_LANGUAGES.map((l) => {
+              const active = language === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => handleSelectLanguage(l.id)}
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10.5px] transition-all cursor-pointer whitespace-nowrap ${
+                    active
+                      ? "bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 font-bold"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
+                  }`}
+                >
+                  {l.id === "Hinglish" ? "Hing" : l.shortLabel}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setDialectMenuOpen((p) => !p)}
+              aria-label="Choose regional Indian language"
+              className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-md text-[10.5px] transition-all cursor-pointer whitespace-nowrap ${
+                isDialectActive
+                  ? "bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 font-bold"
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white font-medium"
+              }`}
+            >
+              <Globe className="w-3 h-3 shrink-0" />
+              <span>
+                {isDialectActive ? activeLangConfig.shortLabel : "भाषा"}
+              </span>
+              <ChevronDown className="w-2.5 h-2.5 opacity-70 shrink-0" />
+            </button>
+
+            {dialectMenuOpen && (
+              <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-full sm:mt-1.5 w-[min(16.5rem,calc(100vw-1.5rem))] rounded-2xl bg-white dark:bg-[#141726] border border-zinc-200 dark:border-white/12 shadow-xl p-2.5 z-50 space-y-1.5">
+                <div className="px-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+                  <span>15 Bharat Languages</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    Auto-Detect
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 max-h-56 overflow-y-auto">
+                  {DIALECT_TUTOR_LANGUAGES.map((d) => {
+                    const active = language === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => handleSelectLanguage(d.id)}
+                        className={`flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl text-[11.5px] transition-colors cursor-pointer text-left ${
+                          active
+                            ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30"
+                            : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] border border-transparent"
+                        }`}
+                      >
+                        <span className="truncate">{d.shortLabel}</span>
+                        {active && (
+                          <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Coaching Conversation Thread */}
+        <div className="p-4 space-y-3.5 max-h-72 overflow-y-auto">
+          {coachMessages.map((cm) => {
+            if (cm.role === "user") {
+              return (
+                <div key={cm.id} className="flex justify-end">
+                  <div
+                    dir="auto"
+                    className="max-w-[85%] px-3.5 py-2 rounded-2xl rounded-br-xs bg-zinc-900 dark:bg-emerald-600 text-white text-xs sm:text-[13.5px] leading-relaxed"
+                  >
+                    {cm.markdown}
+                  </div>
+                </div>
+              );
+            }
+
+            const speakingThis = speakingMsgId === cm.id;
+            return (
+              <div key={cm.id} className="flex items-start gap-2.5">
+                <div className="w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div
+                    dir="auto"
+                    className="text-xs sm:text-[14px] text-zinc-800 dark:text-zinc-100 leading-relaxed"
+                  >
+                    <AiMarkdown content={cm.markdown} />
+                  </div>
+
+                  {cm.actionSummary && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/12 border border-emerald-500/30 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{cm.actionSummary}</span>
+                    </div>
+                  )}
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => handleSpeakTurn(cm.id, cm.markdown)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                        speakingThis
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      {speakingThis ? (
+                        <>
+                          <Square className="w-2.5 h-2.5 fill-current" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Listen</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {coachThinking && (
+            <div className="flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />
+              <span>Mentor is checking your telemetry &amp; schedule...</span>
+            </div>
+          )}
+        </div>
+
+        {/* Mutation Confirmation Banner (for 1-tap instant mutations) */}
+        {mutationBanner && (
+          <div className="mx-4 mb-2 px-3 py-2 rounded-xl bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{mutationBanner}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setMutationBanner(null)}
+              className="text-emerald-700 dark:text-emerald-300 opacity-70 hover:opacity-100 cursor-pointer"
+              aria-label="Dismiss notification"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* 1-Tap Direct Schedule Adaptation Buttons + Contextual Mentor Chips */}
+        <div className="px-4 pb-3 pt-1 space-y-2.5 border-t border-zinc-100 dark:border-white/[0.05]">
+          {/* Direct 0ms Atomic DB Actions */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+            <button
+              type="button"
+              disabled={Boolean(mutatingAction)}
+              onClick={() => applyDirectPlanAction("CRUNCH_TODAY")}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/25 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {mutatingAction === "CRUNCH_TODAY" ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Zap className="w-3 h-3" />
+              )}
+              <span>Busy Today (25m Quick Win)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={Boolean(mutatingAction)}
+              onClick={() => applyDirectPlanAction("REBALANCE_BACKLOG")}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/12 hover:bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/25 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {mutatingAction === "REBALANCE_BACKLOG" ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3 h-3" />
+              )}
+              <span>Rebalance Missed Blocks</span>
+            </button>
+
+            {worstChapForAction && (
+              <button
+                type="button"
+                disabled={Boolean(mutatingAction)}
+                onClick={() =>
+                  applyDirectPlanAction("INJECT_REMEDIAL", worstChapForAction)
+                }
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {mutatingAction === "INJECT_REMEDIAL" ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Target className="w-3 h-3" />
+                )}
+                <span>+20m Fix: {worstChapForAction}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Contextual Conversational Reply Chips */}
+          {coachChips.length > 0 && !coachThinking && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {coachChips.map((chip, cIdx) => (
+                <button
+                  key={`${cIdx}-${chip}`}
+                  type="button"
+                  onClick={() => sendCoachTurn(chip, false)}
+                  dir="auto"
+                  className="shrink-0 px-3 py-1 rounded-full text-[11.5px] font-medium bg-zinc-100 hover:bg-zinc-200/80 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-zinc-200/80 dark:border-white/[0.08] text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Inline Mentor Reply / Ask Anything Bar */}
+          {dictation.state === "recording" ? (
+            <div className="rounded-2xl bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                Listening 0:{String(dictation.seconds).padStart(2, "0")}...{" "}
+                {dictation.interimText}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={dictation.cancelDictation}
+                  aria-label="Cancel dictation"
+                  className="w-7 h-7 rounded-full bg-white/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={dictation.finishDictation}
+                  aria-label="Finish dictation"
+                  className="w-7 h-7 rounded-full bg-emerald-500 text-zinc-950 flex items-center justify-center cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (coachInput.trim()) sendCoachTurn(coachInput, false);
+              }}
+              className="rounded-2xl bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-emerald-500/50 pl-3.5 pr-1.5 py-1 flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={coachInput}
+                onChange={(e) => setCoachInput(e.target.value)}
+                disabled={coachThinking}
+                dir="auto"
+                placeholder={
+                  language === "Hindi"
+                    ? "मेंटर से पूछें (पिछला टेस्ट रिज़ल्ट, कल क्यों छूटा, आज कम समय है...)"
+                    : language === "Bhojpuri"
+                    ? "मेंटर से पूछीं (टेस्ट रिज़ल्ट, काल्ह काहे छूटल, आज के टाइम...)"
+                    : language === "Awadhi"
+                    ? "मेंटर से पूछीं (पिछला टेस्ट, काल्हि काहे छूटा, आज के समय...)"
+                    : language === "Urdu"
+                    ? "مینٹر سے پوچھیں (پچھلا ٹیسٹ رزلٹ، کل غیر حاضری کی وجہ، آج کا وقت...)"
+                    : "Reply to your mentor (why you missed yesterday, last test doubts, busy today...)"
+                }
+                className="flex-1 min-w-0 bg-transparent py-1 text-xs sm:text-[13.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={dictation.startDictation}
+                disabled={coachThinking}
+                aria-label="Dictate to mentor"
+                className="w-7 h-7 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-zinc-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Mic className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="submit"
+                disabled={coachThinking || !coachInput.trim()}
+                aria-label="Send to mentor"
+                className="w-7 h-7 rounded-full bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 disabled:opacity-30 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+            </form>
+          )}
+        </div>
       </div>
 
       {/* ── 2. PROFILE SUMMARY CHIPS + PROGRESS CARD ── */}
@@ -1925,6 +3075,22 @@ export default function StudyPlanPage() {
           );
         })}
       </div>
+
+      {/* ── FULL-SCREEN LIVE VOICE ORB ON ACTIVE PLAN (WITH TELEMETRY + TEST + ABSENCE CONTEXT) ── */}
+      <LiveVoiceOrbOverlay
+        isOpen={liveVoiceOpen}
+        onClose={() => setLiveVoiceOpen(false)}
+        domain="STUDY_MENTOR"
+        title="Personal Mentor Call"
+        targetExam={targetExam}
+        contextData={coachVoiceContext}
+        guestId={activeUserId}
+        language={language}
+        onLanguageChange={(nextLang) => syncLanguage(nextLang)}
+        onTurnCompleted={({ userText }) => {
+          sendCoachTurn(userText, false);
+        }}
+      />
     </div>
   );
 }
