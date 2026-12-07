@@ -39,6 +39,16 @@ import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
 import { INDIC_LANGUAGES, type TutorLanguage } from "@/lib/ai/indicLanguages";
 import { speakVernacularText, stopActiveSpeech } from "@/lib/ai/speechClient";
 import { useBilingualPaper } from "@/lib/ai/useBilingualPaper";
+import {
+  autoDiagnoseMistake,
+  getMasteryActionAdvice,
+  getTopicMasteryRecord,
+  recordObservedTopicAttempt,
+  selectTargetedRecoveryQuestions,
+  type AutoDiagnosisResult,
+  type TopicMasteryRecord,
+} from "@/lib/learningEngine";
+import { Target, TrendingUp } from "lucide-react";
 
 interface QuestionTelemetry {
   questionId: string;
@@ -255,8 +265,26 @@ export default function ApplePracticeWorkspace({
     }
     return {};
   });
+  const [autoDiagnoses, setAutoDiagnoses] = useState<
+    Record<string, AutoDiagnosisResult>
+  >({});
+  const [manualTagOverrides, setManualTagOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [topicMastery, setTopicMastery] = useState<TopicMasteryRecord | null>(
+    null
+  );
+  const [recoveryDrill, setRecoveryDrill] = useState<{
+    indices: number[];
+    step: number;
+    chapterLabel: string;
+    reasonLabel: string;
+    baselineMasteryPct: number;
+  } | null>(null);
+
   const handleSelectMistakeTag = (questionId: string, tag: string) => {
     triggerHaptic("light");
+    setManualTagOverrides((prev) => ({ ...prev, [questionId]: true }));
     setMistakeTags((prev) => {
       const next = { ...prev, [questionId]: prev[questionId] === tag ? "" : tag };
       if (!next[questionId]) delete next[questionId];
@@ -427,6 +455,71 @@ export default function ApplePracticeWorkspace({
     isCorrect: false,
     status: "UNATTEMPTED",
   };
+  const activeChapterLabel =
+    activeQuestion?.chapter?.name ||
+    (typeof activeQuestion?.chapter === "string" ? activeQuestion.chapter : "") ||
+    examTitle ||
+    "Core Topic";
+
+  // Keep Topic Mastery loaded for the active chapter, and deterministically update mastery + auto-diagnose when answered
+  useEffect(() => {
+    if (!activeQuestion?.id) return;
+    const examKey = examTitle || targetExam || "Exam";
+    const currentRecord = getTopicMasteryRecord(examKey, activeChapterLabel);
+
+    const hasAnswered =
+      activeStats.selectedOption !== null && activeStats.selectedOption !== "";
+    if (!hasAnswered) {
+      setTopicMastery(currentRecord);
+      return;
+    }
+
+    const spent = Math.max(1, activeStats.timeSpent || questionSeconds || 1);
+    const ideal = activeQuestion.idealTime || 60;
+    const updated = recordObservedTopicAttempt({
+      examName: examKey,
+      chapterName: activeChapterLabel,
+      questionId: activeQuestion.id,
+      isCorrect: Boolean(activeStats.isCorrect),
+      timeSpentSec: spent,
+      idealTimeSec: ideal,
+    });
+    setTopicMastery(updated);
+
+    if (!activeStats.isCorrect && !autoDiagnoses[activeQuestion.id]) {
+      const diag = autoDiagnoseMistake({
+        timeSpentSec: spent,
+        idealTimeSec: ideal,
+        topicMasteryPct: currentRecord.masteryPct,
+        topicAttempts: currentRecord.attempts,
+      });
+      setAutoDiagnoses((prev) => ({ ...prev, [activeQuestion.id]: diag }));
+      if (!mistakeTags[activeQuestion.id]) {
+        setMistakeTags((prev) => {
+          const next = { ...prev, [activeQuestion.id]: diag.tag };
+          try {
+            localStorage.setItem(
+              "prepplatform_mistake_tags_v1",
+              JSON.stringify(next)
+            );
+          } catch {}
+          return next;
+        });
+      }
+    }
+  }, [
+    activeQuestion?.id,
+    activeQuestion?.idealTime,
+    activeChapterLabel,
+    activeStats.selectedOption,
+    activeStats.isCorrect,
+    activeStats.timeSpent,
+    examTitle,
+    targetExam,
+    questionSeconds,
+    autoDiagnoses,
+    mistakeTags,
+  ]);
 
   const handleGenerateGeminiSolution = async (questionId: string, force = false) => {
     if (!questionId || healingLoading[questionId]) return;
@@ -803,6 +896,31 @@ export default function ApplePracticeWorkspace({
               className="space-y-4 sm:space-y-6"
             >
           
+          {/* ── 0. ACTIVE 3-Q TARGETED RECOVERY DRILL BANNER ─────────────── */}
+          {recoveryDrill && (
+            <div className="p-2.5 px-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <Target className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                    Targeted Recovery Drill ({recoveryDrill.step + 1}/
+                    {recoveryDrill.indices.length} &bull; {recoveryDrill.chapterLabel})
+                  </div>
+                  <div className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 truncate">
+                    {recoveryDrill.reasonLabel}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecoveryDrill(null)}
+                className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white px-2 py-0.5 rounded-lg bg-white/70 dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] cursor-pointer shrink-0"
+              >
+                Exit Drill
+              </button>
+            </div>
+          )}
+
           {/* ── 1. CLEAN SINGLE-LINE METADATA ROW (ZERO REDUNDANCY) ───────── */}
           <div className="flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
@@ -1467,28 +1585,132 @@ export default function ApplePracticeWorkspace({
                 </div>
               </div>
 
-              {activeStats.isCorrect === false && (
-                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
-                    Tag mistake:
-                  </span>
-                  {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
-                    const active = mistakeTags[activeQuestion.id] === tag;
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
-                        className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
-                          active
-                            ? "bg-rose-500 text-white border-rose-500 font-semibold shadow-2xs"
-                            : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/[0.1] hover:border-rose-400/50"
-                        }`}
+              {/* Live Deterministic Topic Mastery & Closed-Loop Progression Bar */}
+              {topicMastery && (() => {
+                const delta = topicMastery.masteryPct - topicMastery.previousMasteryPct;
+                const advice = getMasteryActionAdvice(topicMastery.masteryPct);
+                const isFinalDrillStep =
+                  recoveryDrill &&
+                  recoveryDrill.indices[recoveryDrill.step] === currentIndex &&
+                  recoveryDrill.step === recoveryDrill.indices.length - 1;
+                const netDrillGain = recoveryDrill
+                  ? topicMastery.masteryPct - recoveryDrill.baselineMasteryPct
+                  : 0;
+
+                return (
+                  <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                        <TrendingUp className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span className="truncate max-w-[150px] sm:max-w-[220px]">
+                          {activeChapterLabel} Mastery:
+                        </span>
+                        <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                          {topicMastery.masteryPct}%
+                        </span>
+                      </span>
+                      {delta !== 0 && (
+                        <span
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                            delta > 0
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}%` : `${delta}%`}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${advice.colorClass}`}
                       >
-                        {tag}
-                      </button>
-                    );
-                  })}
+                        {advice.tierLabel}
+                      </span>
+                      <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                        ({topicMastery.attempts}{" "}
+                        {topicMastery.attempts === 1 ? "attempt" : "attempts"} observed)
+                      </span>
+                    </div>
+
+                    {isFinalDrillStep ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-xl">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Drill Complete: {recoveryDrill.baselineMasteryPct}% &rarr;{" "}
+                          {topicMastery.masteryPct}% (
+                          {netDrillGain >= 0 ? `+${netDrillGain}%` : `${netDrillGain}%`})
+                        </span>
+                      </span>
+                    ) : (
+                      activeStats.isCorrect === false &&
+                      !recoveryDrill &&
+                      totalQuestions > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic("medium");
+                            const plan = selectTargetedRecoveryQuestions({
+                              questions,
+                              currentIndex,
+                              telemetry,
+                              activeQuestion,
+                              count: 3,
+                            });
+                            if (plan.indices.length > 0) {
+                              setRecoveryDrill({
+                                indices: plan.indices,
+                                step: 0,
+                                chapterLabel: plan.chapterLabel,
+                                reasonLabel: plan.reasonLabel,
+                                baselineMasteryPct: topicMastery.masteryPct,
+                              });
+                              onNavigate(plan.indices[0]);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+                        >
+                          <Target className="w-3.5 h-3.5 shrink-0" />
+                          <span>3-Q Targeted Drill &rarr;</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                );
+              })()}
+
+              {activeStats.isCorrect === false && (
+                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] space-y-1.5">
+                  {autoDiagnoses[activeQuestion.id] && (
+                    <div className="text-[11px] text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-md bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25">
+                        {manualTagOverrides[activeQuestion.id]
+                          ? "Confirmed Cause"
+                          : `Auto-Diagnosed: ${autoDiagnoses[activeQuestion.id].tag} (Est.)`}
+                      </span>
+                      <span>{autoDiagnoses[activeQuestion.id].reason}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
+                      Adjust cause:
+                    </span>
+                    {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
+                      const active = mistakeTags[activeQuestion.id] === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
+                          className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
+                            active
+                              ? "bg-rose-500 text-white border-rose-500 font-semibold shadow-2xs"
+                              : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/[0.1] hover:border-rose-400/50"
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -1569,7 +1791,26 @@ export default function ApplePracticeWorkspace({
             </button>
           </div>
 
-          {currentIndex < totalQuestions - 1 ? (
+          {recoveryDrill &&
+          recoveryDrill.indices[recoveryDrill.step] === currentIndex &&
+          recoveryDrill.step < recoveryDrill.indices.length - 1 ? (
+            <AppleButton
+              type="button"
+              variant="emerald"
+              size="sm"
+              iconRight={<ChevronRight className="w-3.5 h-3.5" />}
+              onClick={() => {
+                triggerHaptic("light");
+                const nextStep = recoveryDrill.step + 1;
+                const nextQIdx = recoveryDrill.indices[nextStep];
+                setRecoveryDrill({ ...recoveryDrill, step: nextStep });
+                onNavigate(nextQIdx);
+              }}
+              className="rounded-full px-4 sm:px-5"
+            >
+              {`Drill Q ${recoveryDrill.step + 2}/${recoveryDrill.indices.length}`}
+            </AppleButton>
+          ) : currentIndex < totalQuestions - 1 ? (
             <AppleButton
               type="button"
               variant="primary"
@@ -1577,6 +1818,12 @@ export default function ApplePracticeWorkspace({
               iconRight={<ChevronRight className="w-3.5 h-3.5" />}
               onClick={() => {
                 triggerHaptic("light");
+                if (
+                  recoveryDrill &&
+                  recoveryDrill.step >= recoveryDrill.indices.length - 1
+                ) {
+                  setRecoveryDrill(null);
+                }
                 onNavigate(currentIndex + 1);
               }}
               className="rounded-full px-4 sm:px-5"

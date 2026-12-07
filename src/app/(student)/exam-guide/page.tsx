@@ -1065,6 +1065,24 @@ function ExamGuideInner() {
                         ))}
                       </div>
                     )}
+                    {!m.isAcademicDoubt && (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pt-0.5">
+                        Official notification is authoritative &mdash; confirm final dates &amp; category rules on{" "}
+                        {m.dossier?.officialPortalUrl ? (
+                          <a
+                            href={m.dossier.officialPortalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline font-medium text-emerald-700 dark:text-emerald-400"
+                          >
+                            {m.dossier.officialPortal}
+                          </a>
+                        ) : (
+                          "the conducting body's official portal"
+                        )}{" "}
+                        before submitting fees.
+                      </p>
+                    )}
                   </div>
                 </div>
               );
