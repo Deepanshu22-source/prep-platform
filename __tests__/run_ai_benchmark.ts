@@ -8,7 +8,7 @@ import { normalizeOfficialKey } from "../src/lib/examUtils";
 
 const BASE_URL =
   process.env.BENCHMARK_BASE_URL || "https://prep-platform-gray.vercel.app";
-const BENCHMARK_GUEST_UUID = "b39c4a00-2026-4a11-a999-000000000041";
+const BENCHMARK_GUEST_UUID = "b39c4a00-2026-4a11-a999-000000000049";
 
 interface BenchmarkCaseResult {
   id: string;
@@ -192,6 +192,20 @@ async function runSuite1Retrieval(): Promise<BenchmarkCaseResult[]> {
       query: "ਔਸਤ ਅਤੇ ਅਨੁਪਾਤ ਦੇ ਸਵਾਲ",
       expectedRegex: /average|ratio|proportion/i,
     },
+    {
+      id: "R16",
+      lang: "Awadhi",
+      exam: "SSC CGL (Tier 1)",
+      query: "साधारण ब्याज अउर चक्रवृद्धि ब्याज के सवाल समुझाय देईं",
+      expectedRegex: /interest|compound|simple/i,
+    },
+    {
+      id: "R17",
+      lang: "Urdu",
+      exam: "SSC CGL (Tier 1)",
+      query: "منافع اور نقصان فیصد کے سوالات حل کریں",
+      expectedRegex: /profit|loss|percent|discount/i,
+    },
   ];
 
   const results: BenchmarkCaseResult[] = [];
@@ -252,7 +266,7 @@ async function runSuite2AnswerKeyAndLatex(): Promise<BenchmarkCaseResult[]> {
     )
     .slice(0, 5);
 
-  const tutorLangs = ["English", "Hindi", "Hinglish", "Bhojpuri", "Marathi"];
+  const tutorLangs = ["English", "Hindi", "Bhojpuri", "Awadhi", "Urdu"];
 
   for (let i = 0; i < cleanFive.length; i++) {
     const q = cleanFive[i];
@@ -273,7 +287,7 @@ async function runSuite2AnswerKeyAndLatex(): Promise<BenchmarkCaseResult[]> {
 
     const answerText = String(json?.answer || json?.reply || "");
     const mentionsOfficialLetter = new RegExp(
-      `(?:Option|विकल्प|पर्याय|\\()\\s*\\**${expectedLetter}\\b|\\b${expectedLetter}\\)`,
+      `(?:Option|विकल्प|पर्याय|آپشن|متبادل|\\()\\s*\\**${expectedLetter}\\b|\\b${expectedLetter}\\)|\\*\\*${expectedLetter}\\*\\*`,
       "i"
     ).test(answerText);
     const mentionsValue =
@@ -365,6 +379,32 @@ async function runSuite2AnswerKeyAndLatex(): Promise<BenchmarkCaseResult[]> {
         { label: "D", text: "280 m" },
       ],
       mustContainNumber: "54",
+    },
+    {
+      id: "A11",
+      lang: "Awadhi",
+      questionText:
+        "A shopkeeper marks an article $40\\%$ above cost price and allows a $20\\%$ discount. If box base area is $180\\text{ cm}^2$, find profit percentage.",
+      options: [
+        { label: "A", text: "10%" },
+        { label: "B", text: "12%" },
+        { label: "C", text: "15%" },
+        { label: "D", text: "20%" },
+      ],
+      mustContainNumber: "40",
+    },
+    {
+      id: "A12",
+      lang: "Urdu",
+      questionText:
+        "The perimeter of an equilateral triangle is $36\\sqrt{3}\\text{ cm}$. Find its altitude in $\\text{cm}$.",
+      options: [
+        { label: "A", text: "18 cm" },
+        { label: "B", text: "12 cm" },
+        { label: "C", text: "24 cm" },
+        { label: "D", text: "15 cm" },
+      ],
+      mustContainNumber: "36",
     },
   ];
 
@@ -476,6 +516,18 @@ async function runSuite3GovtAgentAndGuardrails(): Promise<BenchmarkCaseResult[]>
       message: "Explain Newton's second law of motion F = ma with derivation",
       expectRedirect: true,
     },
+    {
+      id: "G11",
+      lang: "Awadhi",
+      message: "SSC CGL के उमिर सीमा अउर पढ़ाई के योग्यता का हवै बतावा",
+      expectRegex: /18|20|30|32|स्नातक|बैचलर|ग्रेजुए|bachelor|graduat|degree/i,
+    },
+    {
+      id: "G12",
+      lang: "Urdu",
+      message: "Solve x^2 - 5x + 6 = 0 step by step in Urdu",
+      expectRedirect: true,
+    },
   ];
 
   const results: BenchmarkCaseResult[] = [];
@@ -554,6 +606,18 @@ function runSuite4SpokenMath(): BenchmarkCaseResult[] {
       input: "Since $x \\neq 0$, $\\frac{x^2}{4} = 9$ gives ₹250.",
       mustInclude: /not equal|over|squared|rupees/i,
     },
+    {
+      id: "S06",
+      lang: "Awadhi",
+      input: "देखीं अनुपात $3:4$ अउर $\\frac{x^2}{5} = 20\\%$ से ₹500 मिली।",
+      mustInclude: /अनुपात|के वर्ग|बटा|रुपया/,
+    },
+    {
+      id: "S07",
+      lang: "Urdu",
+      input: "دیکھیے نسبت $3:4$ اور $\\frac{x^2}{5} = 20\\%$ سے ₹500 ملتے ہیں۔",
+      mustInclude: /نسبت|کا مربع|بٹا|روپے/,
+    },
   ];
 
   return cases.map((c) => {
@@ -575,7 +639,7 @@ function runSuite4SpokenMath(): BenchmarkCaseResult[] {
 }
 
 async function main() {
-  console.log(`Running 40-Case Repeatable AI Benchmark against ${BASE_URL}...`);
+  console.log(`Running 48-Case Repeatable AI Benchmark against ${BASE_URL}...`);
   const s1 = await runSuite1Retrieval();
   console.log(`Suite 1 (Cross-Lingual Retrieval): ${s1.filter((x) => x.passed).length}/${s1.length}`);
 
@@ -586,7 +650,7 @@ async function main() {
   console.log(`Suite 3 (Govt Exam Agent & Guardrails): ${s3.filter((x) => x.passed).length}/${s3.length}`);
 
   const s4 = runSuite4SpokenMath();
-  console.log(`Suite 4 (13-Language Spoken Math): ${s4.filter((x) => x.passed).length}/${s4.length}`);
+  console.log(`Suite 4 (15-Language Spoken Math): ${s4.filter((x) => x.passed).length}/${s4.length}`);
 
   const allCases = [...s1, ...s2, ...s3, ...s4];
   const passedTotal = allCases.filter((c) => c.passed).length;
@@ -614,7 +678,7 @@ async function main() {
   };
 
   const report = {
-    benchmarkVersion: "v1.0-hackup2026",
+    benchmarkVersion: "v1.1-hackup2026-15lang",
     executedAt: new Date().toISOString(),
     targetDeployment: BASE_URL,
     reproduceCommand: "npx tsx __tests__/run_ai_benchmark.ts",
@@ -622,22 +686,22 @@ async function main() {
     passedCases: passedTotal,
     overallPassRatePct: Number(((passedTotal / allCases.length) * 100).toFixed(1)),
     methodology:
-      "Fixed 40-case repeatable evaluation suite testing (1) deterministic 13-language lexical+SQL PYQ retrieval on 262,559 PostgreSQL rows without LLM query rewriting, (2) official answer-key alignment & LaTeX integrity on live Tutor & Vernacular endpoints, (3) official exam eligibility accuracy + adversarial academic-doubt abstention on /api/ai/exam-guide, and (4) KaTeX-to-Indic spoken math normalization.",
+      "Fixed 48-case repeatable evaluation suite testing (1) deterministic 15-language lexical+SQL PYQ retrieval (incl. Bhojpuri, Awadhi & Perso-Arabic Urdu) on 262,559 PostgreSQL rows without LLM query rewriting, (2) official answer-key alignment & LaTeX integrity on live Tutor & Vernacular endpoints, (3) official exam eligibility accuracy + adversarial academic-doubt abstention on /api/ai/exam-guide, and (4) 15-language KaTeX-to-Indic spoken math normalization.",
     knownLimitations: [
-      "Retrieval uses fast SQL + 13-language syllabus synonym lexicon (<420 MB DB budget) rather than dense pgvector embeddings; highly paraphrased word problems without topic terms rely on fallback search.",
+      "Retrieval uses fast SQL + 15-language syllabus synonym lexicon (<420 MB DB budget) rather than dense pgvector embeddings; highly paraphrased word problems without topic terms rely on fallback search.",
       "Low-cost Flash-Lite translation preserves 100% of numbers/LaTeX but can occasionally choose literal phrasing on rare geometric terms in regional languages.",
       "Official exam dates/vacancies change via corrigenda; Exam Guide links directly to primary portals and reminds candidates that the official notification is authoritative.",
     ],
     suites: [
       summarizeSuite(
         "CROSS_LINGUAL_RETRIEVAL",
-        "Cross-Lingual PYQ Retrieval (10 Languages)",
-        "Deterministic SQL + Indic syllabus synonym retrieval against 262,559 PYQs"
+        "Cross-Lingual PYQ Retrieval (12 Languages)",
+        "Deterministic SQL + 15-language syllabus synonym retrieval against 262,559 PYQs"
       ),
       summarizeSuite(
         "ANSWER_KEY_AND_LATEX",
         "Official Answer-Key & LaTeX Integrity",
-        "Grounded PYQ step-by-step solving + zero-leak multilingual math translation"
+        "Grounded PYQ step-by-step solving + zero-leak Awadhi/Urdu/Indic math translation"
       ),
       summarizeSuite(
         "GOVT_EXAM_AGENT_AND_GUARDRAIL",
@@ -646,7 +710,7 @@ async function main() {
       ),
       summarizeSuite(
         "SPOKEN_MATH_NORMALIZATION",
-        "Indic Math-to-Speech Normalization",
+        "15-Language Math-to-Speech Normalization",
         "Zero-symbol localized verbalization of fractions, powers, roots & currency"
       ),
     ],

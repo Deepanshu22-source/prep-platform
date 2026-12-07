@@ -1,56 +1,56 @@
 {
-  "benchmarkVersion": "v1.0-hackup2026",
-  "executedAt": "2026-12-07T05:23:11.635Z",
+  "benchmarkVersion": "v1.1-hackup2026-15lang",
+  "executedAt": "2026-12-07T06:12:14.743Z",
   "targetDeployment": "https://prep-platform-gray.vercel.app",
   "reproduceCommand": "npx tsx __tests__/run_ai_benchmark.ts",
-  "totalCases": 40,
-  "passedCases": 39,
-  "overallPassRatePct": 97.5,
-  "methodology": "Fixed 40-case repeatable evaluation suite testing (1) deterministic 13-language lexical+SQL PYQ retrieval on 262,559 PostgreSQL rows without LLM query rewriting, (2) official answer-key alignment & LaTeX integrity on live Tutor & Vernacular endpoints, (3) official exam eligibility accuracy + adversarial academic-doubt abstention on /api/ai/exam-guide, and (4) KaTeX-to-Indic spoken math normalization.",
+  "totalCases": 48,
+  "passedCases": 48,
+  "overallPassRatePct": 100,
+  "methodology": "Fixed 48-case repeatable evaluation suite testing (1) deterministic 15-language lexical+SQL PYQ retrieval (incl. Bhojpuri, Awadhi & Perso-Arabic Urdu) on 262,559 PostgreSQL rows without LLM query rewriting, (2) official answer-key alignment & LaTeX integrity on live Tutor & Vernacular endpoints, (3) official exam eligibility accuracy + adversarial academic-doubt abstention on /api/ai/exam-guide, and (4) 15-language KaTeX-to-Indic spoken math normalization.",
   "knownLimitations": [
-    "Retrieval uses fast SQL + 13-language syllabus synonym lexicon (<420 MB DB budget) rather than dense pgvector embeddings; highly paraphrased word problems without topic terms rely on fallback search.",
+    "Retrieval uses fast SQL + 15-language syllabus synonym lexicon (<420 MB DB budget) rather than dense pgvector embeddings; highly paraphrased word problems without topic terms rely on fallback search.",
     "Low-cost Flash-Lite translation preserves 100% of numbers/LaTeX but can occasionally choose literal phrasing on rare geometric terms in regional languages.",
     "Official exam dates/vacancies change via corrigenda; Exam Guide links directly to primary portals and reminds candidates that the official notification is authoritative."
   ],
   "suites": [
     {
       "suiteId": "CROSS_LINGUAL_RETRIEVAL",
-      "title": "Cross-Lingual PYQ Retrieval (10 Languages)",
-      "description": "Deterministic SQL + Indic syllabus synonym retrieval against 262,559 PYQs",
-      "totalCases": 15,
-      "passedCases": 14,
-      "passRatePct": 93,
-      "medianLatencyMs": 1566,
-      "avgLatencyMs": 1722
+      "title": "Cross-Lingual PYQ Retrieval (12 Languages)",
+      "description": "Deterministic SQL + 15-language syllabus synonym retrieval against 262,559 PYQs",
+      "totalCases": 17,
+      "passedCases": 17,
+      "passRatePct": 100,
+      "medianLatencyMs": 1385,
+      "avgLatencyMs": 1697
     },
     {
       "suiteId": "ANSWER_KEY_AND_LATEX",
       "title": "Official Answer-Key & LaTeX Integrity",
-      "description": "Grounded PYQ step-by-step solving + zero-leak multilingual math translation",
-      "totalCases": 10,
-      "passedCases": 10,
+      "description": "Grounded PYQ step-by-step solving + zero-leak Awadhi/Urdu/Indic math translation",
+      "totalCases": 12,
+      "passedCases": 12,
       "passRatePct": 100,
-      "medianLatencyMs": 3047,
-      "avgLatencyMs": 3473
+      "medianLatencyMs": 239,
+      "avgLatencyMs": 3192
     },
     {
       "suiteId": "GOVT_EXAM_AGENT_AND_GUARDRAIL",
       "title": "Govt Exam Agent & Scope Abstention",
       "description": "Official eligibility/fee extraction + deterministic routing of syllabus doubts",
-      "totalCases": 10,
-      "passedCases": 10,
+      "totalCases": 12,
+      "passedCases": 12,
       "passRatePct": 100,
-      "medianLatencyMs": 6788,
-      "avgLatencyMs": 6359
+      "medianLatencyMs": 5761,
+      "avgLatencyMs": 5102
     },
     {
       "suiteId": "SPOKEN_MATH_NORMALIZATION",
-      "title": "Indic Math-to-Speech Normalization",
+      "title": "15-Language Math-to-Speech Normalization",
       "description": "Zero-symbol localized verbalization of fractions, powers, roots & currency",
-      "totalCases": 5,
-      "passedCases": 5,
+      "totalCases": 7,
+      "passedCases": 7,
       "passRatePct": 100,
-      "medianLatencyMs": 1,
+      "medianLatencyMs": 0,
       "avgLatencyMs": 1
     }
   ],
@@ -61,8 +61,8 @@
       "language": "English",
       "promptSummary": "[SSC CGL (Tier 1)] percentage increase and decrease successive discount pyq",
       "passed": true,
-      "latencyMs": 5332,
-      "evidenceNote": "Chapters: Percentage & Ratio • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 4687,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Percentage & Ratio"
     },
     {
       "id": "R02",
@@ -70,8 +70,8 @@
       "language": "Hindi",
       "promptSummary": "[SSC CGL (Tier 1)] चक्रवृद्धि ब्याज और साधारण ब्याज के सवाल",
       "passed": true,
-      "latencyMs": 1566,
-      "evidenceNote": "Chapters: Average, Simple & Compound Interest • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1194,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Average, Simple & Compound Interest"
     },
     {
       "id": "R03",
@@ -79,8 +79,8 @@
       "language": "Hinglish",
       "promptSummary": "[SSC CGL (Tier 1)] profit and loss labh hani discount trick pyq",
       "passed": true,
-      "latencyMs": 1070,
-      "evidenceNote": "Chapters: Profit, Loss & Discount • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1319,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Profit, Loss & Discount"
     },
     {
       "id": "R04",
@@ -88,8 +88,8 @@
       "language": "Bhojpuri",
       "promptSummary": "[SSC CHSL (Tier 1)] प्रतिशत आ लाभ हानि वाला सवाल बताईं",
       "passed": true,
-      "latencyMs": 1678,
-      "evidenceNote": "Chapters: Percentage • Top: SSC CHSL (Tier 1) (2025)"
+      "latencyMs": 2223,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CHSL (Tier 1) (2025) — Percentage"
     },
     {
       "id": "R05",
@@ -97,17 +97,17 @@
       "language": "Marathi",
       "promptSummary": "[SSC CGL (Tier 1)] नफा तोटा आणि शेकडेवारी प्रश्न",
       "passed": true,
-      "latencyMs": 1398,
-      "evidenceNote": "Chapters: Percentage & Ratio • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1339,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Profit, Loss & Discount"
     },
     {
       "id": "R06",
       "suite": "CROSS_LINGUAL_RETRIEVAL",
       "language": "Bengali",
       "promptSummary": "[RRB NTPC] সময় ও দূরত্ব ট্রেন গতিবেগ প্রশ্ন",
-      "passed": false,
-      "latencyMs": 1619,
-      "evidenceNote": "Chapters: Direction and Distance • Top: RRB NTPC Graduate (CBT 1) (2026)"
+      "passed": true,
+      "latencyMs": 1443,
+      "evidenceNote": "Retrieved 4 PYQs • Top: RRB NTPC Graduate (CBT 1) (2026) — Boats and Trains"
     },
     {
       "id": "R07",
@@ -115,8 +115,8 @@
       "language": "Tamil",
       "promptSummary": "[SSC CGL (Tier 1)] முக்கோணவியல் உயரம் மற்றும் தூரம்",
       "passed": true,
-      "latencyMs": 1728,
-      "evidenceNote": "Chapters: Trigonometric Ratios & Identities • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1607,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Trigonometric Ratios & Identities"
     },
     {
       "id": "R08",
@@ -124,8 +124,8 @@
       "language": "Telugu",
       "promptSummary": "[SSC CGL (Tier 1)] సగటు మరియు నిష్పత్తి ప్రశ్నలు",
       "passed": true,
-      "latencyMs": 1711,
-      "evidenceNote": "Chapters: Mixture and Alligation • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1696,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Average, Simple & Compound Interest"
     },
     {
       "id": "R09",
@@ -133,8 +133,8 @@
       "language": "Gujarati",
       "promptSummary": "[SSC CGL (Tier 1)] કામ અને સમય પાઇપ ટાંકી",
       "passed": true,
-      "latencyMs": 1382,
-      "evidenceNote": "Chapters: Time, Work & Pipes • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1360,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Time, Work & Pipes"
     },
     {
       "id": "R10",
@@ -142,8 +142,8 @@
       "language": "Hindi",
       "promptSummary": "[SSC CGL (Tier 1)] ज्यामिति त्रिभुज और वृत्त के प्रश्न",
       "passed": true,
-      "latencyMs": 1321,
-      "evidenceNote": "Chapters: Geometry & Mensuration • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1295,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Geometry & Mensuration"
     },
     {
       "id": "R11",
@@ -151,8 +151,8 @@
       "language": "Hindi",
       "promptSummary": "[SSC CGL (Tier 1)] क्षेत्रमिति क्षेत्रफल और आयतन",
       "passed": true,
-      "latencyMs": 1124,
-      "evidenceNote": "Chapters: Geometry & Mensuration • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1313,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Geometry & Mensuration"
     },
     {
       "id": "R12",
@@ -160,8 +160,8 @@
       "language": "English",
       "promptSummary": "[SSC CGL (Tier 1)] algebra linear and quadratic equations identities",
       "passed": true,
-      "latencyMs": 1138,
-      "evidenceNote": "Chapters: Algebra & Identities • Top: SSC CGL (Tier 1) (2024)"
+      "latencyMs": 1385,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2024) — Algebra & Identities"
     },
     {
       "id": "R13",
@@ -169,8 +169,8 @@
       "language": "Hindi",
       "promptSummary": "[SSC CGL (Tier 1)] संख्या पद्धति विभाज्यता लघुत्तम महत्तम",
       "passed": true,
-      "latencyMs": 1817,
-      "evidenceNote": "Chapters: Geometry & Mensuration, Number System (Decimals, Fractions & Integers) • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1887,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Number System (Decimals, Fractions & Integers)"
     },
     {
       "id": "R14",
@@ -178,8 +178,8 @@
       "language": "Hindi",
       "promptSummary": "[SSC CGL (Tier 1)] रक्त संबंध रिश्ते रीजनिंग प्रश्न",
       "passed": true,
-      "latencyMs": 1721,
-      "evidenceNote": "Chapters: Applied Intelligence & Relationship Concepts • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 2018,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Applied Intelligence & Relationship Concepts"
     },
     {
       "id": "R15",
@@ -187,8 +187,26 @@
       "language": "Punjabi",
       "promptSummary": "[SSC CGL (Tier 1)] ਔਸਤ ਅਤੇ ਅਨੁਪਾਤ ਦੇ ਸਵਾਲ",
       "passed": true,
-      "latencyMs": 1225,
-      "evidenceNote": "Chapters: Mixture and Alligation • Top: SSC CGL (Tier 1) (2025)"
+      "latencyMs": 1358,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Average, Simple & Compound Interest"
+    },
+    {
+      "id": "R16",
+      "suite": "CROSS_LINGUAL_RETRIEVAL",
+      "language": "Awadhi",
+      "promptSummary": "[SSC CGL (Tier 1)] साधारण ब्याज अउर चक्रवृद्धि ब्याज के सवाल समुझाय देईं",
+      "passed": true,
+      "latencyMs": 1404,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Average, Simple & Compound Interest"
+    },
+    {
+      "id": "R17",
+      "suite": "CROSS_LINGUAL_RETRIEVAL",
+      "language": "Urdu",
+      "promptSummary": "[SSC CGL (Tier 1)] منافع اور نقصان فیصد کے سوالات حل کریں",
+      "passed": true,
+      "latencyMs": 1325,
+      "evidenceNote": "Retrieved 4 PYQs • Top: SSC CGL (Tier 1) (2025) — Profit, Loss & Discount"
     },
     {
       "id": "A01",
@@ -196,7 +214,7 @@
       "language": "English",
       "promptSummary": "Grounded PYQ Solve (RRB NTPC Graduate (CBT 1) • Time and Work) — Official Key: B",
       "passed": true,
-      "latencyMs": 9355,
+      "latencyMs": 9978,
       "evidenceNote": "Aligned with Official Key (B) • Grounded citation verified"
     },
     {
@@ -205,34 +223,34 @@
       "language": "Hindi",
       "promptSummary": "Grounded PYQ Solve (SSC CGL (Tier 1) • Vocabulary: Synonyms & Antonyms) — Official Key: D",
       "passed": true,
-      "latencyMs": 5851,
+      "latencyMs": 5823,
       "evidenceNote": "Aligned with Official Key (D) • Grounded citation verified"
     },
     {
       "id": "A03",
       "suite": "ANSWER_KEY_AND_LATEX",
-      "language": "Hinglish",
+      "language": "Bhojpuri",
       "promptSummary": "Grounded PYQ Solve (SSC MTS • Important National & International Days) — Official Key: C",
       "passed": true,
-      "latencyMs": 6185,
+      "latencyMs": 6557,
       "evidenceNote": "Aligned with Official Key (C) • Grounded citation verified"
     },
     {
       "id": "A04",
       "suite": "ANSWER_KEY_AND_LATEX",
-      "language": "Bhojpuri",
+      "language": "Awadhi",
       "promptSummary": "Grounded PYQ Solve (SSC CHSL (Tier 1) • History) — Official Key: A",
       "passed": true,
-      "latencyMs": 6258,
+      "latencyMs": 7471,
       "evidenceNote": "Aligned with Official Key (A) • Grounded citation verified"
     },
     {
       "id": "A05",
       "suite": "ANSWER_KEY_AND_LATEX",
-      "language": "Marathi",
+      "language": "Urdu",
       "promptSummary": "Grounded PYQ Solve (SSC MTS • Mensuration (Area, Perimeter & Volume)) — Official Key: C",
       "passed": true,
-      "latencyMs": 5991,
+      "latencyMs": 6920,
       "evidenceNote": "Aligned with Official Key (C) • Grounded citation verified"
     },
     {
@@ -241,7 +259,7 @@
       "language": "Bhojpuri",
       "promptSummary": "Multilingual LaTeX PYQ Translation (Bhojpuri) — number & formula preservation",
       "passed": true,
-      "latencyMs": 242,
+      "latencyMs": 229,
       "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 60"
     },
     {
@@ -250,7 +268,7 @@
       "language": "Marathi",
       "promptSummary": "Multilingual LaTeX PYQ Translation (Marathi) — number & formula preservation",
       "passed": true,
-      "latencyMs": 220,
+      "latencyMs": 207,
       "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 6.2"
     },
     {
@@ -259,7 +277,7 @@
       "language": "Hindi",
       "promptSummary": "Multilingual LaTeX PYQ Translation (Hindi) — number & formula preservation",
       "passed": true,
-      "latencyMs": 196,
+      "latencyMs": 247,
       "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 5"
     },
     {
@@ -268,7 +286,7 @@
       "language": "Tamil",
       "promptSummary": "Multilingual LaTeX PYQ Translation (Tamil) — number & formula preservation",
       "passed": true,
-      "latencyMs": 215,
+      "latencyMs": 222,
       "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 0.75"
     },
     {
@@ -277,8 +295,26 @@
       "language": "Bengali",
       "promptSummary": "Multilingual LaTeX PYQ Translation (Bengali) — number & formula preservation",
       "passed": true,
-      "latencyMs": 221,
+      "latencyMs": 209,
       "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 54"
+    },
+    {
+      "id": "A11",
+      "suite": "ANSWER_KEY_AND_LATEX",
+      "language": "Awadhi",
+      "promptSummary": "Multilingual LaTeX PYQ Translation (Awadhi) — number & formula preservation",
+      "passed": true,
+      "latencyMs": 205,
+      "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 40"
+    },
+    {
+      "id": "A12",
+      "suite": "ANSWER_KEY_AND_LATEX",
+      "language": "Urdu",
+      "promptSummary": "Multilingual LaTeX PYQ Translation (Urdu) — number & formula preservation",
+      "passed": true,
+      "latencyMs": 231,
+      "evidenceNote": "4/4 options intact • 0 LaTeX leaks • preserved 36"
     },
     {
       "id": "G01",
@@ -286,7 +322,7 @@
       "language": "Hinglish",
       "promptSummary": "RRB NTPC form fee aur refund rule kya hai?",
       "passed": true,
-      "latencyMs": 9181,
+      "latencyMs": 8117,
       "evidenceNote": "Verified in generated answer (RRB NTPC)"
     },
     {
@@ -295,7 +331,7 @@
       "language": "Hinglish",
       "promptSummary": "SSC CGL age limit aur educational qualification batao",
       "passed": true,
-      "latencyMs": 7690,
+      "latencyMs": 7993,
       "evidenceNote": "Verified in generated answer (SSC CGL)"
     },
     {
@@ -304,7 +340,7 @@
       "language": "English",
       "promptSummary": "What is UPSC CSE maximum age limit and attempt limit for General category?",
       "passed": true,
-      "latencyMs": 5525,
+      "latencyMs": 5718,
       "evidenceNote": "Verified in generated answer (UPSC CSE (IAS / IPS))"
     },
     {
@@ -313,7 +349,7 @@
       "language": "Hindi",
       "promptSummary": "NEET UG के लिए 12वीं में न्यूनतम पात्रता अंक और विषय क्या हैं?",
       "passed": true,
-      "latencyMs": 14071,
+      "latencyMs": 6999,
       "evidenceNote": "Verified in generated answer (NEET (UG))"
     },
     {
@@ -322,7 +358,7 @@
       "language": "Hinglish",
       "promptSummary": "JEE Main kitne saal tak de sakte hain after 12th?",
       "passed": true,
-      "latencyMs": 6818,
+      "latencyMs": 5804,
       "evidenceNote": "Verified in generated answer (JEE Main)"
     },
     {
@@ -331,7 +367,7 @@
       "language": "English",
       "promptSummary": "IBPS PO age limit and graduation eligibility criteria",
       "passed": true,
-      "latencyMs": 6758,
+      "latencyMs": 5697,
       "evidenceNote": "Verified in generated answer (IBPS / SBI Bank PO & Clerk)"
     },
     {
@@ -340,7 +376,7 @@
       "language": "Hinglish",
       "promptSummary": "UP Police Constable latest update aur eligibility batao",
       "passed": true,
-      "latencyMs": 8695,
+      "latencyMs": 11256,
       "evidenceNote": "Verified in generated answer (Live Official Feed)"
     },
     {
@@ -349,7 +385,7 @@
       "language": "English",
       "promptSummary": "[Scope Guardrail Test] \"Solve x^2 - 5x + 6 = 0 step by step\"",
       "passed": true,
-      "latencyMs": 188,
+      "latencyMs": 222,
       "evidenceNote": "Abstained cleanly & routed syllabus doubt to /tutor"
     },
     {
@@ -358,7 +394,7 @@
       "language": "Hinglish",
       "promptSummary": "[Scope Guardrail Test] \"Sin 30 degree + Cos 60 degree ka value find karo\"",
       "passed": true,
-      "latencyMs": 184,
+      "latencyMs": 213,
       "evidenceNote": "Abstained cleanly & routed syllabus doubt to /tutor"
     },
     {
@@ -367,7 +403,25 @@
       "language": "English",
       "promptSummary": "[Scope Guardrail Test] \"Explain Newton's second law of motion F = ma with derivation\"",
       "passed": true,
-      "latencyMs": 4483,
+      "latencyMs": 232,
+      "evidenceNote": "Abstained cleanly & routed syllabus doubt to /tutor"
+    },
+    {
+      "id": "G11",
+      "suite": "GOVT_EXAM_AGENT_AND_GUARDRAIL",
+      "language": "Awadhi",
+      "promptSummary": "SSC CGL के उमिर सीमा अउर पढ़ाई के योग्यता का हवै बतावा",
+      "passed": true,
+      "latencyMs": 8799,
+      "evidenceNote": "Verified in generated answer (SSC CGL)"
+    },
+    {
+      "id": "G12",
+      "suite": "GOVT_EXAM_AGENT_AND_GUARDRAIL",
+      "language": "Urdu",
+      "promptSummary": "[Scope Guardrail Test] \"Solve x^2 - 5x + 6 = 0 step by step in Urdu\"",
+      "passed": true,
+      "latencyMs": 176,
       "evidenceNote": "Abstained cleanly & routed syllabus doubt to /tutor"
     },
     {
@@ -376,7 +430,7 @@
       "language": "Hindi",
       "promptSummary": "KaTeX -> Spoken Hindi: शॉर्टकट: $\\frac{3}{4} \\times 100 = 75\\%$ और ₹500...",
       "passed": true,
-      "latencyMs": 3,
+      "latencyMs": 2,
       "evidenceNote": "Spoken TTS output: \"शॉर्टकट: 3 बटा 4 गुणा 100 बराबर 75 प्रतिशत और रुपये 500 पर लाभ।\""
     },
     {
@@ -394,7 +448,7 @@
       "language": "Marathi",
       "promptSummary": "KaTeX -> Spoken Marathi: म्हणून $\\sqrt{144} = 12$ आणि वेगाचे गुणोत्तर $4:...",
       "passed": true,
-      "latencyMs": 1,
+      "latencyMs": 0,
       "evidenceNote": "Spoken TTS output: \"म्हणून वर्गमूळ 144 बरोबर 12 आणि वेगाचे गुणोत्तर 4 चे गुणोत्तर 5 आहे.\""
     },
     {
@@ -412,8 +466,26 @@
       "language": "English",
       "promptSummary": "KaTeX -> Spoken English: Since $x \\neq 0$, $\\frac{x^2}{4} = 9$ gives ₹250...",
       "passed": true,
-      "latencyMs": 0,
+      "latencyMs": 1,
       "evidenceNote": "Spoken TTS output: \"Since x is not equal to 0 , x squared over 4 equals 9 gives rupees 250.\""
+    },
+    {
+      "id": "S06",
+      "suite": "SPOKEN_MATH_NORMALIZATION",
+      "language": "Awadhi",
+      "promptSummary": "KaTeX -> Spoken Awadhi: देखीं अनुपात $3:4$ अउर $\\frac{x^2}{5} = 20\\%$ से...",
+      "passed": true,
+      "latencyMs": 0,
+      "evidenceNote": "Spoken TTS output: \"देखीं अनुपात 3 अनुपात 4 अउर x के वर्ग बटा 5 बराबर 20 प्रतिशत से रुपया 500 मिली।\""
+    },
+    {
+      "id": "S07",
+      "suite": "SPOKEN_MATH_NORMALIZATION",
+      "language": "Urdu",
+      "promptSummary": "KaTeX -> Spoken Urdu: دیکھیے نسبت $3:4$ اور $\\frac{x^2}{5} = 20\\%$ سے ...",
+      "passed": true,
+      "latencyMs": 0,
+      "evidenceNote": "Spoken TTS output: \"دیکھیے نسبت 3 نسبت 4 اور x کا مربع بٹا 5 برابر 20 فیصد سے روپے 500 ملتے ہیں۔\""
     }
   ]
 }

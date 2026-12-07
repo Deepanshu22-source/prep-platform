@@ -71,16 +71,24 @@ const INDIC_TOPIC_SYNONYMS: Array<{ patterns: string[]; englishTokens: string[] 
     englishTokens: ["percentage"],
   },
   {
-    patterns: ["चाल", "दूरी", "रेलगाड़ी", "नाव", "धारा", "वेग", "अंतर", "সময় ও দূরত্ব", "গতিবেগ", "வேகம்", "தூரம்", "వేగం", "దూరం", "ઝડપ", "અંતર", "ವೇಗ", "ದೂರ", "വേഗത", "ദൂരം", "ବେଗ", "ଦୂରତା", "ਚਾਲ", "ਦੂਰੀ", "رفتار", "فاصلہ", "ٹرین", "کشتی"],
-    englishTokens: ["time", "speed", "distance", "train", "boat"],
+    patterns: ["चाल", "रेलगाड़ी", "नाव", "धारा", "वेग", "সময় ও দূরত্ব", "গতিবেগ", "ট্রেন", "வேகம்", "వేగం", "ઝડપ", "ವೇಗ", "വേഗത", "ବେଗ", "ਚਾਲ", "رفتار", "ٹرین", "کشتی"],
+    englishTokens: ["time", "speed", "train", "boat"],
+  },
+  {
+    patterns: ["दूरी", "अंतर", "দূরত্ব", "தூரம்", "దూరం", "અંતર", "ದೂರ", "ദൂരം", "ଦୂରତା", "ਦੂਰੀ", "فاصلہ"],
+    englishTokens: ["distance"],
   },
   {
     patterns: ["समय और कार्य", "कार्य", "पाइप", "टंकी", "kaam", "काळ काम", "সময় ও কার্য", "வேலை", "పని", "కాలం", "કામ", "ಕೆಲಸ", "ജോലി", "କାର୍ଯ୍ୟ", "ਕੰਮ", "کام اور وقت", "نل اور حوض"],
     englishTokens: ["time", "work", "pipe", "cistern"],
   },
   {
-    patterns: ["अनुपात", "समानुपात", "मिश्रण", "anupat", "गुणोत्तर", "प्रमाण", "অনুপাত", "விகிதம்", "నిష్పత్తి", "ગુણોત્તર", "ಅನುಪಾತ", "അനുപാതം", "ଅନୁପାତ", "ਅਨੁਪਾਤ", "تناسب", "نسبت", "آمیزہ"],
-    englishTokens: ["ratio", "proportion", "mixture", "alligation"],
+    patterns: ["अनुपात", "समानुपात", "anupat", "गुणोत्तर", "प्रमाण", "অনুপাত", "விகிதம்", "నిష్పత్తి", "ગુણોત્તર", "ಅನುಪಾತ", "അനുപാതം", "ଅନୁପାତ", "ਅਨੁਪਾਤ", "تناسب", "نسبت"],
+    englishTokens: ["ratio", "proportion"],
+  },
+  {
+    patterns: ["मिश्रण", "मिसळ", "মিশ্রণ", "கலவை", "మిశ్రమం", "મિશ્રણ", "ಮಿಶ್ರಣ", "മിശ്രിതം", "ମିଶ୍ରଣ", "ਮਿਸ਼ਰਣ", "آمیزہ"],
+    englishTokens: ["mixture", "alligation"],
   },
   {
     patterns: ["औसत", "ausat", "सरासरी", "গড়", "சராசரி", "సగటు", "સરેરાશ", "ಸರಾಸರಿ", "ശരാശരി", "ହାରାହାରି", "ਔਸਤ", "اوسط"],
@@ -88,7 +96,7 @@ const INDIC_TOPIC_SYNONYMS: Array<{ patterns: string[]; englishTokens: string[] 
   },
   {
     patterns: ["त्रिकोणमिति", "ऊंचाई और दूरी", "त्रिकोणमिती", "ত্রিকোণমিতি", "முக்கோணவியல்", "త్రికోణమితి", "ત્રિકોણમિતિ", "ತ್ರಿಕೋನಮಿತಿ", "ത്രികോണമിതി", "ତ୍ରିକୋଣମିତି", "ਤ੍ਰਿਕੋਣਮਿਤੀ", "مثلثیات"],
-    englishTokens: ["trigonometry", "trigonometric"],
+    englishTokens: ["trigonometry", "trigonometric", "height"],
   },
   {
     patterns: ["ज्यामिति", "त्रिभुज", "वृत्त", "भूमिती", "वर्तुळ", "জ্যামিতি", "বৃত্ত", "வடிவியல்", "రేఖాగణితం", "ભૂમિતિ", "ರೇಖಾಗಣಿತ", "ജ്യാമിതി", "ଜ୍ୟାମିତି", "ਜਿਆਮਿਤੀ", "ہندسہ", "مثلث", "دائرہ"],
@@ -329,7 +337,7 @@ export async function searchRelevantPyqs(
   // Detect Devanagari (Hindi/Marathi/Bhojpuri/Awadhi), Perso-Arabic (Urdu), Bengali, or Tamil scripts
   const hasIndicScript = /[\u0600-\u06FF\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF]/.test(rawQuery);
 
-  let matchedChapterObjs = populatedChapters
+  const scoredChapters = populatedChapters
     .map((c) => {
       const chLower = c.name.toLowerCase();
       let hits = 0;
@@ -340,7 +348,17 @@ export async function searchRelevantPyqs(
       return { chapter: c, hits };
     })
     .filter((x) => x.hits > 0)
-    .sort((a, b) => b.hits - a.hits)
+    .sort((a, b) => b.hits - a.hits);
+
+  const maxChapterHits = scoredChapters[0]?.hits || 0;
+  const chapterHitScoreById = new Map<string, number>(
+    scoredChapters.map((x) => [x.chapter.id, x.hits])
+  );
+
+  // Prune weak 1-token cousin chapters (e.g. "Direction and Distance" hits=2) when a multi-token
+  // chapter match exists (e.g. "Time, Speed & Distance" hits=6) so Reasoning doesn't hijack Math
+  let matchedChapterObjs = scoredChapters
+    .filter((x) => (maxChapterHits >= 4 ? x.hits >= Math.ceil(maxChapterHits / 2) : true))
     .map((x) => x.chapter);
 
   let expandedKeywords = [...baseTokens];
@@ -489,7 +507,7 @@ Return strict JSON:
       const src = toPyqSource(q);
       if (!src) return null;
       const lowerText = `${src.chapter} ${src.text}`.toLowerCase();
-      let score = 0;
+      let score = (chapterHitScoreById.get(q.chapterId) || 0) * 2;
       for (const kw of expandedKeywords) {
         if (lowerText.includes(kw)) score += 3;
       }

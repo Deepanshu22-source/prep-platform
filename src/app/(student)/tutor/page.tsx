@@ -1565,12 +1565,57 @@ function TutorWorkspaceInner() {
                       onClick={() => sendTutorQuery({ text: chip.prompt })}
                       className="group w-full text-left px-4 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#111420] hover:bg-zinc-100 dark:hover:bg-[#171b2b] border border-zinc-200/80 dark:border-white/[0.08] transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
                     >
-                      <span className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                      <span dir="auto" className="text-xs sm:text-[13.5px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
                         {chip.label}
                       </span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
                     </button>
                   ))}
+                </div>
+
+                {/* 1-Tap UP Heartland & Bharat Vernacular Trial Strip */}
+                <div className="pt-1 flex flex-col items-center gap-2">
+                  <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
+                    Try 1-tap regional PYQ doubt:
+                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {[
+                      {
+                        pill: "हिंदी",
+                        lang: "Hindi" as TutorLanguage,
+                        prompt: `मुझे ${targetExam} के प्रतिशत (Percentage) का 1 असली PYQ और 30-सेकंड शॉर्टकट ट्रिक हिंदी में समझाओ`,
+                      },
+                      {
+                        pill: "भोजपुरी",
+                        lang: "Bhojpuri" as TutorLanguage,
+                        prompt: `रउआ ${targetExam} के लाभ-हानि (Profit & Loss) वाला 1 असली PYQ अउर 30-सेकंड शॉर्टकट ट्रिक भोजपुरी में बुझाईं`,
+                      },
+                      {
+                        pill: "अवधी",
+                        lang: "Awadhi" as TutorLanguage,
+                        prompt: `${targetExam} के साधारण ब्याज (Simple Interest) के 1 असली PYQ अउर 30-सेकंड ट्रिक अवधी मा समुझाय देईं`,
+                      },
+                      {
+                        pill: "اردو",
+                        lang: "Urdu" as TutorLanguage,
+                        prompt: `${targetExam} کے منافع اور نقصان (Profit & Loss) کا ایک اصلی PYQ اور 30 سیکنڈ شارٹ کٹ ٹرک اردو میں سمجھائیں`,
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.pill}
+                        type="button"
+                        onClick={() =>
+                          sendTutorQuery({
+                            text: item.prompt,
+                            overrideLanguage: item.lang,
+                          })
+                        }
+                        className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer active:scale-95"
+                      >
+                        {item.pill}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )
@@ -1580,7 +1625,7 @@ function TutorWorkspaceInner() {
                 if (msg.role === "user") {
                   return (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-[14.5px] leading-relaxed">
+                      <div dir="auto" className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-[14.5px] leading-relaxed">
                         {msg.content}
                       </div>
                     </div>
