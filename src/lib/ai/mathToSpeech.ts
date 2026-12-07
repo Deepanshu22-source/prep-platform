@@ -378,9 +378,9 @@ export function mathToSpeech(
     return text;
   }
 
-  // Smart sentence-boundary truncation so audio never cuts off mid-word
+  // Smart sentence-boundary truncation so audio never cuts off mid-word (supports Devanagari । and Urdu ۔ / ؟)
   const sentences = text
-    .split(/(?<=[.!?।])\s+/)
+    .split(/(?<=[.!?।۔؟])\s+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 2);
 

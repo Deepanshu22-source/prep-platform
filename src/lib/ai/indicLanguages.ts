@@ -491,19 +491,23 @@ export function detectTargetLanguageFromUtterance(params: {
     const stt = (params.sttLanguageCode || "").toLowerCase();
     if (
       stt.startsWith("mr") ||
-      /\b(आहे|नाही|मध्ये|कसे|सांगा|कोणता|शेकडेवारी|म्हणजे|असते|करा)\b/.test(text)
+      /(?:^|[\s।,.!?])(आहे|नाही|मध्ये|कसे|सांगा|कोणता|शेकडेवारी|म्हणजे|असते|करा)(?=$|[\s।,.!?])/.test(
+        text
+      )
     ) {
       return { language: "Marathi", autoSwitched: current !== "Marathi", reason: "script" };
     }
     if (
       current === "Awadhi" ||
-      /\b(हवै|अहइ|बाटे|कहिस|पूछिस|समुझ|लेईं|कउनो|निकरि)\b/.test(text)
+      /(?:^|[\s।,.!?])(हवै|अहइ|अहै|बाटे|कहिस|पूछिस|समुझ|समुझाय|देईं|लेईं|कउनो|कउन|निकरि|बतावा)(?=$|[\s।,.!?])/.test(
+        text
+      )
     ) {
       return { language: "Awadhi", autoSwitched: current !== "Awadhi", reason: "script" };
     }
     if (
       current === "Bhojpuri" ||
-      /\b(बा|बानी|रउआ|कवन|कइसे|काहे|बुझाईं|बुझाइल|नइखे|देखीं|करीं|जाव|गइल|मिली|हमनी|सवालवा)\b/.test(
+      /(?:^|[\s।,.!?])(बा|बानी|रउआ|कवन|कइसे|काहे|बुझाईं|बुझाइल|नइखे|देखीं|करीं|जाव|गइल|मिली|हमनी|सवालवा)(?=$|[\s।,.!?])/.test(
         text
       )
     ) {
