@@ -352,7 +352,7 @@ export default function VernacularNoticeCopilot({
         onClose={() => setVoiceSheetOpen(false)}
         domain="CITIZEN_NOTICE"
         title={`2-Way Citizen Notice Voice Agent • ${examName}`}
-        subtitle={`Official ${sourcePortal} Circular • 13 Bharat Languages`}
+        subtitle={`Official ${sourcePortal} Circular • 15 Bharat Languages`}
         contextData={`Title: ${title}\nExam: ${examName}\nNotice Type: ${updateType}\nPortal: ${sourcePortal}\nSummary: ${summaryEn}\n${
           summaryHi ? `Hindi Summary: ${summaryHi}\n` : ""
         }${pdfTextSnippet ? `PDF Excerpt: ${pdfTextSnippet}` : ""}`}

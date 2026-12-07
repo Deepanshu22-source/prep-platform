@@ -71,6 +71,10 @@ export async function POST(req: Request) {
           ? "Exam Guide केवल सरकारी परीक्षा की पात्रता, डॉक्यूमेंट्स और फॉर्म भरने की जानकारी देता है। पढ़ाई के सवाल हल करने के लिए कृपया AI Tutor खोलें।"
           : activeLang === "Bhojpuri"
           ? "Exam Guide खाली परीक्षा के योग्यता अउर डॉक्यूमेंट बतावेला। सवाल हल करे खातिर AI Tutor खोलीं।"
+          : activeLang === "Awadhi"
+          ? "Exam Guide खाली परीक्षा के योग्यता अउर डॉक्यूमेंट बतावत हवै। सवाल हल करै बरे AI Tutor खोलीं।"
+          : activeLang === "Urdu"
+          ? "Exam Guide صرف امتحان کی اہلیت اور ضروری دستاویزات بتاتا ہے۔ سوالات حل کرنے کے لیے براہ کرم AI Tutor کھولیں۔"
           : activeLang === "Hinglish"
           ? "Exam Guide sirf official exam eligibility, documents aur form filling ke liye hai. Subject questions solve karne ke liye AI Tutor use karein."
           : "Exam Guide only covers official exam eligibility, documents, and application rules. Please switch to AI Tutor to solve subject questions.";

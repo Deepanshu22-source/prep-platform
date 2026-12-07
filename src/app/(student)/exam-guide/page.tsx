@@ -1223,11 +1223,16 @@ function ExamGuideInner() {
                   }
                 }}
                 disabled={sending}
+                dir="auto"
                 placeholder={
                   language === "Hindi"
                     ? "पात्रता, उम्र सीमा, डॉक्यूमेंट्स या फॉर्म के बारे में पूछें..."
                     : language === "Bhojpuri"
                     ? "योग्यता, उम्र सीमा, डॉक्यूमेंट या फॉर्म के बारे में पूछीं..."
+                    : language === "Awadhi"
+                    ? "योग्यता, उमिर सीमा, डॉक्यूमेंट या फॉर्म के बारे मा पूछीं..."
+                    : language === "Urdu"
+                    ? "اہلیت، عمر کی حد، دستاویزات یا فارم کے بارے میں پوچھیں..."
                     : language === "Hinglish"
                     ? "Ask eligibility, age limit, documents or form steps..."
                     : "Ask eligibility, age limit, documents, or application steps..."

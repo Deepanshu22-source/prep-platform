@@ -3,6 +3,8 @@ export type TutorLanguage =
   | "Hindi"
   | "Hinglish"
   | "Bhojpuri"
+  | "Awadhi"
+  | "Urdu"
   | "Marathi"
   | "Bengali"
   | "Tamil"
@@ -88,6 +90,36 @@ export const INDIC_LANGUAGES: IndicLanguageConfig[] = [
     transcribingLabel: "रउआ के सवाल बुझ के हल करत बानी...",
     llmRule:
       "LANGUAGE RULE: Respond in authentic, warm, respectful Purvanchal Bhojpuri (Devanagari script — e.g., 'रउआ देखीं ई सवाल में का कहल गइल बा', 'सबसे पहिले समझीं', 'एहसे सीधा उत्तर मिली', 'एकदम आसान ट्रिक बा', 'ध्यान दीं निगेटिव मार्किंग से बचे के बा'). Do NOT revert to standard Khari Boli Hindi sentences like 'हमें दिया गया है' or 'इसलिए उत्तर है'; consistently use natural Bhojpuri verb endings ('बा', 'बानी', 'गइल', 'कइल जाव', 'मिली', 'हो जाला') while keeping standard English exam terms in parentheses where helpful, option letters (A/B/C/D), and LaTeX math ($...$ / $$...$$) 100% accurate.",
+  },
+  {
+    id: "Awadhi",
+    shortLabel: "अवधी",
+    fullLabel: "अवधी (Awadh)",
+    nativeName: "अवधी",
+    sarvamCode: "hi-IN",
+    webSpeechLang: "hi-IN",
+    sttMode: "codemix",
+    isDialect: true,
+    placeholder: "कउनो टॉपिक या PYQ सवाल पूछ लेईं...",
+    listeningLabel: "अवधी मा सुनत हन...",
+    transcribingLabel: "तोहार सवाल समुझ के हल करत हन...",
+    llmRule:
+      "LANGUAGE RULE: Respond in authentic, warm, respectful Central Uttar Pradesh Awadhi (Devanagari script — Lucknow/Ayodhya/Fatehpur/Pratapgarh Awadhi, e.g., 'देखीं भइया एह सवाल मा का कहिस हवै', 'सबसे पहिले समुझ लेईं', 'एह बरे सीधा उत्तर निकरि आई', 'एकदम सरल ट्रिक हवै', 'निगेटिव मार्किंग से बचै का हवै'). Do NOT revert to standard Khari Boli Hindi ('हमें दिया गया है') or Bhojpuri ('बा/बानी'); consistently use natural Awadhi markers and verb endings ('हवै', 'अहइ', 'बाटे', 'मा', 'कहिस', 'पूछिस', 'लेईं', 'कउनो', 'एह बरे') while keeping standard English exam terms in parentheses where helpful, option letters (A/B/C/D), and LaTeX math ($...$ / $$...$$) 100% accurate.",
+  },
+  {
+    id: "Urdu",
+    shortLabel: "اردو",
+    fullLabel: "اردو (Urdu)",
+    nativeName: "اردو",
+    sarvamCode: "ur-IN",
+    webSpeechLang: "ur-IN",
+    sttMode: "transcribe",
+    isDialect: true,
+    placeholder: "کوئی بھی ٹاپک یا PYQ سوال پوچھیں...",
+    listeningLabel: "اردو میں سن رہے ہیں...",
+    transcribingLabel: "آپ کا سوال سمجھ کر حل کر رہے ہیں...",
+    llmRule:
+      "LANGUAGE RULE: Respond in clear, natural, student-friendly Indian Urdu written in Perso-Arabic script (اردو — e.g., 'آئیے اس سوال کو قدم بہ قدم سمجھتے ہیں', 'سب سے آسان شارٹ کٹ یہ ہے', 'اس لیے صحیح جواب آپشن B ہے'). Keep standard Western numerals (0-9), option letters (A, B, C, D), helpful English exam acronyms in parentheses, and LaTeX math ($...$ / $$...$$) 100% intact.",
   },
   {
     id: "Marathi",
@@ -278,6 +310,16 @@ const EXPLICIT_LANG_INTENT_RULES: Array<{
       /\b(in\s+bhojpuri|bhojpuri\s+mein|bhojpuri\s+me|speak\s+bhojpuri)\b|भोजपुरी\s*में|भोजपुरी\s*मे/i,
   },
   {
+    lang: "Awadhi",
+    regex:
+      /\b(in\s+awadhi|in\s+avadhi|awadhi\s+mein|awadhi\s+me|awadhi\s+ma|speak\s+awadhi)\b|अवधी\s*में|अवधी\s*मा|अवधी\s*मे/i,
+  },
+  {
+    lang: "Urdu",
+    regex:
+      /\b(in\s+urdu|urdu\s+mein|urdu\s+me|speak\s+urdu|speak\s+in\s+urdu)\b|उर्दू\s*में|اردو\s*میں/i,
+  },
+  {
     lang: "Marathi",
     regex:
       /\b(in\s+marathi|marathi\s+madhe|marathi\s+mein|marathit|speak\s+marathi)\b|मराठीत|मराठी\s*मध्ये|मराठी\s*में/i,
@@ -350,6 +392,17 @@ const BHOJPURI_ROMAN_MARKERS = new Set([
   "bujhai",
 ]);
 
+const AWADHI_ROMAN_MARKERS = new Set([
+  "hawai",
+  "ahai",
+  "kahis",
+  "puchhis",
+  "baate",
+  "kuno",
+  "kauno",
+  "samujh",
+]);
+
 const HINGLISH_MARKERS = new Set([
   "kya",
   "kaise",
@@ -406,7 +459,10 @@ export function detectTargetLanguageFromUtterance(params: {
     }
   }
 
-  // Layer 2A: Native Indic Unicode scripts
+  // Layer 2A: Native Indic & Perso-Arabic Unicode scripts
+  if (/[\u0600-\u06FF]/.test(text)) {
+    return { language: "Urdu", autoSwitched: current !== "Urdu", reason: "script" };
+  }
   if (/[\u0B80-\u0BFF]/.test(text)) {
     return { language: "Tamil", autoSwitched: current !== "Tamil", reason: "script" };
   }
@@ -440,6 +496,12 @@ export function detectTargetLanguageFromUtterance(params: {
       return { language: "Marathi", autoSwitched: current !== "Marathi", reason: "script" };
     }
     if (
+      current === "Awadhi" ||
+      /\b(हवै|अहइ|बाटे|कहिस|पूछिस|समुझ|लेईं|कउनो|निकरि)\b/.test(text)
+    ) {
+      return { language: "Awadhi", autoSwitched: current !== "Awadhi", reason: "script" };
+    }
+    if (
       current === "Bhojpuri" ||
       /\b(बा|बानी|रउआ|कवन|कइसे|काहे|बुझाईं|बुझाइल|नइखे|देखीं|करीं|जाव|गइल|मिली|हमनी|सवालवा)\b/.test(
         text
@@ -459,6 +521,15 @@ export function detectTargetLanguageFromUtterance(params: {
     .replace(/[^a-z\s]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
+
+  const awadhiHits = words.filter((w) => AWADHI_ROMAN_MARKERS.has(w)).length;
+  if (awadhiHits >= 1) {
+    return {
+      language: "Awadhi",
+      autoSwitched: current !== "Awadhi",
+      reason: "script",
+    };
+  }
 
   const bhojpuriHits = words.filter((w) => BHOJPURI_ROMAN_MARKERS.has(w)).length;
   if (bhojpuriHits >= 1) {
@@ -508,8 +579,16 @@ export function detectTargetLanguageFromUtterance(params: {
     if (code.startsWith("pa")) {
       return { language: "Punjabi", autoSwitched: current !== "Punjabi", reason: "stt" };
     }
+    if (code.startsWith("ur")) {
+      return { language: "Urdu", autoSwitched: current !== "Urdu", reason: "stt" };
+    }
     if (code.startsWith("hi")) {
-      const nextLang = current === "Bhojpuri" ? "Bhojpuri" : "Hindi";
+      const nextLang =
+        current === "Bhojpuri"
+          ? "Bhojpuri"
+          : current === "Awadhi"
+          ? "Awadhi"
+          : "Hindi";
       return { language: nextLang, autoSwitched: current !== nextLang, reason: "stt" };
     }
     if (code.startsWith("en") && words.length >= 3 && hinglishHits === 0) {
@@ -558,6 +637,30 @@ export function buildDailyBriefScript(params: {
           ? `आज के सबसे जरूरी पढ़ाई बा: ${task}, बस ${mins} मिनट मन लगा के प्रैक्टिस करीं।`
           : `आज के 30 PYQ टारगेट पूरा करीं अउर निगेटिव मार्किंग से बचीं।`,
         `चलीं आज के तैयारी शुरू कइल जाव!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Awadhi":
+      return [
+        `राम राम! तोहार लक्ष्य परीक्षा ${exam} हवै।`,
+        urgent ? `जरूरी सरकारी सूचना आय हवै: ${urgent}।` : "",
+        task
+          ? `आज कय मुख्य पढ़ाई बाटे: ${task}, बस ${mins} मिनट ध्यान से अभ्यास कर लेईं।`
+          : `आज कय 30 PYQ लक्ष्य पूरा कर लेईं अउर सटीकता बढ़ाईं।`,
+        `चलीं आज कय तैयारी शुरू करित हन!`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+    case "Urdu":
+      return [
+        `آداب! آپ کا ہدف امتحان ${exam} ہے۔`,
+        urgent ? `اہم سرکاری اپڈیٹ: ${urgent}۔` : "",
+        task
+          ? `آج کا سب سے اہم مطالعہ ہدف ${task} ہے، صرف ${mins} منٹ توجہ سے مشق کریں۔`
+          : `آج کا 30 PYQ ہدف مکمل کریں اور اپنی رفتار و درستگی بہتر بنائیں۔`,
+        `آئیے آج کی تیاری شروع کرتے ہیں!`,
       ]
         .filter(Boolean)
         .join(" ");

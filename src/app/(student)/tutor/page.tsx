@@ -485,8 +485,12 @@ function TutorWorkspaceInner() {
         if (!opts.text) setInput("");
         const handoffId = `a-handoff-${Date.now() + 1}`;
         const handoffReply =
-          effectiveLanguage === "Hindi" || effectiveLanguage === "Bhojpuri"
+          effectiveLanguage === "Hindi" ||
+          effectiveLanguage === "Bhojpuri" ||
+          effectiveLanguage === "Awadhi"
             ? `आपका **7-डे पर्सनलाइज़्ड स्टडी प्लान** हमारे समर्पित **Study Planner** में बनता है ताकि आपकी रोज़ाना की पढ़ाई के घंटे, कमज़ोर विषय और मॉक लक्ष्य साफ़ तरीके से सेट हों।`
+            : effectiveLanguage === "Urdu"
+            ? `آپ کا **7 روزہ ذاتی اسٹڈی پلان** ہمارے مخصوص **Study Planner** میں بنتا ہے جہاں ہم آپ کے روزانہ کے اوقات، کمزور مضامین اور ماک ہدف ترتیب دیتے ہیں۔`
             : effectiveLanguage === "Hinglish"
             ? `Aapka **7-Day Personalized Study Plan** dedicated **Study Planner** mein banta hai jahan hum 1-by-1 aapke daily hours, weak subjects aur mock target set karte hain.`
             : `Your **7-Day Personalized Study Plan** lives in our dedicated **1-by-1 Study Planner** so we can tailor your daily hours, weak subjects, and mock targets cleanly.`;

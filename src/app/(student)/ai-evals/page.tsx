@@ -148,6 +148,10 @@ export default function AiEvalsObservatoryPage() {
         "Topper trick: Jab distance constant ho, toh speed ratio $3:4$ ka ulta time ratio $4:3$ hota hai.",
       Bhojpuri:
         "रउआ देखीं एकदम आसान ट्रिक बा: जब दूरी बराबर होखे, त चाल के अनुपात $3:4$ से समय के अनुपात $4:3$ हो जाला।",
+      Awadhi:
+        "देखीं भइया एकदम सरल ट्रिक हवै: जब दूरी बराबर होय, तौ चाल के अनुपात $3:4$ से समय के अनुपात $4:3$ होइ जात हवै।",
+      Urdu:
+        "آسان شارٹ کٹ ٹرک: جب فاصلہ یکساں ہو، تو رفتار کی نسبت $3:4$ ہونے پر وقت کی نسبت $4:3$ ہو جاتی ہے۔",
       Marathi:
         "सोपी युक्ती: जेव्हा अंतर समान असते, तेव्हा वेगाचे गुणोत्तर $3:4$ असल्यास वेळेचे गुणोत्तर $4:3$ होते.",
       Bengali:
@@ -544,13 +548,13 @@ export default function AiEvalsObservatoryPage() {
             </div>
           </AppleCard>
 
-          {/* 4. Interactive 13-Language Math-to-Speech Audition Strip */}
+          {/* 4. Interactive 15-Language Math-to-Speech Audition Strip */}
           <AppleCard padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <Globe className="w-4 h-4 text-emerald-500" />
                 <h2 className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white">
-                  Live 13-Language Math-to-Speech Test Bench
+                  Live {INDIC_LANGUAGES.length}-Language Math-to-Speech Test Bench
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-zinc-400">

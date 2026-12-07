@@ -1105,7 +1105,7 @@ export default function ApplePracticeWorkspace({
                       value="English"
                       className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
                     >
-                      Other Languages (13) ▾
+                      Other Languages ({INDIC_LANGUAGES.length - 1}) ▾
                     </option>
                     {INDIC_LANGUAGES.filter((l) => l.id !== "English").map((l) => (
                       <option
@@ -2280,7 +2280,7 @@ export default function ApplePracticeWorkspace({
         onClose={() => setVoiceDoubtOpen(false)}
         domain="PRACTICE_DOUBT"
         title={`2-Way Voice Doubt • Q${currentIndex + 1 + currentOffset}`}
-        subtitle={`${examTitle || targetExam} • 13 Bharat Languages`}
+        subtitle={`${examTitle || targetExam} • 15 Bharat Languages`}
         contextData={`Exam: ${examTitle || targetExam}\nChapter: ${
           activeQuestion.chapter?.name || activeQuestion.chapter || "Topic"
         }\nQuestion: ${activeQuestion.text}\nOptions: ${options

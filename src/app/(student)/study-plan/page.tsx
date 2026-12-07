@@ -175,6 +175,18 @@ function buildAutonomousOpeningTurn(params: {
         suggestions: subjPills.map((s) => `${s}, रोज 3 घंटा`),
       };
     }
+    if (language === "Awadhi") {
+      return {
+        greeting: `राम-राम! **${examName}** के सरकारी अपडेट देख के हम अंतिम रिवीजन (< 30 दिन) मोड लगाइ दिहे हन। बतावा भइया कउन विषय मा जादा मेहनत के जरूरत हवै अउर रोज केतना घंटा पढ़ि सकत हौ?`,
+        suggestions: subjPills.map((s) => `${s}, रोज 3 घंटा`),
+      };
+    }
+    if (language === "Urdu") {
+      return {
+        greeting: `آداب! **${examName}** کی سرکاری اپڈیٹ کے مطابق میں نے آپ کا پلان **آخری ریویژن (30 دن سے کم)** موڈ پر سیٹ کر دیا ہے۔ بتائیے آپ کس مضمون پر سب سے زیادہ توجہ دینا چاہتے ہیں اور روزانہ کتنے گھنٹے پڑھ سکتے ہیں؟`,
+        suggestions: subjPills.map((s) => `${s}، روزانہ 3 گھنٹے`),
+      };
+    }
     if (language === "Hinglish") {
       return {
         greeting: `Maine **${examName}** ke official update ke hisaab se **Final Revision (< 30 days)** mode set kar liya hai. Agle 7 days mein aap kis subject par sabse zyada focus chahte hain aur roz kitne ghante de sakte hain?`,
@@ -195,6 +207,12 @@ function buildAutonomousOpeningTurn(params: {
     : "";
   const telemetryLineBho = weakChap
     ? `रउआ के हाल के प्रैक्टिस में **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) के ठीक कइला से नंबर खूब बढ़ी। `
+    : "";
+  const telemetryLineAwa = weakChap
+    ? `हाल के प्रैक्टिस मा **${weakChap.chapterName}** (${weakChap.accuracy}% सटीकता) सुधारि लेब तौ नंबर झट से बढ़ि जाई। `
+    : "";
+  const telemetryLineUr = weakChap
+    ? `آپ کی حالیہ مشق میں **${weakChap.chapterName}** (${weakChap.accuracy}% درستگی) پر توجہ دے کر ہم تیزی سے نمبر بڑھا سکتے ہیں۔ `
     : "";
   const telemetryLineHing = weakChap
     ? `Aapki recent practice mein **${weakChap.chapterName}** (${weakChap.accuracy}% accuracy) ko fix karke hum fast marks badha sakte hain. `
@@ -217,6 +235,24 @@ function buildAutonomousOpeningTurn(params: {
           "2 महीना बाचल बा, आधा सिलेबस भइल बा",
           "30 दिन से कम बा, रिवीजन करे के बा",
           "अभी एकदम जीरो से शुरू करत बानी",
+        ],
+      };
+    case "Awadhi":
+      return {
+        greeting: `राम-राम! हम **${examName}** बरे आप के पर्सनल AI मेंटर अही। ${telemetryLineAwa}सबसे पहिले बतावा — परीक्षा मा अबहीं केतना समय बाकी हवै अउर सिलेबस केतना पूरा भा हवै?`,
+        suggestions: [
+          "2 महीना बाकी हवै, आधा सिलेबस भा हवै",
+          "30 दिन से कम बचे हवैं, रिवीजन करै का हवै",
+          "अबहीं एकदम सुरुआत से तैयारी करत हन",
+        ],
+      };
+    case "Urdu":
+      return {
+        greeting: `آداب! میں **${examName}** کے لیے آپ کا ذاتی AI اسٹڈی مینٹر ہوں۔ ${telemetryLineUr}شروعات کرنے کے لیے بتائیے — آپ کے امتحان میں ابھی کتنا وقت باقی ہے اور نصاب کتنا مکمل ہوا ہے؟`,
+        suggestions: [
+          "تقریباً 2 ماہ باقی ہیں، آدھا نصاب مکمل ہے",
+          "30 دن سے کم باقی ہیں، ریویژن کرنا ہے",
+          "ابھی بالکل شروعات سے تیاری کر رہا ہوں",
         ],
       };
     case "Hinglish":
@@ -686,7 +722,9 @@ export default function StudyPlanPage() {
     } catch {
       // Resilient offline/quota fallback so Mentor never breaks mid-conversation
       const fallbackLang =
-        languageRef.current === "Hindi" || languageRef.current === "Bhojpuri"
+        languageRef.current === "Hindi" ||
+        languageRef.current === "Bhojpuri" ||
+        languageRef.current === "Awadhi"
           ? "Hindi"
           : languageRef.current === "Hinglish"
           ? "Hinglish"
@@ -1571,11 +1609,16 @@ export default function StudyPlanPage() {
                     }
                   }}
                   disabled={mentorThinking || generatingPlan}
+                  dir="auto"
                   placeholder={
                     language === "Hindi"
                       ? "अपनी तैयारी या समय के बारे में लिखें..."
                       : language === "Bhojpuri"
                       ? "आपन तैयारी अउर समय लिखीं..."
+                      : language === "Awadhi"
+                      ? "आपन तैयारी अउर समय के बारे मा लिखीं..."
+                      : language === "Urdu"
+                      ? "اپنی تیاری، کمزور مضمون یا مطالعے کے اوقات لکھیں..."
                       : language === "Hinglish"
                       ? "Apni prep, weak subject ya study hours likhein..."
                       : "Reply naturally or ask any planning question..."

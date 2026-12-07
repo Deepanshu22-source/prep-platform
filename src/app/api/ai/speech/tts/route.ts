@@ -314,8 +314,12 @@ export async function POST(req: Request) {
       });
     }
 
-    // Tier 1: Sarvam Bulbul Neural TTS (when SARVAM_API_KEY is configured)
-    if (sarvamKey) {
+    // Tier 1: Sarvam Bulbul Neural TTS (when SARVAM_API_KEY is configured and script is supported by Sarvam's 11 Indic locales;
+    // Perso-Arabic Nastaliq Urdu routes directly to Tier-2 Gemini 24kHz Neural Audio TTS so Urdu speaks natively without 422/silence)
+    const isPersoArabicUrdu =
+      language === "Urdu" || /[\u0600-\u06FF]/.test(spokenText);
+
+    if (sarvamKey && !isPersoArabicUrdu) {
       try {
         const synth = await synthesizeWithSarvam({
           spokenText,

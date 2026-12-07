@@ -151,6 +151,8 @@ STRICT RULES:
 2. Keep $...$ dollar delimiters around any LaTeX math expressions, and NEVER write raw LaTeX commands like \\text{} outside $...$.
 3. Keep option labels (A, B, C, D) unchanged. If an option is purely a number, currency amount, or formula, copy it unchanged.
 4. For Bhojpuri, use natural, respectful Purvanchal Bhojpuri phrasing ('ई सवाल में पूछल गइल बा...', 'कवन विकल्प सही बा') — do NOT output standard Khari Boli Hindi.
+5. For Awadhi, use authentic, respectful Central UP Awadhi phrasing in Devanagari ('ई सवाल मा पूछिन हवै...', 'कउन विकल्प सही अहै') — distinct from both Khari Boli Hindi and Bhojpuri.
+6. For Urdu, write clear, natural Indian exam-standard Urdu in Perso-Arabic script while strictly keeping Western numerals (0-9), option labels (A, B, C, D), and $...$ LaTeX math expressions untouched.
 
 INPUT QUESTION:
 ${questionText}

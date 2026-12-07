@@ -108,13 +108,16 @@ async function transcribeWithGeminiFallback(params: {
     (params.mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
   const base64Audio = params.audioBuffer.toString("base64");
 
-  const prompt = `Listen to this Indian student's spoken exam query and transcribe it in the EXACT language they spoke (do NOT translate to English if they spoke an Indian language; use native script when they speak Hindi, Bhojpuri, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Odia, or Punjabi, Roman script for Hinglish, and English for English).
-IMPORTANT DIALECT RULE: If the speaker uses Purvanchal / Bhojpuri expressions or verb endings (e.g., 'बा', 'बानी', 'रउआ', 'कइसे', 'काहे', 'कवन', 'बुझाईं', 'नइखे', 'गइल'), keep those exact Bhojpuri words in Devanagari and classify "language" as "Bhojpuri" (do NOT flatten into standard Hindi).
+  const prompt = `Listen to this Indian student's spoken exam query and transcribe it in the EXACT language they spoke (do NOT translate to English if they spoke an Indian language; use Perso-Arabic script for Urdu, Devanagari/native script for Hindi, Bhojpuri, Awadhi, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam, Odia, or Punjabi, Roman script for Hinglish, and English for English).
+IMPORTANT DIALECT RULE:
+- If the speaker uses Purvanchal Bhojpuri expressions ('बा', 'बानी', 'रउआ', 'कइसे', 'काहे', 'कवन', 'बुझाईं', 'नइखे', 'गइल'), keep exact Bhojpuri words in Devanagari and classify "language" as "Bhojpuri".
+- If the speaker uses Central UP Awadhi expressions ('हवै', 'अहइ', 'बाटे', 'कहिस', 'पूछिस', 'कउनो', 'लेईं'), keep exact Awadhi words in Devanagari and classify "language" as "Awadhi".
+- If the speaker explicitly asks in Urdu or uses distinct formal Urdu expressions ('آداب', 'بتائیے', 'مسئلہ', 'فیصد'), transcribe in Urdu script and classify "language" as "Urdu".
 Return strict JSON only:
 {
   "transcript": "exact spoken words",
-  "language": "English" | "Hindi" | "Hinglish" | "Bhojpuri" | "Marathi" | "Bengali" | "Tamil" | "Telugu" | "Gujarati" | "Kannada" | "Malayalam" | "Odia" | "Punjabi",
-  "languageCode": "en-IN" | "hi-IN" | "mr-IN" | "bn-IN" | "ta-IN" | "te-IN" | "gu-IN" | "kn-IN" | "ml-IN" | "od-IN" | "pa-IN"
+  "language": "English" | "Hindi" | "Hinglish" | "Bhojpuri" | "Awadhi" | "Urdu" | "Marathi" | "Bengali" | "Tamil" | "Telugu" | "Gujarati" | "Kannada" | "Malayalam" | "Odia" | "Punjabi",
+  "languageCode": "en-IN" | "hi-IN" | "ur-IN" | "mr-IN" | "bn-IN" | "ta-IN" | "te-IN" | "gu-IN" | "kn-IN" | "ml-IN" | "od-IN" | "pa-IN"
 }`;
 
   const sttModels = [

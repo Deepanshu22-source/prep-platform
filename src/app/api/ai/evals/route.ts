@@ -161,7 +161,7 @@ export async function GET() {
             : geminiConfigured
             ? "GEMINI_NEURAL_HD_ACTIVE"
             : "WEB_SPEECH_FALLBACK_ACTIVE",
-          languages: "13 Bharat Languages + Purvanchal Bhojpuri & Hinglish Codemix",
+          languages: "15 Bharat Languages & Regional Varieties (incl. Bhojpuri, Awadhi, Urdu & Hinglish)",
           rateLabel: sarvamConfigured
             ? "₹30/hr (~₹0.07 per 8s voice query)"
             : "Multimodal Audio JSON + Dialect Preservation",
@@ -176,7 +176,7 @@ export async function GET() {
             ? "GEMINI_NEURAL_HD_ACTIVE"
             : "WEB_SPEECH_FALLBACK_ACTIVE",
           languages:
-            "13 Bharat Languages (EN, HI, Bhojpuri, MR, BN, TA, TE, GU, KN, ML, OD, PA) + Math-to-Speech",
+            "15 Bharat Languages (EN, HI, Bhojpuri, Awadhi, Urdu, MR, BN, TA, TE, GU, KN, ML, OD, PA) + Math-to-Speech",
           rateLabel: "₹0 on 60-Item RAM LRU Cache Hit • 3-Tier Cascade",
         },
         boundedAgent: {

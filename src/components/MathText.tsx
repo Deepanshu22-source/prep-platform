@@ -203,7 +203,7 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
   const baseTextColor = hasTextColor ? "" : "text-zinc-900 dark:text-zinc-100";
 
   return (
-    <div className={`math-content font-sans text-[1.05rem] leading-relaxed break-words [overflow-wrap:anywhere] ${baseTextColor} ${className}`}>
+    <div dir="auto" className={`math-content font-sans text-[1.05rem] leading-relaxed break-words [overflow-wrap:anywhere] ${baseTextColor} ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[rehypeRaw, [rehypeKatex, { strict: false, throwOnError: false }]]}
@@ -243,7 +243,7 @@ export default function MathText({ content, className = "", imageUrls = [] }: Ma
                 </div>
               );
             }
-            return <p {...props} className="mb-3 leading-relaxed">{children}</p>;
+            return <p dir="auto" {...props} className="mb-3 leading-relaxed">{children}</p>;
           }
         }}
       >

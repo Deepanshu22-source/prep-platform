@@ -388,7 +388,7 @@ export default function AiPerformanceAnalystCard({
         onClose={() => setVoiceSheetOpen(false)}
         domain="PERFORMANCE_COACH"
         title={`2-Way Voice Score Coach • ${targetExam}`}
-        subtitle="Speak in any of 13 Bharat languages — grounded in your real attempt stats"
+        subtitle="Speak in any of 15 Bharat languages — grounded in your real attempt stats"
         contextData={coachContextString}
         starterPrompts={[
           "How can I clear the cutoff faster?",
