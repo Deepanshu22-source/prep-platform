@@ -161,8 +161,8 @@ function parseSubjectiveAnswer(raw?: string | null): {
         const rawPoints = Array.isArray(parsed.valuePoints)
           ? parsed.valuePoints
           : Array.isArray(parsed.markingPoints)
-          ? parsed.markingPoints
-          : [];
+            ? parsed.markingPoints
+            : [];
         const valuePoints = rawPoints
           .map((v: unknown) => {
             if (typeof v === "string") return v;
@@ -190,7 +190,7 @@ function parseSubjectiveAnswer(raw?: string | null): {
           return { isStructured: true, modelAnswer: String(modelAnswer), valuePoints };
         }
       }
-    } catch {}
+    } catch { }
   }
   return { isStructured: false, modelAnswer: raw, valuePoints: [] };
 }
@@ -260,7 +260,7 @@ export default function ApplePracticeWorkspace({
       try {
         const eCache = localStorage.getItem("pp_vernacular_exp_cache_v1");
         if (eCache) return JSON.parse(eCache);
-      } catch {}
+      } catch { }
     }
     return {};
   });
@@ -275,7 +275,7 @@ export default function ApplePracticeWorkspace({
       try {
         const qCache = localStorage.getItem("pp_vernacular_q_cache_v1");
         if (qCache) return JSON.parse(qCache);
-      } catch {}
+      } catch { }
     }
     return {};
   });
@@ -289,7 +289,7 @@ export default function ApplePracticeWorkspace({
       try {
         const saved = localStorage.getItem("prepplatform_mistake_tags_v1");
         return saved ? JSON.parse(saved) : {};
-      } catch {}
+      } catch { }
     }
     return {};
   });
@@ -311,7 +311,7 @@ export default function ApplePracticeWorkspace({
       if (!next[questionId]) delete next[questionId];
       try {
         localStorage.setItem("prepplatform_mistake_tags_v1", JSON.stringify(next));
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -498,7 +498,7 @@ export default function ApplePracticeWorkspace({
                 "pp_vernacular_q_cache_v1",
                 JSON.stringify(Object.fromEntries(entries))
               );
-            } catch {}
+            } catch { }
             return next;
           });
         }
@@ -565,7 +565,7 @@ export default function ApplePracticeWorkspace({
         if (trJson.success && trJson.data) {
           setVernacularHints((prev) => ({ ...prev, [hintCacheKey]: trJson.data }));
         }
-      } catch {} finally {
+      } catch { } finally {
         setHintLoading((prev) => ({ ...prev, [hintCacheKey]: false }));
       }
     }
@@ -643,7 +643,7 @@ export default function ApplePracticeWorkspace({
                 "pp_vernacular_exp_cache_v1",
                 JSON.stringify(Object.fromEntries(entries))
               );
-            } catch {}
+            } catch { }
             return next;
           });
         }
@@ -716,7 +716,7 @@ export default function ApplePracticeWorkspace({
           setVernacularHints((prev) => ({ ...prev, [hintKey]: trJson.data }));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -800,7 +800,7 @@ export default function ApplePracticeWorkspace({
           origin: { y: 0.6 },
           colors: ["#34d399", "#22d3ee", "#fbbf24", "#a855f7"],
         });
-      } catch {}
+      } catch { }
     } else {
       onSubmit();
     }
@@ -849,15 +849,15 @@ export default function ApplePracticeWorkspace({
     language === "en"
       ? activeQuestion.passage
       : language === "hi" && activeQuestion.passage_hi
-      ? activeQuestion.passage_hi
-      : cachedTranslation?.passage ?? activeQuestion.passage;
+        ? activeQuestion.passage_hi
+        : cachedTranslation?.passage ?? activeQuestion.passage;
 
   const displayQuestionText =
     language === "en"
       ? activeQuestion.text
       : language === "hi" && activeQuestion.text_hi
-      ? activeQuestion.text_hi
-      : cachedTranslation?.text ?? activeQuestion.text;
+        ? activeQuestion.text_hi
+        : cachedTranslation?.text ?? activeQuestion.text;
 
   const getDisplayOption = (idx: number, rawOpt: string) => {
     if (language === "en") return rawOpt;
@@ -966,15 +966,12 @@ export default function ApplePracticeWorkspace({
                     onNavigate(idx);
                     if (isMobile) setIsMobilePaletteOpen(false);
                   }}
-                  className={`relative ${
-                    isMobile ? "h-11" : "w-10 h-10"
-                  } flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all cursor-pointer border ${colorClass} ${
-                    isCurrent
-                      ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 z-10 ${
-                          paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
-                        }`
+                  className={`relative ${isMobile ? "h-11" : "w-10 h-10"
+                    } flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all cursor-pointer border ${colorClass} ${isCurrent
+                      ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 z-10 ${paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
+                      }`
                       : "hover:scale-105"
-                  }`}
+                    }`}
                 >
                   {idx + 1 + currentOffset}
                   {indicator}
@@ -989,27 +986,24 @@ export default function ApplePracticeWorkspace({
 
   return (
     <div
-      className={`h-[100dvh] w-full flex flex-col font-sans overflow-hidden select-none transition-colors duration-200 ${
-        paperMode ? "bg-[#F4F1EA] text-zinc-900" : "bg-[#060813] text-zinc-100"
-      }`}
+      className={`h-[100dvh] w-full flex flex-col font-sans overflow-hidden select-none transition-colors duration-200 ${paperMode ? "bg-[#F4F1EA] text-zinc-900" : "bg-[#060813] text-zinc-100"
+        }`}
     >
       {/* ── 1. MOCK-PARITY TOP CBT HEADER ─────────────────────────────────── */}
       <header
-        className={`h-14 shrink-0 border-b backdrop-blur-xl px-3 sm:px-5 flex items-center justify-between gap-2 z-30 ${
-          paperMode
+        className={`h-14 shrink-0 border-b backdrop-blur-xl px-3 sm:px-5 flex items-center justify-between gap-2 z-30 ${paperMode
             ? "bg-white/95 border-zinc-200/90 text-zinc-900"
             : "bg-[#0B0E1A]/95 border-white/[0.08] text-zinc-100"
-        }`}
+          }`}
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
-              paperMode
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${paperMode
                 ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-200"
                 : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border-white/[0.1]"
-            }`}
+              }`}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Exit</span>
@@ -1017,9 +1011,8 @@ export default function ApplePracticeWorkspace({
 
           <h1
             title={examTitle || targetExam}
-            className={`text-xs sm:text-sm font-bold tracking-tight truncate min-w-0 ${
-              paperMode ? "text-zinc-900" : "text-white"
-            }`}
+            className={`text-xs sm:text-sm font-bold tracking-tight truncate min-w-0 ${paperMode ? "text-zinc-900" : "text-white"
+              }`}
           >
             {examTitle || targetExam}
           </h1>
@@ -1031,11 +1024,10 @@ export default function ApplePracticeWorkspace({
             type="button"
             onClick={togglePaperMode}
             title={paperMode ? "Switch to Dark Obsidian" : "Switch to Paper Canvas"}
-            className={`p-1.5 rounded-full border transition-all cursor-pointer shrink-0 ${
-              paperMode
+            className={`p-1.5 rounded-full border transition-all cursor-pointer shrink-0 ${paperMode
                 ? "bg-amber-100 text-amber-900 border-amber-300"
                 : "bg-white/[0.06] text-amber-300 border-white/[0.1] hover:bg-white/[0.12]"
-            }`}
+              }`}
           >
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
@@ -1046,13 +1038,12 @@ export default function ApplePracticeWorkspace({
               type="button"
               onClick={() => setLanguageMenuOpen((v) => !v)}
               title="Change Question & AI Explanation Language"
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
-                language !== "en"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer shrink-0 ${language !== "en"
                   ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 font-bold"
                   : paperMode
-                  ? "bg-zinc-100 text-zinc-800 border-zinc-200 hover:bg-zinc-200"
-                  : "bg-white/[0.06] text-zinc-200 border-white/[0.1] hover:bg-white/[0.12]"
-              }`}
+                    ? "bg-zinc-100 text-zinc-800 border-zinc-200 hover:bg-zinc-200"
+                    : "bg-white/[0.06] text-zinc-200 border-white/[0.1] hover:bg-white/[0.12]"
+                }`}
             >
               <Languages className="w-3.5 h-3.5 shrink-0" />
               <span>{langMeta.shortLabel}</span>
@@ -1061,11 +1052,10 @@ export default function ApplePracticeWorkspace({
 
             {languageMenuOpen && (
               <div
-                className={`absolute right-0 mt-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 backdrop-blur-2xl ${
-                  paperMode
+                className={`absolute right-0 mt-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 backdrop-blur-2xl ${paperMode
                     ? "bg-white border-zinc-200 text-zinc-900"
                     : "bg-[#121420] border-white/[0.14] text-zinc-100"
-                }`}
+                  }`}
               >
                 <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Question, Solution & Voice Language
@@ -1082,13 +1072,12 @@ export default function ApplePracticeWorkspace({
                           setLanguage(item.code);
                           setLanguageMenuOpen(false);
                         }}
-                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
-                          isSelectedLang
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${isSelectedLang
                             ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold"
                             : paperMode
-                            ? "hover:bg-zinc-100 text-zinc-800"
-                            : "hover:bg-white/[0.06] text-zinc-200"
-                        }`}
+                              ? "hover:bg-zinc-100 text-zinc-800"
+                              : "hover:bg-white/[0.06] text-zinc-200"
+                          }`}
                       >
                         <span className="flex items-center gap-2">
                           <span>{item.nativeName}</span>
@@ -1108,11 +1097,10 @@ export default function ApplePracticeWorkspace({
           </div>
 
           <div
-            className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded-full border font-mono text-xs sm:text-sm font-bold shrink-0 ${
-              paperMode
+            className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded-full border font-mono text-xs sm:text-sm font-bold shrink-0 ${paperMode
                 ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                 : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
-            }`}
+              }`}
             title={`Total session time (${formatTimer(totalSeconds)}) • Question time: ${formatTimer(
               questionSeconds
             )}`}
@@ -1124,11 +1112,10 @@ export default function ApplePracticeWorkspace({
           <button
             type="button"
             onClick={() => setIsMobilePaletteOpen(true)}
-            className={`lg:hidden flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono font-bold border active:scale-95 transition-all cursor-pointer shrink-0 ${
-              paperMode
+            className={`lg:hidden flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono font-bold border active:scale-95 transition-all cursor-pointer shrink-0 ${paperMode
                 ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border-zinc-300"
                 : "bg-white/[0.08] hover:bg-white/[0.14] text-white border-white/[0.15]"
-            }`}
+              }`}
             title="Open Question Palette"
           >
             <Grid3X3 className="w-3 h-3 text-emerald-500 shrink-0" />
@@ -1152,16 +1139,14 @@ export default function ApplePracticeWorkspace({
       {/* ── 1B. SECTION SWITCHER BAR ──────────────────────────────────────── */}
       {practiceSections.length > 1 && (
         <div
-          className={`shrink-0 border-b px-3 sm:px-6 h-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
-            paperMode
+          className={`shrink-0 border-b px-3 sm:px-6 h-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar ${paperMode
               ? "bg-[#F8F6F0] border-zinc-200/90 text-zinc-800"
               : "bg-[#090C17] border-white/[0.08] text-zinc-200"
-          }`}
+            }`}
         >
           <span
-            className={`hidden sm:inline text-[10px] font-mono uppercase tracking-wider font-bold mr-1 shrink-0 ${
-              paperMode ? "text-zinc-500" : "text-zinc-400"
-            }`}
+            className={`hidden sm:inline text-[10px] font-mono uppercase tracking-wider font-bold mr-1 shrink-0 ${paperMode ? "text-zinc-500" : "text-zinc-400"
+              }`}
           >
             Sections:
           </span>
@@ -1180,27 +1165,25 @@ export default function ApplePracticeWorkspace({
                 type="button"
                 title={`${sec.name} (Q${sec.startIndex + 1}–Q${sec.endIndex + 1})`}
                 onClick={() => onNavigate(sec.startIndex)}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer shrink-0 ${
-                  isActiveSec
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer shrink-0 ${isActiveSec
                     ? paperMode
                       ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
                       : "bg-emerald-500 text-zinc-950 border-emerald-400 font-bold shadow-xs"
                     : paperMode
-                    ? "bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200"
-                    : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08]"
-                }`}
+                      ? "bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200"
+                      : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08]"
+                  }`}
               >
                 <span>{sec.shortName}</span>
                 <span
-                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                    isActiveSec
+                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${isActiveSec
                       ? paperMode
                         ? "bg-white/20 text-white"
                         : "bg-black/20 text-zinc-950"
                       : paperMode
-                      ? "bg-zinc-100 text-zinc-500"
-                      : "bg-white/[0.06] text-zinc-400"
-                  }`}
+                        ? "bg-zinc-100 text-zinc-500"
+                        : "bg-white/[0.06] text-zinc-400"
+                    }`}
                 >
                   {answeredInSec}/{sec.count}
                 </span>
@@ -1213,23 +1196,20 @@ export default function ApplePracticeWorkspace({
       {/* ── 2. TWO-COLUMN MOCK TEST BODY ──────────────────────────────────── */}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative ${
-            paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
-          }`}
+          className={`flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative ${paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
+            }`}
         >
           {/* Question Sub-Header (Clean Single Row) */}
           <div
-            className={`px-3.5 sm:px-8 py-2.5 border-b shrink-0 flex items-center justify-between gap-2 ${
-              paperMode
+            className={`px-3.5 sm:px-8 py-2.5 border-b shrink-0 flex items-center justify-between gap-2 ${paperMode
                 ? "bg-[#FAF8F3] border-zinc-200/80 text-zinc-900"
                 : "bg-[#0C0F1C] border-white/[0.07] text-zinc-100"
-            }`}
+              }`}
           >
             <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
               <span
-                className={`text-sm sm:text-base font-black font-mono shrink-0 ${
-                  paperMode ? "text-zinc-950" : "text-white"
-                }`}
+                className={`text-sm sm:text-base font-black font-mono shrink-0 ${paperMode ? "text-zinc-950" : "text-white"
+                  }`}
               >
                 Q{currentIndex + 1 + currentOffset}
               </span>
@@ -1237,31 +1217,28 @@ export default function ApplePracticeWorkspace({
               {(typeof activeQuestion.chapter === "object"
                 ? activeQuestion.chapter?.name
                 : activeQuestion.chapter) && (
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border truncate max-w-[160px] sm:max-w-xs ${
-                    paperMode
-                      ? "bg-zinc-100 text-zinc-700 border-zinc-200"
-                      : "bg-white/[0.05] text-zinc-300 border-white/[0.08]"
-                  }`}
-                >
-                  <span className="truncate">
-                    {typeof activeQuestion.chapter === "object"
-                      ? activeQuestion.chapter?.name
-                      : activeQuestion.chapter}
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border truncate max-w-[160px] sm:max-w-xs ${paperMode
+                        ? "bg-zinc-100 text-zinc-700 border-zinc-200"
+                        : "bg-white/[0.05] text-zinc-300 border-white/[0.08]"
+                      }`}
+                  >
+                    <span className="truncate">
+                      {typeof activeQuestion.chapter === "object"
+                        ? activeQuestion.chapter?.name
+                        : activeQuestion.chapter}
+                    </span>
                   </span>
-                </span>
-              )}
+                )}
 
               {activeQuestion.year && (
                 <span
-                  title={`${activeQuestion.year}${
-                    cleanedActiveShift ? ` • ${cleanedActiveShift}` : ""
-                  }`}
-                  className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold border truncate max-w-[180px] ${
-                    paperMode
+                  title={`${activeQuestion.year}${cleanedActiveShift ? ` • ${cleanedActiveShift}` : ""
+                    }`}
+                  className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold border truncate max-w-[180px] ${paperMode
                       ? "bg-amber-50 text-amber-900 border-amber-200"
                       : "bg-amber-500/10 text-amber-300 border-amber-500/25"
-                  }`}
+                    }`}
                 >
                   {activeQuestion.year}
                 </span>
@@ -1276,19 +1253,7 @@ export default function ApplePracticeWorkspace({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {isDesktopPaletteCollapsed && (
-                <button
-                  type="button"
-                  onClick={() => setIsDesktopPaletteCollapsed(false)}
-                  className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25 transition-all cursor-pointer shrink-0"
-                  title="Open Questions & Statistics Board"
-                >
-                  <PanelRightOpen className="w-3 h-3 shrink-0" />
-                  <span>
-                    Stats ({currentIndex + 1}/{questions.length})
-                  </span>
-                </button>
-              )}
+
 
               <button
                 type="button"
@@ -1321,9 +1286,8 @@ export default function ApplePracticeWorkspace({
             onTouchStart={handleQuestionTouchStart}
             onTouchMove={handleQuestionTouchMove}
             onTouchEnd={handleQuestionTouchEnd}
-            className={`flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 lg:px-10 pb-24 custom-scrollbar transition-colors ${
-              paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
-            }`}
+            className={`flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 lg:px-10 pb-24 custom-scrollbar transition-colors ${paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
+              }`}
           >
             <motion.div style={{ x: dragX }}>
               <motion.div
@@ -1334,24 +1298,21 @@ export default function ApplePracticeWorkspace({
                 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
-                className={`max-w-4xl mx-auto rounded-3xl p-4 sm:p-8 transition-all ${
-                  paperMode
+                className={`max-w-4xl mx-auto rounded-3xl p-4 sm:p-8 transition-all ${paperMode
                     ? "bg-white border border-zinc-200/90 shadow-sm text-zinc-900"
                     : "bg-[#12131A] border border-white/[0.08] text-zinc-100 shadow-xl"
-                }`}
+                  }`}
               >
                 {displayPassage && (
                   <div
-                    className={`mb-5 p-4 sm:p-5 rounded-2xl border shadow-inner ${
-                      paperMode
+                    className={`mb-5 p-4 sm:p-5 rounded-2xl border shadow-inner ${paperMode
                         ? "bg-amber-50/80 border-amber-200/80 text-zinc-800"
                         : "bg-blue-500/5 border-blue-500/20 text-zinc-200"
-                    }`}
+                      }`}
                   >
                     <div
-                      className={`text-[10px] font-mono font-bold uppercase mb-2 tracking-wider ${
-                        paperMode ? "text-amber-800" : "text-blue-400"
-                      }`}
+                      className={`text-[10px] font-mono font-bold uppercase mb-2 tracking-wider ${paperMode ? "text-amber-800" : "text-blue-400"
+                        }`}
                     >
                       Reading Comprehension Passage
                     </div>
@@ -1369,9 +1330,8 @@ export default function ApplePracticeWorkspace({
                   <MathText
                     content={displayQuestionText}
                     imageUrls={activeQuestion.imageUrls}
-                    className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
-                      paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
-                    }`}
+                    className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
+                      }`}
                   />
                 </div>
 
@@ -1400,9 +1360,8 @@ export default function ApplePracticeWorkspace({
                               triggerHaptic("light");
                               setZoomImageUrl(url);
                             }}
-                            className={`relative group rounded-2xl overflow-hidden border bg-white p-2 cursor-zoom-in text-left ${
-                              paperMode ? "border-zinc-200" : "border-white/[0.08]"
-                            }`}
+                            className={`relative group rounded-2xl overflow-hidden border bg-white p-2 cursor-zoom-in text-left ${paperMode ? "border-zinc-200" : "border-white/[0.08]"
+                              }`}
                           >
                             <img
                               src={url}
@@ -1424,7 +1383,7 @@ export default function ApplePracticeWorkspace({
                 )}
 
                 {activeQuestion.type === "SUBJECTIVE" ||
-                (!options.length && activeQuestion.type !== "NUMERICAL") ? (
+                  (!options.length && activeQuestion.type !== "NUMERICAL") ? (
                   <div className="space-y-4 pt-1">
                     {isBoardExamActive && (
                       <BoardSubjectiveWorkspace
@@ -1539,24 +1498,22 @@ export default function ApplePracticeWorkspace({
                 ) : activeQuestion.type === "NUMERICAL" ? (
                   <div className="max-w-[220px] mt-3 space-y-1.5">
                     <label
-                      className={`block text-[11px] font-mono uppercase tracking-wider font-semibold ${
-                        paperMode ? "text-zinc-700" : "text-zinc-300"
-                      }`}
+                      className={`block text-[11px] font-mono uppercase tracking-wider font-semibold ${paperMode ? "text-zinc-700" : "text-zinc-300"
+                        }`}
                     >
                       Enter Numerical Value
                     </label>
                     <input
                       type="text"
                       inputMode="decimal"
-                      className={`w-full rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono font-bold outline-none border transition-all shadow-2xs ${
-                        activeStats.selectedOption !== null && activeStats.selectedOption !== ""
+                      className={`w-full rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono font-bold outline-none border transition-all shadow-2xs ${activeStats.selectedOption !== null && activeStats.selectedOption !== ""
                           ? activeStats.isCorrect
                             ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
                             : "border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-200"
                           : paperMode
-                          ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-                          : "bg-[#0B0D16] border-white/[0.16] text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 placeholder:text-zinc-500"
-                      }`}
+                            ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                            : "bg-[#0B0D16] border-white/[0.16] text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 placeholder:text-zinc-500"
+                        }`}
                       placeholder="e.g. 18, 0.5"
                       value={activeStats.selectedOption || ""}
                       onChange={(e) => onSelectOption(e.target.value)}
@@ -1607,38 +1564,36 @@ export default function ApplePracticeWorkspace({
                             }
                           }}
                           onClick={() => onSelectOption(opt)}
-                          className={`flex items-center p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[50px] active:scale-[0.98] ui-chrome ${
-                            isOptionCorrect
+                          className={`flex items-center p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[50px] active:scale-[0.98] ui-chrome ${isOptionCorrect
                               ? paperMode
                                 ? "border-emerald-500 bg-emerald-50 text-emerald-950 font-bold ring-2 ring-emerald-500/35 shadow-sm"
                                 : "border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40 text-white shadow-lg font-medium"
                               : isOptionWrong
-                              ? paperMode
-                                ? "border-rose-500 bg-rose-50 text-rose-950 font-bold ring-2 ring-rose-500/30"
-                                : "border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40 text-white"
-                              : isOfficialAnswer
-                              ? paperMode
-                                ? "border-emerald-500/60 bg-emerald-50/60 text-emerald-900"
-                                : "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
-                              : isSelected
-                              ? paperMode
-                                ? "border-emerald-500 bg-emerald-50 text-emerald-950 font-bold"
-                                : "border-emerald-500/60 bg-emerald-500/15 text-white font-medium"
-                              : paperMode
-                              ? "border-zinc-200 bg-zinc-50/70 hover:bg-white hover:border-zinc-300 text-zinc-900"
-                              : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/[0.16] text-zinc-200"
-                          }`}
+                                ? paperMode
+                                  ? "border-rose-500 bg-rose-50 text-rose-950 font-bold ring-2 ring-rose-500/30"
+                                  : "border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40 text-white"
+                                : isOfficialAnswer
+                                  ? paperMode
+                                    ? "border-emerald-500/60 bg-emerald-50/60 text-emerald-900"
+                                    : "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
+                                  : isSelected
+                                    ? paperMode
+                                      ? "border-emerald-500 bg-emerald-50 text-emerald-950 font-bold"
+                                      : "border-emerald-500/60 bg-emerald-500/15 text-white font-medium"
+                                    : paperMode
+                                      ? "border-zinc-200 bg-zinc-50/70 hover:bg-white hover:border-zinc-300 text-zinc-900"
+                                      : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/[0.16] text-zinc-200"
+                            }`}
                         >
                           <div
-                            className={`shrink-0 w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl font-bold font-mono text-xs sm:text-sm mr-3 sm:mr-3.5 border transition-colors ${
-                              isOptionCorrect || isOfficialAnswer
+                            className={`shrink-0 w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl font-bold font-mono text-xs sm:text-sm mr-3 sm:mr-3.5 border transition-colors ${isOptionCorrect || isOfficialAnswer
                                 ? "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm"
                                 : isOptionWrong
-                                ? "bg-rose-500 border-rose-400 text-white font-extrabold shadow-sm"
-                                : paperMode
-                                ? "bg-zinc-200/80 border-zinc-300 text-zinc-800"
-                                : "bg-white/[0.06] border-white/[0.1] text-zinc-300"
-                            }`}
+                                  ? "bg-rose-500 border-rose-400 text-white font-extrabold shadow-sm"
+                                  : paperMode
+                                    ? "bg-zinc-200/80 border-zinc-300 text-zinc-800"
+                                    : "bg-white/[0.06] border-white/[0.1] text-zinc-300"
+                              }`}
                           >
                             {letter}
                           </div>
@@ -1647,18 +1602,17 @@ export default function ApplePracticeWorkspace({
                             <MathText
                               content={
                                 displayOpt &&
-                                (displayOpt.includes("\\") ||
-                                  displayOpt.includes("^") ||
-                                  displayOpt.includes("_")) &&
-                                !displayOpt.includes("$") &&
-                                !displayOpt.includes("![") &&
-                                !displayOpt.includes("<img")
+                                  (displayOpt.includes("\\") ||
+                                    displayOpt.includes("^") ||
+                                    displayOpt.includes("_")) &&
+                                  !displayOpt.includes("$") &&
+                                  !displayOpt.includes("![") &&
+                                  !displayOpt.includes("<img")
                                   ? `$${displayOpt.trim()}$`
                                   : (displayOpt || "").replace(/\$\$/g, "$")
                               }
-                              className={`option-math text-left text-[14.5px] sm:text-[16px] leading-snug ${
-                                paperMode ? "text-zinc-900" : "text-zinc-100"
-                              }`}
+                              className={`option-math text-left text-[14.5px] sm:text-[16px] leading-snug ${paperMode ? "text-zinc-900" : "text-zinc-100"
+                                }`}
                             />
                           </div>
 
@@ -1682,15 +1636,14 @@ export default function ApplePracticeWorkspace({
                 {/* Practice Instant Feedback Banner */}
                 {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
                   <div
-                    className={`mt-6 p-4 sm:p-5 rounded-2xl border animate-in fade-in slide-in-from-top-2 duration-200 space-y-3 ${
-                      activeStats.isCorrect
+                    className={`mt-6 p-4 sm:p-5 rounded-2xl border animate-in fade-in slide-in-from-top-2 duration-200 space-y-3 ${activeStats.isCorrect
                         ? paperMode
                           ? "bg-emerald-50 border-emerald-300 text-emerald-900"
                           : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                         : paperMode
-                        ? "bg-rose-50 border-rose-300 text-rose-900"
-                        : "bg-rose-500/10 border-rose-500/30 text-rose-300"
-                    }`}
+                          ? "bg-rose-50 border-rose-300 text-rose-900"
+                          : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                      }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1698,11 +1651,10 @@ export default function ApplePracticeWorkspace({
                           {activeStats.isCorrect ? "✓ Correct Answer!" : "✗ Incorrect Answer"}
                         </span>
                         <span
-                          className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
-                            paperMode
+                          className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${paperMode
                               ? "bg-white text-zinc-900 border-zinc-300"
                               : "bg-black/40 text-white border-white/10"
-                          }`}
+                            }`}
                         >
                           Official Key: {getOfficialKeyDisplay(activeQuestion, options).label}
                         </span>
@@ -1737,13 +1689,12 @@ export default function ApplePracticeWorkspace({
                               key={tag}
                               type="button"
                               onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
-                              className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
-                                active
+                              className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${active
                                   ? "bg-rose-500 text-white border-rose-500 font-semibold"
                                   : paperMode
-                                  ? "bg-white text-zinc-700 border-zinc-300"
-                                  : "bg-white/[0.04] text-zinc-200 border-white/[0.1]"
-                              }`}
+                                    ? "bg-white text-zinc-700 border-zinc-300"
+                                    : "bg-white/[0.04] text-zinc-200 border-white/[0.1]"
+                                }`}
                             >
                               {tag}
                             </button>
@@ -1801,11 +1752,10 @@ export default function ApplePracticeWorkspace({
 
           {/* Single-Row Mock-Parity CBT Action Footer */}
           <footer
-            className={`shrink-0 border-t px-3 sm:px-6 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-xl ${
-              paperMode
+            className={`shrink-0 border-t px-3 sm:px-6 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-xl ${paperMode
                 ? "bg-white/95 border-zinc-200/90 text-zinc-900"
                 : "bg-[#0B0E1A]/95 border-white/[0.08] text-zinc-100"
-            }`}
+              }`}
           >
             <div className="max-w-4xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3">
               <div className="flex items-center gap-1.5 sm:gap-2">
@@ -1813,11 +1763,10 @@ export default function ApplePracticeWorkspace({
                   type="button"
                   disabled={currentIndex === 0}
                   onClick={() => onNavigate(currentIndex - 1)}
-                  className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed ${
-                    paperMode
+                  className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed ${paperMode
                       ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300"
                       : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border-white/[0.12]"
-                  }`}
+                    }`}
                 >
                   <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden xs:inline sm:inline">Prev</span>
@@ -1827,11 +1776,10 @@ export default function ApplePracticeWorkspace({
                   type="button"
                   onClick={onClearResponse}
                   disabled={!activeStats.selectedOption}
-                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                    paperMode
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${paperMode
                       ? "bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border-zinc-300"
                       : "bg-white/[0.04] hover:bg-white/[0.1] text-zinc-300 border-white/[0.1]"
-                  }`}
+                    }`}
                 >
                   Clear
                 </button>
@@ -1839,13 +1787,12 @@ export default function ApplePracticeWorkspace({
                 <button
                   type="button"
                   onClick={() => toggleHint(activeQuestion.id)}
-                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${
-                    hintsOpen[activeQuestion.id]
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${hintsOpen[activeQuestion.id]
                       ? "bg-amber-400 text-zinc-950 border-amber-400 font-bold"
                       : paperMode
-                      ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
-                      : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
-                  }`}
+                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                        : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
+                    }`}
                 >
                   <Lightbulb className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">Hint</span>
@@ -1855,13 +1802,12 @@ export default function ApplePracticeWorkspace({
                   <button
                     type="button"
                     onClick={onMarkAndNext}
-                    className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                      activeStats.isMarkedReview
+                    className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${activeStats.isMarkedReview
                         ? "bg-amber-500 text-zinc-950 border-amber-500 font-bold"
                         : paperMode
-                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
-                        : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
-                    }`}
+                          ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                          : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
+                      }`}
                   >
                     <span className="sm:hidden">Review</span>
                     <span className="hidden sm:inline">Mark &amp; Next</span>
@@ -1909,19 +1855,95 @@ export default function ApplePracticeWorkspace({
         </div>
 
         {/* ── 3. RIGHT SIDEBAR (DESKTOP CBT QUESTION PALETTE - COLLAPSIBLE) ─ */}
+        {isDesktopPaletteCollapsed ? (
+          <aside
+            className={`w-14 border-l hidden lg:flex flex-col items-center overflow-hidden shrink-0 ${
+              paperMode
+                ? "bg-white border-zinc-200 text-zinc-900"
+                : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
+            }`}
+          >
+            <div
+              className={`w-full py-3 flex items-center justify-center border-b shrink-0 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setIsDesktopPaletteCollapsed(false)}
+                title="Expand Questions & Statistics Board"
+                className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                  paperMode
+                    ? "bg-white border-zinc-200 text-zinc-700 hover:text-zinc-950"
+                    : "bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:bg-white/[0.1]"
+                }`}
+              >
+                <PanelRightOpen className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 w-full overflow-y-auto no-scrollbar py-2.5 px-1.5 flex flex-col items-center gap-1.5">
+              {questions.map((q, idx) => {
+                const stat = telemetry[q.id];
+                const hasAns =
+                  stat?.selectedOption !== null &&
+                  stat?.selectedOption !== "" &&
+                  stat?.selectedOption !== undefined;
+                const isCurrent = idx === currentIndex;
+
+                let colorClass = paperMode
+                  ? "bg-zinc-100 border-zinc-300 text-zinc-700 hover:border-zinc-400"
+                  : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:border-white/20";
+
+                if (hasAns) {
+                  colorClass = stat?.isCorrect
+                    ? "bg-emerald-500 border-emerald-400 text-black font-extrabold"
+                    : "bg-rose-500 border-rose-400 text-white font-extrabold";
+                } else if (stat?.status === "UNATTEMPTED") {
+                  colorClass = paperMode
+                    ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
+                    : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+                }
+
+                if (stat?.isMarkedReview) {
+                  colorClass = paperMode
+                    ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
+                    : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                }
+
+                return (
+                  <button
+                    key={`rail-${q.id}`}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic("light");
+                      onNavigate(idx);
+                    }}
+                    title={`Question ${idx + 1 + currentOffset}`}
+                    className={`relative w-9 h-9 shrink-0 flex items-center justify-center rounded-xl font-mono text-[11px] font-bold border transition-all cursor-pointer ${colorClass} ${
+                      isCurrent
+                        ? `ring-2 ring-emerald-400 ring-offset-1 scale-105 ${
+                            paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
+                          }`
+                        : "hover:scale-105"
+                    }`}
+                  >
+                    {idx + 1 + currentOffset}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        ) : (
         <aside
-          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden ${
-            isDesktopPaletteCollapsed ? "lg:hidden" : "lg:flex"
-          } ${
-            paperMode
+          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden lg:flex ${paperMode
               ? "bg-white border-zinc-200 text-zinc-900"
               : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
-          }`}
+            }`}
         >
           <div
-            className={`p-4 flex items-center justify-between gap-2 shrink-0 border-b ${
-              paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
-            }`}
+            className={`p-4 flex items-center justify-between gap-2 shrink-0 border-b ${paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+              }`}
           >
             <div className="flex items-center space-x-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center font-bold text-emerald-600 dark:text-emerald-400 font-mono text-sm shrink-0">
@@ -1940,11 +1962,10 @@ export default function ApplePracticeWorkspace({
               type="button"
               onClick={() => setIsDesktopPaletteCollapsed(true)}
               title="Collapse Questions & Statistics Board"
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-                paperMode
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${paperMode
                   ? "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-900"
                   : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
-              }`}
+                }`}
             >
               <PanelRightClose className="w-4 h-4" />
             </button>
@@ -1952,22 +1973,20 @@ export default function ApplePracticeWorkspace({
 
           {practiceSections.length > 1 && (
             <div
-              className={`px-3 py-2 border-b flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 ${
-                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
-              }`}
+              className={`px-3 py-2 border-b flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 ${paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+                }`}
             >
               <button
                 type="button"
                 onClick={() => setPaletteSectionKey("ALL")}
-                className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold shrink-0 cursor-pointer ${
-                  paletteSectionKey === "ALL"
+                className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold shrink-0 cursor-pointer ${paletteSectionKey === "ALL"
                     ? paperMode
                       ? "bg-zinc-900 text-white"
                       : "bg-white text-zinc-950"
                     : paperMode
-                    ? "text-zinc-600 hover:bg-zinc-200/60"
-                    : "text-zinc-400 hover:bg-white/[0.06]"
-                }`}
+                      ? "text-zinc-600 hover:bg-zinc-200/60"
+                      : "text-zinc-400 hover:bg-white/[0.06]"
+                  }`}
               >
                 All ({questions.length})
               </button>
@@ -1976,15 +1995,14 @@ export default function ApplePracticeWorkspace({
                   key={`desk-tab-${sec.key}`}
                   type="button"
                   onClick={() => setPaletteSectionKey(sec.key)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold shrink-0 cursor-pointer ${
-                    paletteSectionKey === sec.key
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold shrink-0 cursor-pointer ${paletteSectionKey === sec.key
                       ? paperMode
                         ? "bg-zinc-900 text-white"
                         : "bg-white text-zinc-950 font-bold"
                       : paperMode
-                      ? "text-zinc-600 hover:bg-zinc-200/60"
-                      : "text-zinc-400 hover:bg-white/[0.06]"
-                  }`}
+                        ? "text-zinc-600 hover:bg-zinc-200/60"
+                        : "text-zinc-400 hover:bg-white/[0.06]"
+                    }`}
                 >
                   {sec.shortName}
                 </button>
@@ -1997,11 +2015,10 @@ export default function ApplePracticeWorkspace({
           </div>
 
           <div
-            className={`p-3.5 border-t shrink-0 ${
-              paperMode
+            className={`p-3.5 border-t shrink-0 ${paperMode
                 ? "bg-zinc-50 border-zinc-200 text-zinc-700"
                 : "bg-white/[0.02] border-white/[0.06] text-zinc-400"
-            }`}
+              }`}
           >
             <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] font-semibold">
               <div className="flex items-center">
@@ -2014,9 +2031,8 @@ export default function ApplePracticeWorkspace({
               </div>
               <div className="flex items-center">
                 <div
-                  className={`w-3 h-3 rounded-md border mr-2 shrink-0 ${
-                    paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
-                  }`}
+                  className={`w-3 h-3 rounded-md border mr-2 shrink-0 ${paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
+                    }`}
                 />{" "}
                 Remaining ({counts.notVisited + counts.notAnswered})
               </div>
@@ -2027,6 +2043,7 @@ export default function ApplePracticeWorkspace({
             </div>
           </div>
         </aside>
+        )}
       </div>
 
       {/* ── 4. MOBILE CBT QUESTION PALETTE DRAWER ─────────────────────────── */}
@@ -2034,16 +2051,14 @@ export default function ApplePracticeWorkspace({
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
           <div className="fixed inset-0" onClick={() => setIsMobilePaletteOpen(false)} />
           <div
-            className={`relative z-10 border-t rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))] ${
-              paperMode
+            className={`relative z-10 border-t rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))] ${paperMode
                 ? "bg-white border-zinc-200 text-zinc-900"
                 : "bg-[#0e101a] border-white/[0.12] text-white"
-            }`}
+              }`}
           >
             <div
-              className={`p-4 border-b flex items-center justify-between shrink-0 ${
-                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.08]"
-              }`}
+              className={`p-4 border-b flex items-center justify-between shrink-0 ${paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.08]"
+                }`}
             >
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -2052,22 +2067,20 @@ export default function ApplePracticeWorkspace({
               <button
                 type="button"
                 onClick={() => setIsMobilePaletteOpen(false)}
-                className={`p-1.5 rounded-full ${
-                  paperMode
+                className={`p-1.5 rounded-full ${paperMode
                     ? "text-zinc-500 hover:text-zinc-900 bg-zinc-200/70"
                     : "text-zinc-400 hover:text-white bg-white/[0.05]"
-                }`}
+                  }`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div
-              className={`p-3 border-b shrink-0 grid grid-cols-2 xs:grid-cols-4 gap-2 text-[11px] font-semibold ${
-                paperMode
+              className={`p-3 border-b shrink-0 grid grid-cols-2 xs:grid-cols-4 gap-2 text-[11px] font-semibold ${paperMode
                   ? "bg-zinc-50 border-zinc-200 text-zinc-700"
                   : "bg-white/[0.02] border-white/[0.06] text-zinc-300"
-              }`}
+                }`}
             >
               <div className="flex items-center">
                 <div className="w-3 h-3 rounded-md bg-emerald-500 mr-1.5 shrink-0" /> Correct (
@@ -2083,9 +2096,8 @@ export default function ApplePracticeWorkspace({
               </div>
               <div className="flex items-center">
                 <div
-                  className={`w-3 h-3 rounded-md border mr-1.5 shrink-0 ${
-                    paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
-                  }`}
+                  className={`w-3 h-3 rounded-md border mr-1.5 shrink-0 ${paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
+                    }`}
                 />{" "}
                 Remaining ({counts.notVisited + counts.notAnswered})
               </div>
@@ -2093,22 +2105,20 @@ export default function ApplePracticeWorkspace({
 
             {practiceSections.length > 1 && (
               <div
-                className={`px-3 py-2 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 ${
-                  paperMode ? "bg-white border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
-                }`}
+                className={`px-3 py-2 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 ${paperMode ? "bg-white border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+                  }`}
               >
                 <button
                   type="button"
                   onClick={() => setPaletteSectionKey("ALL")}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold shrink-0 cursor-pointer ${
-                    paletteSectionKey === "ALL"
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold shrink-0 cursor-pointer ${paletteSectionKey === "ALL"
                       ? paperMode
                         ? "bg-zinc-900 text-white"
                         : "bg-white text-zinc-950"
                       : paperMode
-                      ? "bg-zinc-100 text-zinc-600"
-                      : "bg-white/[0.05] text-zinc-400"
-                  }`}
+                        ? "bg-zinc-100 text-zinc-600"
+                        : "bg-white/[0.05] text-zinc-400"
+                    }`}
                 >
                   All ({questions.length})
                 </button>
@@ -2117,15 +2127,14 @@ export default function ApplePracticeWorkspace({
                     key={`mob-tab-${sec.key}`}
                     type="button"
                     onClick={() => setPaletteSectionKey(sec.key)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer ${
-                      paletteSectionKey === sec.key
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer ${paletteSectionKey === sec.key
                         ? paperMode
                           ? "bg-zinc-900 text-white"
                           : "bg-white text-zinc-950 font-bold"
                         : paperMode
-                        ? "bg-zinc-100 text-zinc-600"
-                        : "bg-white/[0.05] text-zinc-400"
-                    }`}
+                          ? "bg-zinc-100 text-zinc-600"
+                          : "bg-white/[0.05] text-zinc-400"
+                      }`}
                   >
                     {sec.shortName}
                   </button>
@@ -2138,18 +2147,16 @@ export default function ApplePracticeWorkspace({
             </div>
 
             <div
-              className={`p-4 border-t shrink-0 flex items-center gap-3 ${
-                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-black/60 border-white/[0.08]"
-              }`}
+              className={`p-4 border-t shrink-0 flex items-center gap-3 ${paperMode ? "bg-zinc-50 border-zinc-200" : "bg-black/60 border-white/[0.08]"
+                }`}
             >
               <button
                 type="button"
                 onClick={() => setIsMobilePaletteOpen(false)}
-                className={`flex-1 py-3 rounded-xl border text-xs font-semibold ${
-                  paperMode
+                className={`flex-1 py-3 rounded-xl border text-xs font-semibold ${paperMode
                     ? "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
                     : "border-white/15 text-zinc-300 hover:text-white"
-                }`}
+                  }`}
               >
                 Resume Practice
               </button>
@@ -2297,8 +2304,8 @@ export default function ApplePracticeWorkspace({
               language !== "en"
                 ? vernacularHints[hintKey]
                 : dynamicHints[activeQuestion.id] ||
-                  parseExplanation(activeQuestion.aiExplanation)?.hint ||
-                  (!isLoading ? getQuestionHint(activeQuestion) : null);
+                parseExplanation(activeQuestion.aiExplanation)?.hint ||
+                (!isLoading ? getQuestionHint(activeQuestion) : null);
 
             const isJunk = isPlaceholderHint(rawHint);
             const currentHint = !isJunk ? rawHint : null;

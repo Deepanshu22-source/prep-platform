@@ -1745,19 +1745,6 @@ function ExamEngineContent() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                {isMockDesktopPaletteCollapsed && (
-                  <button
-                    type="button"
-                    onClick={() => setIsMockDesktopPaletteCollapsed(false)}
-                    className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25 transition-all cursor-pointer shrink-0"
-                    title="Open Questions & Statistics Board"
-                  >
-                    <PanelRightOpen className="w-3 h-3 shrink-0" />
-                    <span>
-                      Stats ({currentIndex + 1}/{questions.length})
-                    </span>
-                  </button>
-                )}
                 <BookmarkButton questionId={activeQuestion.id} variant="compact" />
                 <ReportQuestionModal
                   questionId={activeQuestion.id}
@@ -2161,10 +2148,79 @@ function ExamEngineContent() {
         </div>
 
         {/* 3. RIGHT SIDEBAR (Desktop CBT Question Palette - Collapsible) */}
+        {isMockDesktopPaletteCollapsed ? (
+          <aside
+            className={`w-14 border-l hidden lg:flex flex-col items-center overflow-hidden shrink-0 ${
+              paperMode
+                ? "bg-white border-zinc-200 text-zinc-900"
+                : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
+            }`}
+          >
+            <div
+              className={`w-full py-3 flex items-center justify-center border-b shrink-0 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setIsMockDesktopPaletteCollapsed(false)}
+                title="Expand Questions & Statistics Board"
+                className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                  paperMode
+                    ? "bg-white border-zinc-200 text-zinc-700 hover:text-zinc-950"
+                    : "bg-white/[0.05] border-white/[0.1] text-zinc-300 hover:text-white hover:bg-white/[0.1]"
+                }`}
+              >
+                <PanelRightOpen className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 w-full overflow-y-auto no-scrollbar py-2.5 px-1.5 flex flex-col items-center gap-1.5">
+              {questions.map((q, idx) => {
+                const stat = telemetry[q.id];
+                const isCurrent = idx === currentIndex;
+
+                let colorClass = paperMode
+                  ? "bg-zinc-100 border-zinc-300 text-zinc-700 hover:border-zinc-400"
+                  : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:border-white/20";
+
+                if (stat?.status === "ATTEMPTED") {
+                  colorClass = "bg-emerald-500 border-emerald-400 text-black font-extrabold";
+                } else if (stat?.status === "UNATTEMPTED") {
+                  colorClass = paperMode
+                    ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
+                    : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+                }
+
+                if (stat?.isMarkedReview) {
+                  colorClass = paperMode
+                    ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
+                    : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                }
+
+                return (
+                  <button
+                    key={`mock-rail-${q.id}`}
+                    type="button"
+                    onClick={() => navigateTo(idx)}
+                    title={`Question ${idx + 1}`}
+                    className={`relative w-9 h-9 shrink-0 flex items-center justify-center rounded-xl font-mono text-[11px] font-bold border transition-all cursor-pointer ${colorClass} ${
+                      isCurrent
+                        ? `ring-2 ring-emerald-400 ring-offset-1 scale-105 ${
+                            paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
+                          }`
+                        : "hover:scale-105"
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        ) : (
         <aside
-          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden ${
-            isMockDesktopPaletteCollapsed ? "lg:hidden" : "lg:flex"
-          } ${
+          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden lg:flex ${
             paperMode
               ? "bg-white border-zinc-200 text-zinc-900"
               : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
@@ -2357,6 +2413,7 @@ function ExamEngineContent() {
             </div>
           </div>
         </aside>
+        )}
       </div>
 
       {/* 4. BOARD EXAM BULK FINAL SUBMISSION MODAL */}

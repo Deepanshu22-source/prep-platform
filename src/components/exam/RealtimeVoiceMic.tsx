@@ -746,7 +746,7 @@ export default function RealtimeVoiceMic({
     <div
       data-no-swipe="true"
       className={`fixed bottom-[4.75rem] right-3 sm:right-6 ${
-        sidebarCollapsed ? "lg:right-6" : "lg:right-[21.5rem]"
+        sidebarCollapsed ? "lg:right-[4.75rem]" : "lg:right-[21.5rem]"
       } z-40 flex flex-col items-end gap-2.5 transition-all duration-200`}
     >
       {/* Expanded Realtime Voice Mentor Popover near Question */}
