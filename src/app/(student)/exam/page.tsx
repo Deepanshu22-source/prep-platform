@@ -16,7 +16,14 @@ import BoardBulkSubmissionModal from "@/components/exam/BoardBulkSubmissionModal
 import ApplePracticeWorkspace from "@/components/exam/ApplePracticeWorkspace";
 import { triggerHaptic } from "@/lib/haptics";
 import { readOfflinePack, writeOfflinePack } from "@/lib/offlineCache";
-import { ChevronLeft, ChevronRight, Sun, Moon, BookOpen, Clock, AlertCircle, Printer, Loader2, Grid3X3, X } from "lucide-react";
+import {
+  isValidPracticeLanguage,
+  PRACTICE_LANGUAGE_STORAGE_KEY,
+  VERNACULAR_LANGUAGES,
+  getVernacularLanguageMeta,
+  type PracticeLanguageCode,
+} from "@/lib/vernacularLanguages";
+import { ChevronLeft, ChevronRight, Sun, Moon, Clock, Printer, Loader2, Grid3X3, X, PanelRightClose, PanelRightOpen, Languages, ChevronDown, Check } from "lucide-react";
 
 
 // Define the shape of our Telemetry tracking object
@@ -57,7 +64,7 @@ function ExamEngineContent() {
   const isTimedSprint = searchParams.get("timed") === "1";
   const planTaskAutoMarkedRef = useRef(false);
 
-  // Distinguish authentic TCS iON simulation (Full Mocks / Shifts & Timed Sprints) vs Apple Focus Mode
+  // Distinguish authentic TCS iON simulation (Full Mocks / Shifts & Timed Sprints) vs Practice CBT Mode
   const isTcsIonSimulation =
     (type === "full" && submode !== "drill") ||
     ((mode === "reattempt" || mode === "revision") && isTimedSprint);
@@ -84,8 +91,58 @@ function ExamEngineContent() {
   const [hasAgreedToRules, setHasAgreedToRules] = useState(!isTcsIonSimulation);
   const [rulesCheckboxChecked, setRulesCheckboxChecked] = useState(false);
   
-  // Language Toggle State
-  const [language, setLanguage] = useState<"en" | "hi">("en");
+  // Language Toggle State (supports vernacular question switching; no AI Explain in Mock Mode)
+  const [language, setLanguageState] = useState<PracticeLanguageCode>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const savedLang = localStorage.getItem(PRACTICE_LANGUAGE_STORAGE_KEY);
+        if (isValidPracticeLanguage(savedLang)) {
+          return savedLang;
+        }
+      } catch {}
+    }
+    return "en";
+  });
+
+  const setLanguage = (nextLang: PracticeLanguageCode) => {
+    setLanguageState(nextLang);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(PRACTICE_LANGUAGE_STORAGE_KEY, nextLang);
+      } catch {}
+    }
+  };
+
+  // Mock Test question-only vernacular translation cache & collapsible desktop sidebar state
+  const [isMockDesktopPaletteCollapsed, setIsMockDesktopPaletteCollapsed] = useState(false);
+  const [mockLangMenuOpen, setMockLangMenuOpen] = useState(false);
+  const mockLangMenuRef = useRef<HTMLDivElement | null>(null);
+  const [mockTranslatedQuestions, setMockTranslatedQuestions] = useState<
+    Record<
+      string,
+      {
+        passage?: string | null;
+        text: string;
+        optA?: string | null;
+        optB?: string | null;
+        optC?: string | null;
+        optD?: string | null;
+        optE?: string | null;
+      }
+    >
+  >({});
+  const [mockTranslatingKey, setMockTranslatingKey] = useState<string | null>(null);
+  const mockTranslateAttemptedRef = useRef<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (mockLangMenuRef.current && !mockLangMenuRef.current.contains(e.target as Node)) {
+        setMockLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
   
   // Paper Canvas / Eye Comfort Mode (Warm off-white for zero eye-strain)
   const [paperMode, setPaperMode] = useState<boolean>(false);
@@ -919,6 +976,7 @@ function ExamEngineContent() {
         onSelectOption={handleSelectOption}
         onNavigate={navigateTo}
         onClearResponse={handleClearResponse}
+        onMarkAndNext={handleMarkAndNext}
         onSubmit={onInitiateSubmit}
         onExit={async () => {
           if (confirm("Are you sure you want to exit? Your practice progress will be saved.")) {
@@ -987,6 +1045,13 @@ function ExamEngineContent() {
         currentOffset={isCountAll ? 0 : offsetParam}
         sprintSize={isCountAll ? questions.length : (typeof countParam === "number" ? countParam : questions.length)}
         chapterId={chapterId || undefined}
+        userName={
+          user?.user_metadata?.full_name ||
+          user?.user_metadata?.name ||
+          user?.email?.split("@")[0] ||
+          "Guest Aspirant"
+        }
+        activeUserId={user?.id || activeUserId}
       />
     );
   }
@@ -997,7 +1062,56 @@ function ExamEngineContent() {
   const remainingSeconds = Math.max(0, officialDurationMinutes * 60 - totalSeconds);
   const isTimeLow = remainingSeconds > 0 && remainingSeconds <= 300;
   const isTimeExpired = remainingSeconds === 0;
-  const hasAnyHindi = questions.some((q) => Boolean(q?.text_hi));
+  const mockLangMeta = getVernacularLanguageMeta(language);
+
+  // Translate ONLY question text/options in Mock Test Mode (never AI explanations/solutions)
+  useEffect(() => {
+    if (!isTcsIonSimulation || !hasAgreedToRules) return;
+    const q = questions[currentIndex];
+    if (!q?.id || language === "en") return;
+    if (language === "hi" && q.text_hi) return;
+
+    const key = `${q.id}::${language}`;
+    if (mockTranslatedQuestions[key] || mockTranslateAttemptedRef.current[key]) return;
+    mockTranslateAttemptedRef.current[key] = true;
+    setMockTranslatingKey(key);
+
+    fetch("/api/practice/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "question",
+        language,
+        questionId: q.id,
+        questionPayload: {
+          passage: q.passage || null,
+          text: q.text,
+          optA: q.optA || null,
+          optB: q.optB || null,
+          optC: q.optC || null,
+          optD: q.optD || null,
+          optE: q.optE || null,
+          passage_hi: q.passage_hi || null,
+          text_hi: q.text_hi || null,
+          optA_hi: q.optA_hi || null,
+          optB_hi: q.optB_hi || null,
+          optC_hi: q.optC_hi || null,
+          optD_hi: q.optD_hi || null,
+          optE_hi: q.optE_hi || null,
+        },
+      }),
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          setMockTranslatedQuestions((prev) => ({ ...prev, [key]: res.data }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        setMockTranslatingKey((curr) => (curr === key ? null : curr));
+      });
+  }, [isTcsIonSimulation, hasAgreedToRules, questions, currentIndex, language, mockTranslatedQuestions]);
 
   const formatCountdown = (secs: number) => {
     const h = Math.floor(secs / 3600);
@@ -1421,20 +1535,71 @@ function ExamEngineContent() {
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
 
-          {/* LANGUAGE TOGGLE (only when Hindi translations exist in paper) */}
-          {hasAnyHindi && (
+          {/* LANGUAGE TOGGLE ONLY (no AI Explain in Mock Test mode) */}
+          <div ref={mockLangMenuRef} className="relative">
             <button
               type="button"
-              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-              className={`px-2 py-1 rounded-full text-[11px] font-mono font-bold border transition-all cursor-pointer shrink-0 ${
-                paperMode
-                  ? "bg-zinc-100 text-zinc-800 border-zinc-200"
-                  : "bg-white/[0.06] text-zinc-200 border-white/[0.1]"
+              onClick={() => setMockLangMenuOpen((v) => !v)}
+              title="Change Question Language"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border transition-all cursor-pointer shrink-0 ${
+                language !== "en"
+                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40"
+                  : paperMode
+                  ? "bg-zinc-100 text-zinc-800 border-zinc-200 hover:bg-zinc-200"
+                  : "bg-white/[0.06] text-zinc-200 border-white/[0.1] hover:bg-white/[0.12]"
               }`}
             >
-              {language === "en" ? "EN" : "HI"}
+              <Languages className="w-3.5 h-3.5 shrink-0" />
+              <span>{mockLangMeta.shortLabel}</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
             </button>
-          )}
+
+            {mockLangMenuOpen && (
+              <div
+                className={`absolute right-0 mt-2 w-56 rounded-2xl border shadow-2xl p-1.5 z-50 backdrop-blur-2xl ${
+                  paperMode
+                    ? "bg-white border-zinc-200 text-zinc-900"
+                    : "bg-[#121420] border-white/[0.14] text-zinc-100"
+                }`}
+              >
+                <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Question Language
+                </div>
+                <div className="max-h-64 overflow-y-auto custom-scrollbar space-y-0.5">
+                  {VERNACULAR_LANGUAGES.map((item) => {
+                    const isSelectedLang = item.code === language;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(item.code);
+                          setMockLangMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
+                          isSelectedLang
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold"
+                            : paperMode
+                            ? "hover:bg-zinc-100 text-zinc-800"
+                            : "hover:bg-white/[0.06] text-zinc-200"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{item.nativeName}</span>
+                          {item.nativeName !== item.englishName && (
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              ({item.englishName})
+                            </span>
+                          )}
+                        </span>
+                        {isSelectedLang && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* COUNTDOWN TIMER */}
           <div
@@ -1580,6 +1745,19 @@ function ExamEngineContent() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {isMockDesktopPaletteCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMockDesktopPaletteCollapsed(false)}
+                    className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25 transition-all cursor-pointer shrink-0"
+                    title="Open Questions & Statistics Board"
+                  >
+                    <PanelRightOpen className="w-3 h-3 shrink-0" />
+                    <span>
+                      Stats ({currentIndex + 1}/{questions.length})
+                    </span>
+                  </button>
+                )}
                 <BookmarkButton questionId={activeQuestion.id} variant="compact" />
                 <ReportQuestionModal
                   questionId={activeQuestion.id}
@@ -1681,52 +1859,73 @@ function ExamEngineContent() {
               }`}
             >
               {/* Reading Comprehension Passage */}
-              {(activeQuestion.passage || activeQuestion.passage_hi) && (
-                <div
-                  className={`mb-5 p-4 sm:p-5 rounded-2xl border shadow-inner ${
-                    paperMode
-                      ? "bg-amber-50/80 border-amber-200/80 text-zinc-800"
-                      : "bg-blue-500/5 border-blue-500/20 text-zinc-200"
-                  }`}
-                >
-                  <div
-                    className={`text-[10px] font-mono font-bold uppercase mb-2 tracking-wider ${
-                      paperMode ? "text-amber-800" : "text-blue-400"
-                    }`}
-                  >
-                    Reading Comprehension Passage
-                  </div>
-                  <div
-                    className={`text-[14px] sm:text-[15px] italic leading-relaxed whitespace-pre-wrap ${
-                      language === "hi" ? "font-hindi" : "font-serif"
-                    }`}
-                  >
-                    <MathText
-                      content={
-                        language === "hi" && activeQuestion.passage_hi
-                          ? activeQuestion.passage_hi
-                          : activeQuestion.passage || ""
-                      }
-                      imageUrls={[]}
-                      className={paperMode ? "text-zinc-800" : "text-zinc-200"}
-                    />
-                  </div>
-                </div>
-              )}
+              {(() => {
+                const mockTr = mockTranslatedQuestions[`${activeQuestion.id}::${language}`];
+                const mockPassage =
+                  language === "en"
+                    ? activeQuestion.passage
+                    : language === "hi" && activeQuestion.passage_hi
+                    ? activeQuestion.passage_hi
+                    : mockTr?.passage ?? activeQuestion.passage;
+                const mockText =
+                  language === "en"
+                    ? activeQuestion.text
+                    : language === "hi" && activeQuestion.text_hi
+                    ? activeQuestion.text_hi
+                    : mockTr?.text ?? activeQuestion.text;
+                const isMockTranslating =
+                  mockTranslatingKey === `${activeQuestion.id}::${language}`;
 
-              <div>
-                <MathText
-                  content={
-                    language === "hi" && activeQuestion.text_hi
-                      ? activeQuestion.text_hi
-                      : activeQuestion.text
-                  }
-                  imageUrls={activeQuestion.imageUrls}
-                  className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
-                    paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
-                  }`}
-                />
-              </div>
+                return (
+                  <>
+                    {isMockTranslating && (
+                      <div className="mb-3 inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-500">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Translating question to {mockLangMeta.nativeName}...</span>
+                      </div>
+                    )}
+
+                    {(mockPassage || activeQuestion.passage_hi) && (
+                      <div
+                        className={`mb-5 p-4 sm:p-5 rounded-2xl border shadow-inner ${
+                          paperMode
+                            ? "bg-amber-50/80 border-amber-200/80 text-zinc-800"
+                            : "bg-blue-500/5 border-blue-500/20 text-zinc-200"
+                        }`}
+                      >
+                        <div
+                          className={`text-[10px] font-mono font-bold uppercase mb-2 tracking-wider ${
+                            paperMode ? "text-amber-800" : "text-blue-400"
+                          }`}
+                        >
+                          Reading Comprehension Passage
+                        </div>
+                        <div
+                          className={`text-[14px] sm:text-[15px] italic leading-relaxed whitespace-pre-wrap ${
+                            language === "hi" ? "font-hindi" : "font-serif"
+                          }`}
+                        >
+                          <MathText
+                            content={mockPassage || ""}
+                            imageUrls={[]}
+                            className={paperMode ? "text-zinc-800" : "text-zinc-200"}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <MathText
+                        content={mockText}
+                        imageUrls={activeQuestion.imageUrls}
+                        className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
+                          paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
+                        }`}
+                      />
+                    </div>
+                  </>
+                );
+              })()}
 
               {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
                 <div className="mb-6 max-w-2xl flex flex-col gap-4">
@@ -1778,10 +1977,10 @@ function ExamEngineContent() {
                   sessionToken={sessionToken}
                 />
               ) : activeQuestion.type === "NUMERICAL" ? (
-                <div className="max-w-sm mt-4">
+                <div className="max-w-[220px] mt-3 space-y-1.5">
                   <label
-                    className={`block text-xs font-mono uppercase tracking-wider mb-2 font-bold ${
-                      paperMode ? "text-zinc-800" : "text-zinc-200"
+                    className={`block text-[11px] font-mono uppercase tracking-wider font-semibold ${
+                      paperMode ? "text-zinc-700" : "text-zinc-300"
                     }`}
                   >
                     Enter Numerical Value
@@ -1789,12 +1988,12 @@ function ExamEngineContent() {
                   <input
                     type="text"
                     inputMode="decimal"
-                    className={`w-full rounded-xl p-4 text-lg font-mono font-bold outline-none border-2 transition-all shadow-xs ${
+                    className={`w-full rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono font-bold outline-none border transition-all shadow-2xs ${
                       paperMode
-                        ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-                        : "bg-[#0B0D16] border-white/[0.18] text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 placeholder:text-zinc-500"
+                        ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                        : "bg-[#0B0D16] border-white/[0.16] text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 placeholder:text-zinc-500"
                     }`}
-                    placeholder="e.g. 14, 0.5, 28"
+                    placeholder="e.g. 14, 0.5"
                     value={activeStats.selectedOption || ""}
                     onChange={(e) => handleSelectOption(e.target.value)}
                   />
@@ -1812,12 +2011,20 @@ function ExamEngineContent() {
                       : ["A", "B", "C", "D", "E"][i] || String(i + 1);
 
                     let displayOpt = opt;
+                    const mockTrOpt = mockTranslatedQuestions[`${activeQuestion.id}::${language}`];
                     if (language === "hi") {
                       if (i === 0 && activeQuestion.optA_hi) displayOpt = activeQuestion.optA_hi;
                       if (i === 1 && activeQuestion.optB_hi) displayOpt = activeQuestion.optB_hi;
                       if (i === 2 && activeQuestion.optC_hi) displayOpt = activeQuestion.optC_hi;
                       if (i === 3 && activeQuestion.optD_hi) displayOpt = activeQuestion.optD_hi;
                       if (i === 4 && activeQuestion.optE_hi) displayOpt = activeQuestion.optE_hi;
+                    }
+                    if (language !== "en" && mockTrOpt && !(language === "hi" && activeQuestion.text_hi)) {
+                      if (i === 0 && mockTrOpt.optA) displayOpt = mockTrOpt.optA;
+                      if (i === 1 && mockTrOpt.optB) displayOpt = mockTrOpt.optB;
+                      if (i === 2 && mockTrOpt.optC) displayOpt = mockTrOpt.optC;
+                      if (i === 3 && mockTrOpt.optD) displayOpt = mockTrOpt.optD;
+                      if (i === 4 && mockTrOpt.optE) displayOpt = mockTrOpt.optE;
                     }
 
                     return (
@@ -1872,97 +2079,6 @@ function ExamEngineContent() {
                       </div>
                     );
                   })}
-                </div>
-              )}
-
-              {/* DRILL MODE INSTANT FEEDBACK BANNER */}
-              {submode === "drill" && activeStats.selectedOption !== null && (
-                <div
-                  className={`mt-6 p-5 rounded-2xl border animate-in fade-in slide-in-from-top-2 duration-200 space-y-3 ${
-                    activeStats.isCorrect
-                      ? paperMode
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                        : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                      : paperMode
-                      ? "bg-rose-50 border-rose-300 text-rose-900"
-                      : "bg-rose-500/10 border-rose-500/30 text-rose-300"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-bold">
-                        {activeStats.isCorrect ? "✓ Correct Answer!" : "✗ Incorrect Answer"}
-                      </span>
-                      <span
-                        className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
-                          paperMode
-                            ? "bg-white text-zinc-900 border-zinc-300"
-                            : "bg-black/40 text-white border-white/10"
-                        }`}
-                      >
-                        Official Key:{" "}
-                        {(() => {
-                          const raw = String(activeQuestion.correctAnswer || "").trim();
-                          if (/^[A-E]$/i.test(raw)) return `Option ${raw.toUpperCase()}`;
-                          if (/^[1-5]$/.test(raw))
-                            return `Option ${["A", "B", "C", "D", "E"][parseInt(raw, 10) - 1]}`;
-                          const cleanRaw = raw.replace(/<[^>]*>/g, "").replace(/[\$\\ ]/g, "").trim();
-                          for (let i = 0; i < options.length; i++) {
-                            const opt = options[i] || "";
-                            const cleanOpt = opt.replace(/<[^>]*>/g, "").replace(/[\$\\ ]/g, "").trim();
-                            if (opt === raw || (cleanOpt && cleanOpt === cleanRaw)) {
-                              return `Option ${["A", "B", "C", "D", "E"][i]}`;
-                            }
-                          }
-                          return raw.replace(/<[^>]*>/g, "").replace(/[\$]/g, "").trim() || raw;
-                        })()}
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={() => toggleDrillExplanation(activeQuestion.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                        paperMode
-                          ? "bg-white hover:bg-zinc-100 text-zinc-900 border-zinc-300"
-                          : "bg-white/[0.08] hover:bg-white/[0.15] text-white border-white/20"
-                      }`}
-                    >
-                      <span>{drillExplanations[activeQuestion.id] ? "Hide Solution" : "Explain Solution"}</span>
-                    </button>
-                  </div>
-
-                  {drillExplanations[activeQuestion.id] && (
-                    <div
-                      className={`pt-2 text-xs border-t leading-relaxed font-sans space-y-2 ${
-                        paperMode ? "text-zinc-800 border-zinc-200" : "text-zinc-300 border-white/10"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`font-semibold ${paperMode ? "text-emerald-700" : "text-emerald-400"}`}>
-                          Step-by-Step Explanation
-                        </span>
-                      </div>
-                      {(() => {
-                        const parsed =
-                          typeof activeQuestion.aiExplanation === "object" ? activeQuestion.aiExplanation : null;
-                        const sol =
-                          parsed?.solutionHtml || parsed?.stepByStep || parsed?.text || activeQuestion.explanation;
-                        if (sol) {
-                          return (
-                            <div className="mt-2">
-                              <MathText content={sol} className={paperMode ? "text-zinc-800" : "text-zinc-200"} />
-                            </div>
-                          );
-                        }
-                        return (
-                          <p>
-                            The official correct answer for this question is calibrated against{" "}
-                            <strong>{activeExamName}</strong>.
-                          </p>
-                        );
-                      })()}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -2044,9 +2160,11 @@ function ExamEngineContent() {
           </footer>
         </div>
 
-        {/* 3. RIGHT SIDEBAR (Desktop CBT Question Palette) */}
+        {/* 3. RIGHT SIDEBAR (Desktop CBT Question Palette - Collapsible) */}
         <aside
-          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden lg:flex ${
+          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden ${
+            isMockDesktopPaletteCollapsed ? "lg:hidden" : "lg:flex"
+          } ${
             paperMode
               ? "bg-white border-zinc-200 text-zinc-900"
               : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
@@ -2054,23 +2172,37 @@ function ExamEngineContent() {
         >
           {/* User Profile */}
           <div
-            className={`p-4 flex items-center space-x-3 shrink-0 border-b ${
+            className={`p-4 flex items-center justify-between gap-2 shrink-0 border-b ${
               paperMode
                 ? "bg-zinc-50 border-zinc-200"
                 : "bg-white/[0.02] border-white/[0.06]"
             }`}
           >
-            <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center font-bold text-emerald-600 dark:text-emerald-400 font-mono text-sm shrink-0">
-              {activeUserName.charAt(0).toUpperCase()}
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center font-bold text-emerald-600 dark:text-emerald-400 font-mono text-sm shrink-0">
+                {activeUserName.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className={`text-xs font-bold truncate ${paperMode ? "text-zinc-900" : "text-white"}`}>
+                  {activeUserName}
+                </p>
+                <p className={`text-[10px] font-mono truncate ${paperMode ? "text-zinc-500" : "text-zinc-400"}`}>
+                  {effectiveExam}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className={`text-xs font-bold truncate ${paperMode ? "text-zinc-900" : "text-white"}`}>
-                {activeUserName}
-              </p>
-              <p className={`text-[10px] font-mono truncate ${paperMode ? "text-zinc-500" : "text-zinc-400"}`}>
-                {effectiveExam}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsMockDesktopPaletteCollapsed(true)}
+              title="Collapse Questions & Statistics Board"
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                paperMode
+                  ? "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-900"
+                  : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
+              }`}
+            >
+              <PanelRightClose className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Section Filter Tabs inside Desktop Palette */}
@@ -2198,45 +2330,31 @@ function ExamEngineContent() {
 
           {/* Legend */}
           <div
-            className={`p-4 border-t shrink-0 ${
+            className={`p-3.5 border-t shrink-0 ${
               paperMode
                 ? "bg-zinc-50 border-zinc-200 text-zinc-700"
                 : "bg-white/[0.02] border-white/[0.06] text-zinc-400"
             }`}
           >
-            <div className="grid grid-cols-2 gap-y-2.5 gap-x-2 text-[11px] font-semibold">
+            <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] font-semibold">
               <div className="flex items-center">
-                <div className="w-3.5 h-3.5 rounded-md bg-emerald-500 mr-2 shrink-0" /> Answered ({counts.answered})
+                <div className="w-3 h-3 rounded-md bg-emerald-500 mr-2 shrink-0" /> Answered ({counts.answered})
               </div>
               <div className="flex items-center">
-                <div className="w-3.5 h-3.5 rounded-md bg-rose-500/50 border border-rose-500/60 mr-2 shrink-0" /> Unanswered ({counts.notAnswered})
+                <div className="w-3 h-3 rounded-md bg-rose-500/50 border border-rose-500/60 mr-2 shrink-0" /> Unanswered ({counts.notAnswered})
               </div>
               <div className="flex items-center">
                 <div
-                  className={`w-3.5 h-3.5 rounded-md border mr-2 shrink-0 ${
+                  className={`w-3 h-3 rounded-md border mr-2 shrink-0 ${
                     paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
                   }`}
                 />{" "}
                 Not Visited ({counts.notVisited})
               </div>
               <div className="flex items-center">
-                <div className="w-3.5 h-3.5 rounded-md bg-amber-500/50 border border-amber-500/60 mr-2 shrink-0" /> Review ({counts.review + counts.answeredReview})
+                <div className="w-3 h-3 rounded-md bg-amber-500/50 border border-amber-500/60 mr-2 shrink-0" /> Review ({counts.review + counts.answeredReview})
               </div>
             </div>
-          </div>
-
-          {/* Submit Block */}
-          <div
-            className={`p-4 border-t shrink-0 ${
-              paperMode ? "bg-white border-zinc-200" : "bg-black/40 border-white/[0.08]"
-            }`}
-          >
-            <button
-              onClick={onInitiateSubmit}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl shadow-md shadow-emerald-500/20 transition-all text-xs tracking-wider uppercase cursor-pointer"
-            >
-              Submit Test
-            </button>
           </div>
         </aside>
       </div>

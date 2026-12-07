@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useMotionValue, animate } from "framer-motion";
 import confetti from "canvas-confetti";
@@ -9,7 +9,32 @@ import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
 import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
-import { cleanShiftLabel, normalizeOfficialKey, evaluateAnswerCorrectness } from "@/lib/examUtils";
+import RealtimeVoiceMic from "@/components/exam/RealtimeVoiceMic";
+import {
+  cleanShiftLabel,
+  normalizeOfficialKey,
+  evaluateAnswerCorrectness,
+  getShortSectionName,
+} from "@/lib/examUtils";
+import {
+  getQuestionHint,
+  parseExplanation,
+  QuestionHint,
+  isPlaceholderExplanation,
+  isPlaceholderHint,
+} from "@/lib/hintEngine";
+import { StructuredHintView } from "@/components/exam/StructuredHintView";
+import {
+  getOrGenerateQuestionExplanation,
+  getOrGenerateQuestionHint,
+} from "@/actions/autoExplanation";
+import { AppleButton, AppleCard, AppleModal } from "@/components/ui";
+import { triggerHaptic } from "@/lib/haptics";
+import {
+  VERNACULAR_LANGUAGES,
+  getVernacularLanguageMeta,
+  type PracticeLanguageCode,
+} from "@/lib/vernacularLanguages";
 import {
   ChevronLeft,
   ChevronRight,
@@ -18,18 +43,21 @@ import {
   Sparkles,
   CheckCircle2,
   XCircle,
-  Layers,
   ArrowRight,
   BookOpen,
-  Calendar,
   X,
   Lightbulb,
-  Share2,
   Maximize2,
   Check,
   Clock,
   Eye,
-  EyeOff
+  EyeOff,
+  Loader2,
+  Grid3X3,
+  Languages,
+  ChevronDown,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
 
 interface QuestionTelemetry {
@@ -43,20 +71,60 @@ interface QuestionTelemetry {
   status: "UNATTEMPTED" | "ATTEMPTED" | "REVIEW" | "NOT_VISITED";
 }
 
+interface TranslatedQuestionPayload {
+  passage?: string | null;
+  text: string;
+  optA?: string | null;
+  optB?: string | null;
+  optC?: string | null;
+  optD?: string | null;
+  optE?: string | null;
+}
+
+export interface PracticeQuestion {
+  id: string;
+  type?: string;
+  text: string;
+  passage?: string | null;
+  optA?: string | null;
+  optB?: string | null;
+  optC?: string | null;
+  optD?: string | null;
+  optE?: string | null;
+  text_hi?: string | null;
+  passage_hi?: string | null;
+  optA_hi?: string | null;
+  optB_hi?: string | null;
+  optC_hi?: string | null;
+  optD_hi?: string | null;
+  optE_hi?: string | null;
+  correctAnswer: string;
+  idealTime?: number;
+  difficulty?: string;
+  marks?: number | string | null;
+  year?: number;
+  shift?: string | null;
+  imageUrls?: string[];
+  aiExplanation?: unknown;
+  subject?: { name?: string };
+  chapter?: { id?: string; name?: string; subject?: { name?: string } } | string;
+}
+
 interface ApplePracticeWorkspaceProps {
-  questions: any[];
+  questions: PracticeQuestion[];
   currentIndex: number;
   telemetry: Record<string, QuestionTelemetry>;
   onSelectOption: (option: string) => void;
   onNavigate: (index: number) => void;
   onClearResponse: () => void;
+  onMarkAndNext?: () => void;
   onSubmit: () => void;
   onExit: () => void;
   examTitle: string;
   targetExam: string;
   totalSeconds: number;
-  language: "en" | "hi";
-  setLanguage: (lang: "en" | "hi") => void;
+  language: PracticeLanguageCode;
+  setLanguage: (lang: PracticeLanguageCode) => void;
   paperMode: boolean;
   togglePaperMode: () => void;
   drillExplanations: Record<string, boolean>;
@@ -67,17 +135,9 @@ interface ApplePracticeWorkspaceProps {
   currentOffset?: number;
   sprintSize?: number;
   chapterId?: string;
+  userName?: string;
+  activeUserId?: string | null;
 }
-
-import { getQuestionHint, parseExplanation, QuestionHint, isPlaceholderExplanation, isPlaceholderHint } from "@/lib/hintEngine";
-import { StructuredHintView } from "@/components/exam/StructuredHintView";
-import {
-  getOrGenerateQuestionExplanation,
-  getOrGenerateQuestionHint,
-} from "@/actions/autoExplanation";
-import { Loader2, Zap, AlertTriangle } from "lucide-react";
-import { AppleButton, AppleCard, AppleModal } from "@/components/ui";
-import { triggerHaptic } from "@/lib/haptics";
 
 function parseSubjectiveAnswer(raw?: string | null): {
   isStructured: boolean;
@@ -104,22 +164,23 @@ function parseSubjectiveAnswer(raw?: string | null): {
           ? parsed.markingPoints
           : [];
         const valuePoints = rawPoints
-          .map((v: any) => {
+          .map((v: unknown) => {
             if (typeof v === "string") return v;
             if (v && typeof v === "object") {
+              const obj = v as Record<string, unknown>;
               const text =
-                v.point ||
-                v.text ||
-                v.description ||
-                v.value ||
-                v.label ||
-                v.title ||
-                Object.values(v).find((val) => typeof val === "string") ||
+                obj.point ||
+                obj.text ||
+                obj.description ||
+                obj.value ||
+                obj.label ||
+                obj.title ||
+                Object.values(obj).find((val) => typeof val === "string") ||
                 "";
-              const marks = v.marks ?? v.mark ?? v.weightage;
+              const marks = obj.marks ?? obj.mark ?? obj.weightage;
               if (!text) return "";
               return marks !== undefined && marks !== null && marks !== ""
-                ? `${text} *(${marks} ${Number(marks) === 1 ? "mark" : "marks"})*`
+                ? `${String(text)} *(${marks} ${Number(marks) === 1 ? "mark" : "marks"})*`
                 : String(text);
             }
             return "";
@@ -134,7 +195,7 @@ function parseSubjectiveAnswer(raw?: string | null): {
   return { isStructured: false, modelAnswer: raw, valuePoints: [] };
 }
 
-function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
+function getOfficialKeyDisplay(activeQuestion: PracticeQuestion | undefined, options: string[]) {
   if (!activeQuestion) return { label: "", letter: null, detail: null };
   const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
   if (subj.isStructured) {
@@ -146,42 +207,6 @@ function getOfficialKeyDisplay(activeQuestion: any, options: string[]) {
   return { label: raw.length > 80 ? `${raw.slice(0, 77)}...` : raw, letter: null, detail: null };
 }
 
-const renderExplanationContent = (
-  activeQuestion: any,
-  options: string[],
-  targetExam: string,
-  healed?: any,
-  isHealing?: boolean,
-  onGenerate?: (questionId: string, force?: boolean) => void,
-  isCorrect?: boolean | null,
-  onToggleHide?: () => void
-) => {
-  const parsed = healed || parseExplanation(activeQuestion?.aiExplanation);
-  const officialKey = getOfficialKeyDisplay(activeQuestion, options);
-
-  return (
-    <UnifiedSolutionView
-      explanation={parsed || (activeQuestion?.explanation ? { text: activeQuestion.explanation } : null)}
-      officialKey={officialKey}
-      isCorrect={isCorrect}
-      isHealing={isHealing}
-      onRegenerate={onGenerate ? () => onGenerate(activeQuestion.id, true) : undefined}
-      onToggleHide={onToggleHide}
-      showQuestionStatus={isCorrect !== undefined && isCorrect !== null}
-    />
-  );
-};
-
-
-
-
-
-
-
-
-
-
-
 export default function ApplePracticeWorkspace({
   questions,
   currentIndex,
@@ -189,6 +214,7 @@ export default function ApplePracticeWorkspace({
   onSelectOption,
   onNavigate,
   onClearResponse,
+  onMarkAndNext,
   onSubmit,
   onExit,
   examTitle,
@@ -204,22 +230,59 @@ export default function ApplePracticeWorkspace({
   sessionToken,
   totalAvailableQuestions = 0,
   currentOffset = 0,
-  sprintSize = 25,
   chapterId = "",
+  userName = "Aspirant",
+  activeUserId = null,
 }: ApplePracticeWorkspaceProps) {
   const router = useRouter();
-  const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
+  const langMeta = getVernacularLanguageMeta(language);
+
+  const [isMobilePaletteOpen, setIsMobilePaletteOpen] = useState(false);
+  const [isDesktopPaletteCollapsed, setIsDesktopPaletteCollapsed] = useState(false);
+  const [paletteSectionKey, setPaletteSectionKey] = useState<string>("ALL");
+  const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
+  const languageMenuRef = useRef<HTMLDivElement | null>(null);
+
   const [showSprintCelebration, setShowSprintCelebration] = useState(false);
   const [hintsOpen, setHintsOpen] = useState<Record<string, boolean>>({});
   const [dynamicHints, setDynamicHints] = useState<Record<string, QuestionHint>>({});
+  const [vernacularHints, setVernacularHints] = useState<Record<string, QuestionHint>>({});
   const [revealedStrategy, setRevealedStrategy] = useState<Record<string, boolean>>({});
   const [hintLoading, setHintLoading] = useState<Record<string, boolean>>({});
-  const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
-  const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
+
+  const [healedExplanations, setHealedExplanations] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
+  const [vernacularExplanations, setVernacularExplanations] = useState<
+    Record<string, Record<string, unknown>>
+  >(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const eCache = localStorage.getItem("pp_vernacular_exp_cache_v1");
+        if (eCache) return JSON.parse(eCache);
+      } catch {}
+    }
+    return {};
+  });
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
   const healingAttemptedRef = useRef<Record<string, boolean>>({});
+  const vernacularExpAttemptedRef = useRef<Record<string, boolean>>({});
+
+  const [translatedQuestions, setTranslatedQuestions] = useState<
+    Record<string, TranslatedQuestionPayload>
+  >(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const qCache = localStorage.getItem("pp_vernacular_q_cache_v1");
+        if (qCache) return JSON.parse(qCache);
+      } catch {}
+    }
+    return {};
+  });
+  const [translatingQuestionKey, setTranslatingQuestionKey] = useState<string | null>(null);
+  const translateAttemptedRef = useRef<Record<string, boolean>>({});
+
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
-  const [shareCopied, setShareCopied] = useState(false);
   const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
   const [mistakeTags, setMistakeTags] = useState<Record<string, string>>(() => {
     if (typeof window !== "undefined") {
@@ -230,6 +293,17 @@ export default function ApplePracticeWorkspace({
     }
     return {};
   });
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (languageMenuRef.current && !languageMenuRef.current.contains(e.target as Node)) {
+        setLanguageMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
   const handleSelectMistakeTag = (questionId: string, tag: string) => {
     triggerHaptic("light");
     setMistakeTags((prev) => {
@@ -241,42 +315,28 @@ export default function ApplePracticeWorkspace({
       return next;
     });
   };
-  const stripRef = useRef<HTMLDivElement | null>(null);
 
-  // Per-Question Stopwatch (Marks App style live speed tracker)
-  const [questionSeconds, setQuestionSeconds] = useState(0);
-
+  const [questionTimer, setQuestionTimer] = useState<{ index: number; seconds: number }>({
+    index: currentIndex,
+    seconds: 0,
+  });
   useEffect(() => {
-    setQuestionSeconds(0);
     const timer = setInterval(() => {
-      setQuestionSeconds((prev) => prev + 1);
+      setQuestionTimer((prev) =>
+        prev.index === currentIndex
+          ? { index: currentIndex, seconds: prev.seconds + 1 }
+          : { index: currentIndex, seconds: 1 }
+      );
     }, 1000);
     return () => clearInterval(timer);
   }, [currentIndex]);
-
-  // Directional card animation + live finger-tracking horizontal swipe between questions
-  const prevIndexRef = useRef<number>(currentIndex);
-  const slideDir =
-    currentIndex > prevIndexRef.current
-      ? "next"
-      : currentIndex < prevIndexRef.current
-      ? "prev"
-      : "none";
-
-  useEffect(() => {
-    prevIndexRef.current = currentIndex;
-    const stripEl = stripRef.current;
-    if (stripEl) {
-      const activePill = stripEl.querySelector<HTMLElement>(`[data-q-strip-idx="${currentIndex}"]`);
-      activePill?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  }, [currentIndex]);
+  const questionSeconds = questionTimer.index === currentIndex ? questionTimer.seconds : 0;
 
   const dragX = useMotionValue(0);
   const swipeStartRef = useRef<{ x: number; y: number; locked: "h" | "v" | null } | null>(null);
 
   const handleQuestionTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (e.touches.length !== 1 || showPaletteDrawer || showSprintCelebration) {
+    if (e.touches.length !== 1 || isMobilePaletteOpen || showSprintCelebration) {
       swipeStartRef.current = null;
       return;
     }
@@ -299,14 +359,11 @@ export default function ApplePracticeWorkspace({
   const handleQuestionTouchMove = (e: React.TouchEvent<HTMLElement>) => {
     const start = swipeStartRef.current;
     if (!start || e.touches.length !== 1) return;
-
     const dx = e.touches[0].clientX - start.x;
     const dy = e.touches[0].clientY - start.y;
-
     if (start.locked === null && Math.hypot(dx, dy) > 10) {
       start.locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? "h" : "v";
     }
-
     if (start.locked === "h") {
       const atStart = currentIndex === 0 && dx > 0;
       const atEnd = currentIndex >= questions.length - 1 && dx < 0;
@@ -325,11 +382,9 @@ export default function ApplePracticeWorkspace({
       animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
       return;
     }
-
     const touch = e.changedTouches[0];
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
-
     if (start.locked === "h" || (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.5)) {
       if (dx < -62 && currentIndex < questions.length - 1) {
         triggerHaptic("light");
@@ -346,35 +401,174 @@ export default function ApplePracticeWorkspace({
     animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
   };
 
-  const loadAiHintIfNeeded = (qId: string, force = false) => {
-    if ((dynamicHints[qId] && !force) || hintLoading[qId]) return;
+  const activeQuestion = questions[currentIndex];
+  const activeStats = telemetry[activeQuestion?.id] || {
+    selectedOption: null,
+    isCorrect: false,
+    isMarkedReview: false,
+    status: "UNATTEMPTED" as const,
+  };
+
+  const practiceSections = useMemo(() => {
+    if (!questions || questions.length === 0) return [];
+    const groups: Array<{
+      key: string;
+      name: string;
+      shortName: string;
+      startIndex: number;
+      endIndex: number;
+      count: number;
+    }> = [];
+    questions.forEach((q, idx) => {
+      const subjName =
+        q?.subject?.name ||
+        (typeof q?.chapter === "object" ? q.chapter?.subject?.name : undefined) ||
+        "Practice Set";
+      const last = groups[groups.length - 1];
+      if (last && last.name === subjName) {
+        last.endIndex = idx;
+        last.count += 1;
+      } else {
+        groups.push({
+          key: `${subjName}-${idx}`,
+          name: subjName,
+          shortName: getShortSectionName(subjName),
+          startIndex: idx,
+          endIndex: idx,
+          count: 1,
+        });
+      }
+    });
+    return groups;
+  }, [questions]);
+
+  const activeSection = useMemo(() => {
+    return (
+      practiceSections.find(
+        (sec) => currentIndex >= sec.startIndex && currentIndex <= sec.endIndex
+      ) ||
+      practiceSections[0] ||
+      null
+    );
+  }, [practiceSections, currentIndex]);
+
+  useEffect(() => {
+    if (!activeQuestion?.id || language === "en") return;
+    if (language === "hi" && activeQuestion.text_hi) return;
+
+    const cacheKey = `${activeQuestion.id}::${language}`;
+    if (translatedQuestions[cacheKey] || translateAttemptedRef.current[cacheKey]) return;
+
+    translateAttemptedRef.current[cacheKey] = true;
+    setTranslatingQuestionKey(cacheKey);
+
+    fetch("/api/practice/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "question",
+        language,
+        questionId: activeQuestion.id,
+        questionPayload: {
+          passage: activeQuestion.passage || null,
+          text: activeQuestion.text,
+          optA: activeQuestion.optA || null,
+          optB: activeQuestion.optB || null,
+          optC: activeQuestion.optC || null,
+          optD: activeQuestion.optD || null,
+          optE: activeQuestion.optE || null,
+          passage_hi: activeQuestion.passage_hi || null,
+          text_hi: activeQuestion.text_hi || null,
+          optA_hi: activeQuestion.optA_hi || null,
+          optB_hi: activeQuestion.optB_hi || null,
+          optC_hi: activeQuestion.optC_hi || null,
+          optD_hi: activeQuestion.optD_hi || null,
+          optE_hi: activeQuestion.optE_hi || null,
+        },
+      }),
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && res.data) {
+          setTranslatedQuestions((prev) => {
+            const next = { ...prev, [cacheKey]: res.data };
+            try {
+              const entries = Object.entries(next).slice(-40);
+              localStorage.setItem(
+                "pp_vernacular_q_cache_v1",
+                JSON.stringify(Object.fromEntries(entries))
+              );
+            } catch {}
+            return next;
+          });
+        }
+      })
+      .catch((err) => console.warn("Question translation error:", err))
+      .finally(() => {
+        setTranslatingQuestionKey((curr) => (curr === cacheKey ? null : curr));
+      });
+  }, [activeQuestion?.id, language, translatedQuestions]);
+
+  const loadAiHintIfNeeded = async (qId: string, force = false) => {
     const q = questions.find((item) => item.id === qId) || activeQuestion;
     if (!q) return;
 
-    const parsed = parseExplanation(q.aiExplanation);
-    if (!force && parsed?.hint && !isPlaceholderHint(parsed.hint)) {
-      setDynamicHints((prev) => ({ ...prev, [qId]: parsed.hint }));
-      return;
+    const hintCacheKey = `${qId}::${language}`;
+    if (!force && language !== "en" && vernacularHints[hintCacheKey]) return;
+    if (!force && language === "en" && dynamicHints[qId]) return;
+    if (hintLoading[hintCacheKey]) return;
+
+    let baseHint: QuestionHint | null = dynamicHints[qId] || null;
+    if (!baseHint || force) {
+      const parsed = parseExplanation(q.aiExplanation);
+      if (!force && parsed?.hint && !isPlaceholderHint(parsed.hint)) {
+        baseHint = parsed.hint;
+      } else {
+        const local = getQuestionHint(q);
+        if (!force && local && !isPlaceholderHint(local)) {
+          baseHint = local;
+        }
+      }
     }
 
-    const local = getQuestionHint(q);
-    if (!force && local && !isPlaceholderHint(local)) {
-      setDynamicHints((prev) => ({ ...prev, [qId]: local }));
-      return;
-    }
-
-    // Trigger Gemini self-healing on-demand
-    setHintLoading((prev) => ({ ...prev, [qId]: true }));
-    getOrGenerateQuestionHint(qId, force)
-      .then((res) => {
+    if (baseHint) {
+      setDynamicHints((prev) => ({ ...prev, [qId]: baseHint! }));
+    } else {
+      setHintLoading((prev) => ({ ...prev, [hintCacheKey]: true }));
+      try {
+        const res = await getOrGenerateQuestionHint(qId, force);
         if (res.success && res.hint && !isPlaceholderHint(res.hint)) {
+          baseHint = res.hint;
           setDynamicHints((prev) => ({ ...prev, [qId]: res.hint! }));
         }
-      })
-      .catch((err) => console.warn("Failed to generate AI hint:", err))
-      .finally(() => {
-        setHintLoading((prev) => ({ ...prev, [qId]: false }));
-      });
+      } catch (err) {
+        console.warn("Failed to generate AI hint:", err);
+      } finally {
+        setHintLoading((prev) => ({ ...prev, [hintCacheKey]: false }));
+      }
+    }
+
+    if (language !== "en" && baseHint && (!vernacularHints[hintCacheKey] || force)) {
+      setHintLoading((prev) => ({ ...prev, [hintCacheKey]: true }));
+      try {
+        const trRes = await fetch("/api/practice/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "hint",
+            language,
+            questionId: qId,
+            hintPayload: baseHint,
+          }),
+        });
+        const trJson = await trRes.json();
+        if (trJson.success && trJson.data) {
+          setVernacularHints((prev) => ({ ...prev, [hintCacheKey]: trJson.data }));
+        }
+      } catch {} finally {
+        setHintLoading((prev) => ({ ...prev, [hintCacheKey]: false }));
+      }
+    }
   };
 
   const toggleHint = (qId: string) => {
@@ -387,102 +581,207 @@ export default function ApplePracticeWorkspace({
     });
   };
 
-  const handleRevealSolution = (qId: string) => {
-    setRevealedSolutions((prev) => ({ ...prev, [qId]: true }));
-    if (!drillExplanations[qId]) {
-      toggleDrillExplanation(qId);
-    }
-  };
+  const handleGenerateVernacularSolution = async (questionId: string, force = false) => {
+    const q = questions.find((item) => item.id === questionId) || activeQuestion;
+    if (!q) return;
 
-  const activeQuestion = questions[currentIndex];
-  const activeStats = telemetry[activeQuestion?.id] || {
-    selectedOption: null,
-    isCorrect: false,
-    status: "UNATTEMPTED",
-  };
+    const expKey = `${questionId}::${language}`;
+    if (healingLoading[expKey]) return;
+    if (!force && language === "en" && healingAttemptedRef.current[questionId]) return;
+    if (!force && language !== "en" && vernacularExpAttemptedRef.current[expKey]) return;
 
-  const handleGenerateGeminiSolution = async (questionId: string, force = false) => {
-    if (!questionId || healingLoading[questionId]) return;
-    if (!force && healingAttemptedRef.current[questionId]) return;
-    healingAttemptedRef.current[questionId] = true;
-    setHealingLoading((prev) => ({ ...prev, [questionId]: true }));
+    if (language === "en") healingAttemptedRef.current[questionId] = true;
+    else vernacularExpAttemptedRef.current[expKey] = true;
+
+    setHealingLoading((prev) => ({ ...prev, [expKey]: true }));
     try {
-      const res = await getOrGenerateQuestionExplanation(questionId, force);
-      if (res.success && res.explanation) {
-        setHealedExplanations((prev) => ({
-          ...prev,
-          [questionId]: res.explanation,
-        }));
+      let baseExp =
+        healedExplanations[questionId] || parseExplanation(q.aiExplanation);
+      const isBaseMissing =
+        !baseExp ||
+        isPlaceholderExplanation(baseExp) ||
+        (!baseExp.solutionHtml &&
+          !baseExp.stepByStep &&
+          !baseExp.examTrick &&
+          !(typeof baseExp.text === "string" && baseExp.text.length > 30));
+
+      if (isBaseMissing || (force && language === "en")) {
+        const res = await getOrGenerateQuestionExplanation(questionId, force);
+        if (res.success && res.explanation) {
+          baseExp = res.explanation;
+          setHealedExplanations((prev) => ({ ...prev, [questionId]: res.explanation }));
+        }
+      }
+
+      if (language !== "en") {
+        const trRes = await fetch("/api/practice/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "explanation",
+            language,
+            questionId,
+            explanationPayload: baseExp || null,
+            questionPayload: {
+              text: q.text,
+              optA: q.optA,
+              optB: q.optB,
+              optC: q.optC,
+              optD: q.optD,
+              optE: q.optE,
+              correctAnswer: q.correctAnswer,
+            },
+          }),
+        });
+        const trJson = await trRes.json();
+        if (trJson.success && trJson.data) {
+          setVernacularExplanations((prev) => {
+            const next = { ...prev, [expKey]: trJson.data };
+            try {
+              const entries = Object.entries(next).slice(-40);
+              localStorage.setItem(
+                "pp_vernacular_exp_cache_v1",
+                JSON.stringify(Object.fromEntries(entries))
+              );
+            } catch {}
+            return next;
+          });
+        }
       }
     } catch (err) {
-      console.error("Solution generation error:", err);
+      console.error("Vernacular solution generation error:", err);
     } finally {
-      setHealingLoading((prev) => ({
-        ...prev,
-        [questionId]: false,
-      }));
+      setHealingLoading((prev) => ({ ...prev, [expKey]: false }));
     }
   };
 
-  // Auto-heal solution once if absent or a generic answer-key placeholder when revealed/expanded
   useEffect(() => {
     if (!activeQuestion?.id) return;
-    loadAiHintIfNeeded(activeQuestion.id);
+    if (!drillExplanations[activeQuestion.id]) return;
 
-    const isExpanded =
-      (activeStats.isCorrect || revealedSolutions[activeQuestion.id]) &&
-      drillExplanations[activeQuestion.id];
-    if (!isExpanded) return;
-
-    const parsed =
-      healedExplanations[activeQuestion.id] ||
-      parseExplanation(activeQuestion.aiExplanation);
-    const isPlaceholder = isPlaceholderExplanation(parsed);
-    const hasValidSolution =
-      parsed &&
-      !isPlaceholder &&
-      (parsed.solutionHtml ||
-        parsed.stepByStep ||
-        parsed.examTrick ||
-        (parsed.text && parsed.text.length > 30));
-
-    if (!hasValidSolution && !healingLoading[activeQuestion.id] && !healingAttemptedRef.current[activeQuestion.id]) {
-      handleGenerateGeminiSolution(activeQuestion.id);
+    const expKey = `${activeQuestion.id}::${language}`;
+    if (language === "en") {
+      const parsed =
+        healedExplanations[activeQuestion.id] ||
+        parseExplanation(activeQuestion.aiExplanation);
+      const isPlaceholder = isPlaceholderExplanation(parsed);
+      const hasValid =
+        parsed &&
+        !isPlaceholder &&
+        (parsed.solutionHtml ||
+          parsed.stepByStep ||
+          parsed.examTrick ||
+          (typeof parsed.text === "string" && parsed.text.length > 30));
+      if (!hasValid && !healingLoading[expKey] && !healingAttemptedRef.current[activeQuestion.id]) {
+        handleGenerateVernacularSolution(activeQuestion.id);
+      }
+    } else {
+      if (
+        !vernacularExplanations[expKey] &&
+        !healingLoading[expKey] &&
+        !vernacularExpAttemptedRef.current[expKey]
+      ) {
+        handleGenerateVernacularSolution(activeQuestion.id);
+      }
     }
-  }, [
-    activeQuestion?.id,
-    drillExplanations,
-    revealedSolutions,
-    activeStats.isCorrect,
-    healedExplanations,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQuestion?.id, drillExplanations, language, healedExplanations, vernacularExplanations]);
 
-  const options = [
+  useEffect(() => {
+    if (!activeQuestion?.id || language === "en") return;
+    if (!hintsOpen[activeQuestion.id]) return;
+    const hintKey = `${activeQuestion.id}::${language}`;
+    if (vernacularHints[hintKey]) return;
+
+    const baseHint =
+      dynamicHints[activeQuestion.id] ||
+      parseExplanation(activeQuestion.aiExplanation)?.hint ||
+      getQuestionHint(activeQuestion);
+    if (!baseHint || isPlaceholderHint(baseHint)) return;
+
+    let cancelled = false;
+    fetch("/api/practice/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "hint",
+        language,
+        questionId: activeQuestion.id,
+        hintPayload: baseHint,
+      }),
+    })
+      .then((r) => r.json())
+      .then((trJson) => {
+        if (!cancelled && trJson.success && trJson.data) {
+          setVernacularHints((prev) => ({ ...prev, [hintKey]: trJson.data }));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeQuestion, hintsOpen, language, vernacularHints, dynamicHints]);
+
+  const options: string[] = [
     activeQuestion?.optA,
     activeQuestion?.optB,
     activeQuestion?.optC,
     activeQuestion?.optD,
     activeQuestion?.optE,
-  ].filter(Boolean);
+  ].filter((o): o is string => typeof o === "string" && o.length > 0);
 
   const totalQuestions = questions.length;
-  const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
-  const answeredCount = Object.values(telemetry).filter(
-    (t) => t.selectedOption !== null && t.selectedOption !== ""
-  ).length;
-
-  const correctCount = Object.values(telemetry).filter((t) => t.isCorrect).length;
-  const mistakeCount = Object.values(telemetry).filter(
-    (t) => t.selectedOption !== null && t.selectedOption !== "" && !t.isCorrect
-  ).length;
-  const unattemptedCount = Math.max(0, totalQuestions - answeredCount);
-  const sprintAccuracy = answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
   const nextOffset = currentOffset + totalQuestions;
   const hasNextSprint = totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions;
 
+  const counts = useMemo(() => {
+    let answered = 0;
+    let notAnswered = 0;
+    let notVisited = 0;
+    let review = 0;
+    let answeredReview = 0;
+    let correct = 0;
+    let mistake = 0;
+
+    questions.forEach((q) => {
+      const stat = telemetry[q.id];
+      const hasAns =
+        stat?.selectedOption !== null &&
+        stat?.selectedOption !== "" &&
+        stat?.selectedOption !== undefined;
+      if (hasAns) {
+        if (stat.isCorrect) correct++;
+        else mistake++;
+      }
+      if (stat?.isMarkedReview) {
+        if (hasAns) answeredReview++;
+        else review++;
+      } else if (hasAns || stat?.status === "ATTEMPTED") {
+        answered++;
+      } else if (stat?.status === "UNATTEMPTED") {
+        notAnswered++;
+      } else {
+        notVisited++;
+      }
+    });
+
+    return {
+      answered,
+      notAnswered,
+      notVisited,
+      review,
+      answeredReview,
+      correct,
+      mistake,
+      totalAnswered: correct + mistake,
+    };
+  }, [questions, telemetry]);
+
+  const sprintAccuracy =
+    counts.totalAnswered > 0 ? Math.round((counts.correct / counts.totalAnswered) * 100) : 0;
+
   const handleCompleteClick = () => {
-    // If there are more questions remaining in the chapter, do NOT block the student with a sprint modal!
-    // Seamlessly transition into the next questions:
     if (chapterId && totalAvailableQuestions > 0 && nextOffset < totalAvailableQuestions) {
       router.push(
         `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
@@ -507,48 +806,25 @@ export default function ApplePracticeWorkspace({
     }
   };
 
-  // Format Stopwatch
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60).toString().padStart(2, "0");
+  const formatTimer = (secs: number) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60).toString().padStart(2, "0");
     const s = (secs % 60).toString().padStart(2, "0");
-    return `${m}:${s}`;
+    return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
   };
 
-  // Keyboard Shortcuts (A/B/C/D, 1/2/3/4, Left, Right, Enter)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in an input
       if (
         document.activeElement?.tagName === "INPUT" ||
         document.activeElement?.tagName === "TEXTAREA"
       ) {
         return;
       }
-
       if (e.key === "ArrowLeft") {
         if (currentIndex > 0) onNavigate(currentIndex - 1);
       } else if (e.key === "ArrowRight") {
-        if (currentIndex < totalQuestions - 1) {
-          onNavigate(currentIndex + 1);
-        } else if (hasNextSprint) {
-          router.push(
-            `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-              targetExam
-            )}&count=all&startIndex=${nextOffset}`
-          );
-        }
-      } else if (e.key === "Enter") {
-        if (currentIndex < totalQuestions - 1) {
-          onNavigate(currentIndex + 1);
-        } else if (hasNextSprint) {
-          router.push(
-            `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-              targetExam
-            )}&count=all&startIndex=${nextOffset}`
-          );
-        } else {
-          onSubmit();
-        }
+        if (currentIndex < totalQuestions - 1) onNavigate(currentIndex + 1);
       } else if (["1", "a", "A"].includes(e.key) && options[0]) {
         onSelectOption(options[0]);
       } else if (["2", "b", "B"].includes(e.key) && options[1]) {
@@ -559,265 +835,477 @@ export default function ApplePracticeWorkspace({
         onSelectOption(options[3]);
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentIndex, totalQuestions, options, onNavigate, onSelectOption, onSubmit]);
+  }, [currentIndex, totalQuestions, options, onNavigate, onSelectOption]);
 
   if (!activeQuestion) return null;
 
+  const qCacheKey = `${activeQuestion.id}::${language}`;
+  const cachedTranslation = translatedQuestions[qCacheKey];
+  const isTranslatingActiveQuestion = translatingQuestionKey === qCacheKey;
+
+  const displayPassage =
+    language === "en"
+      ? activeQuestion.passage
+      : language === "hi" && activeQuestion.passage_hi
+      ? activeQuestion.passage_hi
+      : cachedTranslation?.passage ?? activeQuestion.passage;
+
+  const displayQuestionText =
+    language === "en"
+      ? activeQuestion.text
+      : language === "hi" && activeQuestion.text_hi
+      ? activeQuestion.text_hi
+      : cachedTranslation?.text ?? activeQuestion.text;
+
+  const getDisplayOption = (idx: number, rawOpt: string) => {
+    if (language === "en") return rawOpt;
+    if (language === "hi") {
+      if (idx === 0 && activeQuestion.optA_hi) return activeQuestion.optA_hi;
+      if (idx === 1 && activeQuestion.optB_hi) return activeQuestion.optB_hi;
+      if (idx === 2 && activeQuestion.optC_hi) return activeQuestion.optC_hi;
+      if (idx === 3 && activeQuestion.optD_hi) return activeQuestion.optD_hi;
+      if (idx === 4 && activeQuestion.optE_hi) return activeQuestion.optE_hi;
+    }
+    if (cachedTranslation) {
+      if (idx === 0 && cachedTranslation.optA) return cachedTranslation.optA;
+      if (idx === 1 && cachedTranslation.optB) return cachedTranslation.optB;
+      if (idx === 2 && cachedTranslation.optC) return cachedTranslation.optC;
+      if (idx === 3 && cachedTranslation.optD) return cachedTranslation.optD;
+      if (idx === 4 && cachedTranslation.optE) return cachedTranslation.optE;
+    }
+    return rawOpt;
+  };
+
+  const cleanedActiveShift =
+    activeQuestion.shift && activeQuestion.shift !== "null"
+      ? cleanShiftLabel(activeQuestion.shift, activeQuestion.year)
+      : "";
+
+  const activeExpKey = `${activeQuestion.id}::${language}`;
+  const activeSolutionObj =
+    language === "en"
+      ? healedExplanations[activeQuestion.id] || parseExplanation(activeQuestion.aiExplanation)
+      : vernacularExplanations[activeExpKey] || null;
+
+  const renderPaletteGrid = (isMobile: boolean) => {
+    const visibleSections =
+      paletteSectionKey === "ALL"
+        ? practiceSections
+        : practiceSections.filter((s) => s.key === paletteSectionKey);
+
+    return visibleSections.map((sec) => {
+      const secQuestions = questions.slice(sec.startIndex, sec.endIndex + 1);
+      const answeredInSec = secQuestions.filter(
+        (q) => telemetry[q.id]?.selectedOption !== null && telemetry[q.id]?.selectedOption !== ""
+      ).length;
+
+      return (
+        <div key={`${isMobile ? "mob" : "desk"}-grp-${sec.key}`} className="space-y-2">
+          {practiceSections.length > 1 && (
+            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider">
+              <span className={`font-bold truncate ${paperMode ? "text-zinc-700" : "text-zinc-300"}`}>
+                {isMobile ? sec.name : sec.shortName} (Q{sec.startIndex + 1 + currentOffset}–
+                {sec.endIndex + 1 + currentOffset})
+              </span>
+              <span className={paperMode ? "text-zinc-500" : "text-zinc-400"}>
+                {answeredInSec}/{sec.count}
+              </span>
+            </div>
+          )}
+          <div
+            className={
+              isMobile
+                ? "grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 gap-2.5"
+                : "grid grid-cols-5 gap-2"
+            }
+          >
+            {secQuestions.map((q, localIdx) => {
+              const idx = sec.startIndex + localIdx;
+              const stat = telemetry[q.id];
+              const hasAns =
+                stat?.selectedOption !== null &&
+                stat?.selectedOption !== "" &&
+                stat?.selectedOption !== undefined;
+
+              let colorClass = paperMode
+                ? "bg-zinc-100 border-zinc-300 text-zinc-700 hover:border-zinc-400"
+                : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:border-white/20";
+              let indicator = null;
+
+              if (hasAns) {
+                colorClass = stat?.isCorrect
+                  ? "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm"
+                  : "bg-rose-500 border-rose-400 text-white font-extrabold shadow-sm";
+              } else if (stat?.status === "UNATTEMPTED") {
+                colorClass = paperMode
+                  ? "bg-rose-100 border-rose-300 text-rose-800 font-bold"
+                  : "bg-rose-500/20 border-rose-500/40 text-rose-300 font-bold";
+              }
+
+              if (stat?.isMarkedReview) {
+                colorClass = paperMode
+                  ? "bg-amber-100 border-amber-400 text-amber-900 font-bold"
+                  : "bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold";
+                if (hasAns) {
+                  indicator = (
+                    <div className="w-2.5 h-2.5 bg-emerald-400 border border-black rounded-full absolute -bottom-0.5 -right-0.5" />
+                  );
+                }
+              }
+
+              const isCurrent = idx === currentIndex;
+
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    onNavigate(idx);
+                    if (isMobile) setIsMobilePaletteOpen(false);
+                  }}
+                  className={`relative ${
+                    isMobile ? "h-11" : "w-10 h-10"
+                  } flex items-center justify-center rounded-xl font-bold font-mono text-xs transition-all cursor-pointer border ${colorClass} ${
+                    isCurrent
+                      ? `ring-2 ring-emerald-400 ring-offset-2 scale-105 z-10 ${
+                          paperMode ? "ring-offset-white" : "ring-offset-[#0B0E1A]"
+                        }`
+                      : "hover:scale-105"
+                  }`}
+                >
+                  {idx + 1 + currentOffset}
+                  {indicator}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    });
+  };
+
   return (
     <div
-      className={`h-[100dvh] overflow-hidden overscroll-none flex flex-col font-sans transition-colors duration-200 select-none ${
-        paperMode ? "bg-[#F7F5F0] text-zinc-900" : "bg-[#F9FAFB] dark:bg-[#060813] text-zinc-900 dark:text-zinc-100"
+      className={`h-[100dvh] w-full flex flex-col font-sans overflow-hidden select-none transition-colors duration-200 ${
+        paperMode ? "bg-[#F4F1EA] text-zinc-900" : "bg-[#060813] text-zinc-100"
       }`}
     >
-      {/* ── TOP SUBTLE PROGRESS BAR ────────────────────────────────────── */}
-      <div className="w-full h-1 bg-black/[0.06] dark:bg-white/[0.06] overflow-hidden shrink-0">
-        <div
-          className="h-full bg-emerald-500 transition-all duration-300 ease-out"
-          style={{ width: `${progressPercent}%` }}
-        />
-      </div>
-
-      {/* ── 1. LOCKED NATIVE HEADER ────────────────────────────────────── */}
+      {/* ── 1. MOCK-PARITY TOP CBT HEADER ─────────────────────────────────── */}
       <header
-        className={`shrink-0 z-40 px-3.5 sm:px-6 h-12 sm:h-14 border-b flex items-center justify-between backdrop-blur-2xl transition-colors ${
+        className={`h-14 shrink-0 border-b backdrop-blur-xl px-3 sm:px-5 flex items-center justify-between gap-2 z-30 ${
           paperMode
-            ? "bg-white/85 border-black/[0.08]"
-            : "bg-white/85 dark:bg-[#060813]/90 border-black/[0.08] dark:border-white/[0.08]"
+            ? "bg-white/95 border-zinc-200/90 text-zinc-900"
+            : "bg-[#0B0E1A]/95 border-white/[0.08] text-zinc-100"
         }`}
       >
-        {/* Left: Exit & Title */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
+            type="button"
             onClick={onExit}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
               paperMode
-                ? "bg-black/[0.04] text-zinc-700 hover:bg-black/[0.08]"
-                : "bg-black/[0.04] dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.08] dark:hover:bg-white/[0.1] hover:text-black dark:hover:text-white border border-black/[0.08] dark:border-white/[0.08]"
+                ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-200"
+                : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border-white/[0.1]"
             }`}
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Exit</span>
           </button>
 
-          <div className="hidden sm:block truncate">
-            <h1 className="text-xs font-bold text-zinc-700 dark:text-zinc-300 truncate max-w-[320px] md:max-w-md">
-              {examTitle || targetExam}
-            </h1>
-          </div>
+          <h1
+            title={examTitle || targetExam}
+            className={`text-xs sm:text-sm font-bold tracking-tight truncate min-w-0 ${
+              paperMode ? "text-zinc-900" : "text-white"
+            }`}
+          >
+            {examTitle || targetExam}
+          </h1>
         </div>
 
-        {/* Center: Question Counter Pill (Clickable to open jump drawer) */}
-        <button
-          onClick={() => {
-            triggerHaptic("light");
-            setShowPaletteDrawer(true);
-          }}
-          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-xs font-mono font-medium transition-all cursor-pointer shrink-0 ${
-            paperMode
-              ? "bg-black/[0.03] border-black/[0.08] text-zinc-800 hover:bg-black/[0.06]"
-              : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-zinc-800 dark:text-zinc-300 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-black dark:hover:text-white"
-          }`}
-          title="Click to jump to any question overview"
-        >
-          <Layers className="w-3 h-3 text-blue-500" />
-          <span>
-            {currentIndex + 1 + currentOffset} / {totalAvailableQuestions || totalQuestions}
-          </span>
-          <span className="hidden sm:inline text-[10px] opacity-60">
-            ({answeredCount} solved)
-          </span>
-          <span className="text-[10px] opacity-60">▾</span>
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
-        {/* Right: Controls & Complete Button */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Time Spent Pill */}
-          <div
-            className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-mono font-medium border ${
-              paperMode
-                ? "bg-black/[0.04] border-black/[0.08] text-zinc-800"
-                : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.06] dark:border-white/[0.08] text-zinc-700 dark:text-zinc-300"
-            }`}
-            title="Time spent on this question"
-          >
-            <Clock className="w-3 h-3 text-amber-500 shrink-0" />
-            <span>{formatTime(questionSeconds)}</span>
-          </div>
-
-          {/* Eye comfort toggle */}
           <button
+            type="button"
             onClick={togglePaperMode}
-            className={`p-1.5 rounded-full border transition-all cursor-pointer ${
+            title={paperMode ? "Switch to Dark Obsidian" : "Switch to Paper Canvas"}
+            className={`p-1.5 rounded-full border transition-all cursor-pointer shrink-0 ${
               paperMode
                 ? "bg-amber-100 text-amber-900 border-amber-300"
-                : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
+                : "bg-white/[0.06] text-amber-300 border-white/[0.1] hover:bg-white/[0.12]"
             }`}
-            title={paperMode ? "Paper Canvas Active" : "Paper Canvas (Eye Comfort)"}
           >
             {paperMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Language toggle (shown only when Hindi translation exists for this question) */}
-          {Boolean(activeQuestion?.text_hi) && (
+          {/* Vernacular Language Switcher Dropdown */}
+          <div ref={languageMenuRef} className="relative">
             <button
-              onClick={() => setLanguage(language === "en" ? "hi" : "en")}
-              className={`px-2 py-1 rounded-full text-[11px] sm:text-xs font-mono font-semibold border transition-all cursor-pointer ${
-                paperMode
-                  ? "bg-black/[0.04] text-zinc-800 border-black/[0.08]"
-                  : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
+              type="button"
+              onClick={() => setLanguageMenuOpen((v) => !v)}
+              title="Change Question & AI Explanation Language"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
+                language !== "en"
+                  ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/40 font-bold"
+                  : paperMode
+                  ? "bg-zinc-100 text-zinc-800 border-zinc-200 hover:bg-zinc-200"
+                  : "bg-white/[0.06] text-zinc-200 border-white/[0.1] hover:bg-white/[0.12]"
               }`}
             >
-              {language === "en" ? "EN" : "HI"}
+              <Languages className="w-3.5 h-3.5 shrink-0" />
+              <span>{langMeta.shortLabel}</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
+            </button>
+
+            {languageMenuOpen && (
+              <div
+                className={`absolute right-0 mt-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 backdrop-blur-2xl ${
+                  paperMode
+                    ? "bg-white border-zinc-200 text-zinc-900"
+                    : "bg-[#121420] border-white/[0.14] text-zinc-100"
+                }`}
+              >
+                <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Question, Solution & Voice Language
+                </div>
+                <div className="max-h-72 overflow-y-auto custom-scrollbar space-y-0.5">
+                  {VERNACULAR_LANGUAGES.map((item) => {
+                    const isSelectedLang = item.code === language;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic("light");
+                          setLanguage(item.code);
+                          setLanguageMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
+                          isSelectedLang
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold"
+                            : paperMode
+                            ? "hover:bg-zinc-100 text-zinc-800"
+                            : "hover:bg-white/[0.06] text-zinc-200"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{item.nativeName}</span>
+                          {item.nativeName !== item.englishName && (
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              ({item.englishName})
+                            </span>
+                          )}
+                        </span>
+                        {isSelectedLang && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div
+            className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded-full border font-mono text-xs sm:text-sm font-bold shrink-0 ${
+              paperMode
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+            }`}
+            title={`Total session time (${formatTimer(totalSeconds)}) • Question time: ${formatTimer(
+              questionSeconds
+            )}`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>{formatTimer(totalSeconds)}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsMobilePaletteOpen(true)}
+            className={`lg:hidden flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono font-bold border active:scale-95 transition-all cursor-pointer shrink-0 ${
+              paperMode
+                ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border-zinc-300"
+                : "bg-white/[0.08] hover:bg-white/[0.14] text-white border-white/[0.15]"
+            }`}
+            title="Open Question Palette"
+          >
+            <Grid3X3 className="w-3 h-3 text-emerald-500 shrink-0" />
+            <span>
+              {currentIndex + 1}/{questions.length}
+            </span>
+          </button>
+
+          {currentIndex < questions.length - 1 && (
+            <button
+              type="button"
+              onClick={handleCompleteClick}
+              className="px-3 sm:px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold text-[11px] sm:text-xs transition-all cursor-pointer active:scale-95 shrink-0 shadow-xs"
+            >
+              Finish
             </button>
           )}
-
-          {/* Complete Session Button: compact on mobile, full pill on desktop */}
-          <button
-            onClick={onSubmit}
-            className="inline-flex px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-[11px] sm:text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
-          >
-            Finish
-          </button>
         </div>
       </header>
 
-      {/* ── 1B. MARKS-STYLE HORIZONTAL QUICK QUESTION STRIP ─────────────── */}
-      {totalQuestions > 1 && (
+      {/* ── 1B. SECTION SWITCHER BAR ──────────────────────────────────────── */}
+      {practiceSections.length > 1 && (
         <div
-          ref={stripRef}
-          data-no-swipe="true"
-          className={`shrink-0 h-10 px-3.5 sm:px-6 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
+          className={`shrink-0 border-b px-3 sm:px-6 h-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
             paperMode
-              ? "bg-[#F2EFE8]/90 border-black/[0.06]"
-              : "bg-zinc-50/90 dark:bg-[#090b16]/95 border-black/[0.06] dark:border-white/[0.06]"
+              ? "bg-[#F8F6F0] border-zinc-200/90 text-zinc-800"
+              : "bg-[#090C17] border-white/[0.08] text-zinc-200"
           }`}
         >
-          {questions.map((q, idx) => {
-            const stat = telemetry[q.id];
-            const isCurrent = idx === currentIndex;
-            const isAnswered =
-              stat?.selectedOption !== null && stat?.selectedOption !== "";
-            const isCorrect = stat?.isCorrect;
-            const absoluteNum = idx + 1 + currentOffset;
-
+          <span
+            className={`hidden sm:inline text-[10px] font-mono uppercase tracking-wider font-bold mr-1 shrink-0 ${
+              paperMode ? "text-zinc-500" : "text-zinc-400"
+            }`}
+          >
+            Sections:
+          </span>
+          {practiceSections.map((sec) => {
+            const isActiveSec = activeSection?.key === sec.key;
+            const answeredInSec = questions
+              .slice(sec.startIndex, sec.endIndex + 1)
+              .filter(
+                (q) =>
+                  telemetry[q.id]?.selectedOption !== null &&
+                  telemetry[q.id]?.selectedOption !== ""
+              ).length;
             return (
               <button
-                key={q.id || idx}
+                key={sec.key}
                 type="button"
-                data-q-strip-idx={idx}
-                onClick={() => {
-                  triggerHaptic("light");
-                  onNavigate(idx);
-                }}
-                className={`h-7 min-w-[30px] px-2 rounded-lg font-mono text-[11px] font-semibold flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 border ${
-                  isCurrent
-                    ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border-zinc-900 dark:border-white font-bold shadow-xs ring-2 ring-emerald-500/35"
-                    : isAnswered
-                    ? isCorrect
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
-                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35"
-                    : "bg-white/80 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-black/[0.08] dark:border-white/[0.07] hover:text-zinc-900 dark:hover:text-white"
+                title={`${sec.name} (Q${sec.startIndex + 1}–Q${sec.endIndex + 1})`}
+                onClick={() => onNavigate(sec.startIndex)}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer shrink-0 ${
+                  isActiveSec
+                    ? paperMode
+                      ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
+                      : "bg-emerald-500 text-zinc-950 border-emerald-400 font-bold shadow-xs"
+                    : paperMode
+                    ? "bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200"
+                    : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08]"
                 }`}
               >
-                {absoluteNum}
+                <span>{sec.shortName}</span>
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                    isActiveSec
+                      ? paperMode
+                        ? "bg-white/20 text-white"
+                        : "bg-black/20 text-zinc-950"
+                      : paperMode
+                      ? "bg-zinc-100 text-zinc-500"
+                      : "bg-white/[0.06] text-zinc-400"
+                  }`}
+                >
+                  {answeredInSec}/{sec.count}
+                </span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* ── 2. SCROLLABLE READING CANVAS (FINGER-TRACKING SWIPE PAGER) ──── */}
-      <main
-        onTouchStart={handleQuestionTouchStart}
-        onTouchMove={handleQuestionTouchMove}
-        onTouchEnd={handleQuestionTouchEnd}
-        className="flex-1 overflow-y-auto overscroll-y-contain touch-pan-y overflow-x-hidden"
-      >
-        <div className="max-w-3xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 min-h-full flex flex-col justify-between">
-          <motion.div style={{ x: dragX }}>
-            <motion.div
-              key={activeQuestion.id || currentIndex}
-              initial={{
-                opacity: 0.72,
-                x: slideDir === "next" ? 28 : slideDir === "prev" ? -28 : 0,
-              }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
-              className="space-y-4 sm:space-y-6"
-            >
-          
-          {/* ── 1. CLEAN SINGLE-LINE METADATA ROW (ZERO REDUNDANCY) ───────── */}
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
-              <span className="font-mono font-bold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 shrink-0">
+      {/* ── 2. TWO-COLUMN MOCK TEST BODY ──────────────────────────────────── */}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        <div
+          className={`flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative ${
+            paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
+          }`}
+        >
+          {/* Question Sub-Header (Clean Single Row) */}
+          <div
+            className={`px-3.5 sm:px-8 py-2.5 border-b shrink-0 flex items-center justify-between gap-2 ${
+              paperMode
+                ? "bg-[#FAF8F3] border-zinc-200/80 text-zinc-900"
+                : "bg-[#0C0F1C] border-white/[0.07] text-zinc-100"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+              <span
+                className={`text-sm sm:text-base font-black font-mono shrink-0 ${
+                  paperMode ? "text-zinc-950" : "text-white"
+                }`}
+              >
                 Q{currentIndex + 1 + currentOffset}
               </span>
 
-              {/* Year & Shift Pill */}
-              {activeQuestion.year && (() => {
-                const shiftText =
-                  activeQuestion.shift && activeQuestion.shift !== "null"
-                    ? cleanShiftLabel(activeQuestion.shift, activeQuestion.year)
-                    : "";
-                const fullLabel = `${activeQuestion.year}${shiftText ? ` • ${shiftText}` : ""}`;
-                return (
-                  <span
-                    title={fullLabel}
-                    className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-bold border transition-colors shadow-xs min-w-0 max-w-[180px] sm:max-w-[320px] ${
-                      paperMode
-                        ? "bg-amber-100/90 text-amber-950 border-amber-300"
-                        : "bg-amber-100/80 text-amber-950 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
-                    }`}
-                  >
-                    <Calendar className="w-3 h-3 text-amber-800 dark:text-amber-400 shrink-0" />
-                    <span className="truncate">{fullLabel}</span>
-                  </span>
-                );
-              })()}
-
-              {/* Chapter Pill (hidden on narrow mobile to keep reading top ultra-clean) */}
-              {(activeQuestion.chapter?.name || activeQuestion.chapter) && (
+              {(typeof activeQuestion.chapter === "object"
+                ? activeQuestion.chapter?.name
+                : activeQuestion.chapter) && (
                 <span
-                  className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-colors truncate max-w-[260px] sm:max-w-none shadow-xs ${
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border truncate max-w-[160px] sm:max-w-xs ${
                     paperMode
-                      ? "bg-indigo-100/90 text-indigo-950 border-indigo-300"
-                      : "bg-indigo-100/80 text-indigo-950 border-indigo-300/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
+                      ? "bg-zinc-100 text-zinc-700 border-zinc-200"
+                      : "bg-white/[0.05] text-zinc-300 border-white/[0.08]"
                   }`}
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-indigo-800 dark:text-indigo-400 shrink-0" />
                   <span className="truncate">
-                    {activeQuestion.chapter?.name || activeQuestion.chapter}
+                    {typeof activeQuestion.chapter === "object"
+                      ? activeQuestion.chapter?.name
+                      : activeQuestion.chapter}
                   </span>
+                </span>
+              )}
+
+              {activeQuestion.year && (
+                <span
+                  title={`${activeQuestion.year}${
+                    cleanedActiveShift ? ` • ${cleanedActiveShift}` : ""
+                  }`}
+                  className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold border truncate max-w-[180px] ${
+                    paperMode
+                      ? "bg-amber-50 text-amber-900 border-amber-200"
+                      : "bg-amber-500/10 text-amber-300 border-amber-500/25"
+                  }`}
+                >
+                  {activeQuestion.year}
+                </span>
+              )}
+
+              {isTranslatingActiveQuestion && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-500 shrink-0">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>{langMeta.nativeName}...</span>
                 </span>
               )}
             </div>
 
-            {/* Quick Actions (Bookmark, Report, Share) */}
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isDesktopPaletteCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setIsDesktopPaletteCollapsed(false)}
+                  className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/35 hover:bg-emerald-500/25 transition-all cursor-pointer shrink-0"
+                  title="Open Questions & Statistics Board"
+                >
+                  <PanelRightOpen className="w-3 h-3 shrink-0" />
+                  <span>
+                    Stats ({currentIndex + 1}/{questions.length})
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={async () => {
+                onClick={() => {
                   triggerHaptic("light");
-                  const shareText = `${examTitle || targetExam} — Q${currentIndex + 1 + currentOffset}\n\n${(activeQuestion.text || "").slice(0, 280)}\n\nPractice on PrepPlatform: ${typeof window !== "undefined" ? window.location.href : ""}`;
-                  try {
-                    if (typeof navigator !== "undefined" && navigator.share) {
-                      await navigator.share({ title: `${targetExam} Question`, text: shareText });
-                    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
-                      await navigator.clipboard.writeText(shareText);
-                      setShareCopied(true);
-                      setTimeout(() => setShareCopied(false), 1800);
-                    }
-                  } catch {}
+                  if (!drillExplanations[activeQuestion.id]) {
+                    toggleDrillExplanation(activeQuestion.id);
+                  }
+                  handleGenerateVernacularSolution(activeQuestion.id, false);
                 }}
-                aria-label="Share question"
-                title="Share question"
-                className="p-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 transition-all cursor-pointer"
+                title={`Open AI Explanation in ${langMeta.nativeName}`}
               >
-                {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
+                <Sparkles className="w-3 h-3" />
+                <span>AI Explain ({langMeta.shortLabel})</span>
               </button>
+
               <BookmarkButton questionId={activeQuestion.id} variant="compact" />
               <ReportQuestionModal
                 questionId={activeQuestion.id}
@@ -828,628 +1316,859 @@ export default function ApplePracticeWorkspace({
             </div>
           </div>
 
-          {/* Reading Comprehension Passage */}
-          {(activeQuestion.passage || activeQuestion.passage_hi) && (
-            <div
-              className={`p-5 rounded-2xl border ${
-                paperMode
-                  ? "bg-amber-50/70 border-amber-200/80 text-zinc-800"
-                  : "bg-white/[0.02] border-white/[0.08] text-zinc-200"
-              }`}
-            >
-              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block mb-2">
-                Reading Comprehension Passage
-              </span>
-              <div className="text-[15px] italic leading-relaxed whitespace-pre-wrap">
-                <MathText
-                  content={
-                    language === "hi" && activeQuestion.passage_hi
-                      ? activeQuestion.passage_hi
-                      : activeQuestion.passage || ""
-                  }
-                  imageUrls={[]}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Question Text (Refined for optical readability with MathText) */}
-          <div className="text-[16px] sm:text-[17.5px] leading-[1.65] font-normal text-zinc-900 dark:text-zinc-100">
-            <MathText
-              content={
-                language === "hi" && activeQuestion.text_hi
-                  ? activeQuestion.text_hi
-                  : activeQuestion.text
-              }
-              imageUrls={activeQuestion.imageUrls}
-              className="text-zinc-900 dark:text-zinc-100"
-            />
-          </div>
-
-          {/* Attached Diagrams */}
-          {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
-            <div className="my-4 max-w-xl flex flex-col gap-4">
-              {(Array.from(new Set(activeQuestion.imageUrls || [])) as string[])
-                .filter((u) => typeof u === "string" && u.trim() !== "" && !/^\/(?:static\/)?diagrams\//i.test(u.trim()))
-                .map((url: string, idx: number) => {
-                  const text =
-                    language === "hi" && activeQuestion.text_hi
-                      ? activeQuestion.text_hi
-                      : activeQuestion.text;
-                  const inlineCount = (text ? text.match(/\[IMAGE_\d+\]/g) || [] : []).length;
-                  if (idx < inlineCount || (text && (text.includes(`[IMAGE_${idx + 1}]`) || text.includes(url)))) {
-                    return null;
-                  }
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic("light");
-                        setZoomImageUrl(url);
-                      }}
-                      className="relative group rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-black/20 cursor-zoom-in text-left"
-                    >
-                      <img
-                        src={url}
-                        alt={`Diagram ${idx + 1}`}
-                        onError={(e) => {
-                          const btn = e.currentTarget.closest("button");
-                          if (btn) (btn as HTMLElement).style.display = "none";
-                        }}
-                        className="w-full h-auto"
-                      />
-                      <span className="absolute bottom-2 right-2 px-2 py-1 rounded-full bg-black/70 text-white text-[10px] font-mono inline-flex items-center gap-1 backdrop-blur-xs">
-                        <Maximize2 className="w-3 h-3" />
-                        <span>Tap to Zoom</span>
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
-          )}
-
-          {/* Options / Answer Input */}
-          {activeQuestion.type === "SUBJECTIVE" || (!options.length && activeQuestion.type !== "NUMERICAL") ? (
-            <div className="space-y-4 pt-1">
-              {isBoardExamActive && (
-                <BoardSubjectiveWorkspace
-                  questionId={activeQuestion.id}
-                  questionNumber={currentIndex + 1}
-                  examTitle={examTitle || targetExam}
-                  marks={Number(activeQuestion.marks ?? 3)}
-                  correctAnswerText={activeQuestion.correctAnswer}
-                  savedAnswer={activeStats.selectedOption || null}
-                  onAnswerChange={(payload) => onSelectOption(payload)}
-                  sessionToken={sessionToken}
-                />
-              )}
-
-              {/* MARKS-style Inline Subjective Answer & Marking Scheme Self-Check */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <AppleButton
-                    type="button"
-                    variant={subjectiveRevealed[activeQuestion.id] ? "secondary" : "primary"}
-                    size="md"
-                    icon={
-                      subjectiveRevealed[activeQuestion.id] ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )
-                    }
-                    onClick={() => {
-                      triggerHaptic("light");
-                      setSubjectiveRevealed((prev) => ({
-                        ...prev,
-                        [activeQuestion.id]: !prev[activeQuestion.id],
-                      }));
-                    }}
-                  >
-                    {subjectiveRevealed[activeQuestion.id]
-                      ? "Hide Official Answer"
-                      : "Show Official Answer"}
-                  </AppleButton>
-
-                  <AppleButton
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    icon={<BookOpen className="w-3.5 h-3.5" />}
-                    onClick={() => {
-                      triggerHaptic("light");
-                      handleRevealSolution(activeQuestion.id);
-                    }}
-                  >
-                    Step-by-Step Solution →
-                  </AppleButton>
-                </div>
-
-                {subjectiveRevealed[activeQuestion.id] && (
-                  <AppleCard
-                    variant={paperMode ? "default" : "selected"}
-                    padding="md"
-                    className={
-                      paperMode
-                        ? "bg-emerald-50/75 border-emerald-300/80 text-zinc-900"
-                        : "border-emerald-500/35"
-                    }
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-emerald-500/20">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Official Answer & Marking Key</span>
-                      </span>
-                    </div>
-                    <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100 space-y-3">
-                      {(() => {
-                        const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
-                        if (!subj.isStructured) {
-                          return <MathText content={activeQuestion.correctAnswer || "Refer to step-by-step solution."} />;
-                        }
-                        return (
-                          <>
-                            {subj.modelAnswer && (
-                              <div className="space-y-1">
-                                <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
-                                  Topper Model Answer
-                                </div>
-                                <MathText content={subj.modelAnswer} />
-                              </div>
-                            )}
-                            {subj.valuePoints.length > 0 && (
-                              <div className="space-y-1.5 pt-2 border-t border-emerald-500/15">
-                                <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
-                                  Marking Scheme Value Points
-                                </div>
-                                <ul className="space-y-1.5 list-disc pl-5 text-[14px]">
-                                  {subj.valuePoints.map((pt, idx) => (
-                                    <li key={idx}>
-                                      <MathText content={pt} />
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                  </AppleCard>
-                )}
-              </div>
-            </div>
-          ) : activeQuestion.type === "NUMERICAL" ? (
-            <div className="max-w-md w-full mt-5 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <span className="font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-                  ENTER NUMERICAL ANSWER
-                </span>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Integer or Decimal
-                </span>
-              </div>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className={`w-full rounded-2xl p-4 sm:p-5 text-xl sm:text-2xl font-mono font-bold outline-none border-2 transition-all shadow-xs ${
-                    activeStats.selectedOption !== null && activeStats.selectedOption !== ""
-                      ? activeStats.isCorrect
-                        ? "bg-emerald-50/80 border-emerald-500 text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-100 dark:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15"
-                        : "bg-rose-50/80 border-rose-400 text-rose-950 dark:bg-rose-950/20 dark:text-rose-100 dark:border-rose-500 focus:ring-4 focus:ring-rose-500/15"
-                      : paperMode
-                      ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15"
-                      : "bg-amber-50/20 dark:bg-[#0c0d15] border-amber-300/80 dark:border-amber-400/50 text-zinc-950 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-4 focus:ring-amber-400/15"
-                  }`}
-                  placeholder="Type your answer (e.g. 5)"
-                  value={activeStats.selectedOption || ""}
-                  onChange={(e) => onSelectOption(e.target.value)}
-                />
-                {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
-                  <button
-                    type="button"
-                    onClick={onClearResponse}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white px-2.5 py-1 rounded-lg bg-zinc-200/80 dark:bg-white/10 hover:bg-zinc-300 dark:hover:bg-white/20 transition-all cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-              <p className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400 leading-tight">
-                Official NTA numerical format: Enter the exact integer or decimal value without units.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3 pt-2">
-              {options.map((opt, i) => {
-                if (!opt) return null;
-                const isSelected = activeStats.selectedOption === opt;
-                const hasAnswered = activeStats.selectedOption !== null && activeStats.selectedOption !== "";
-                const isOptionCorrect = activeStats.isCorrect && isSelected;
-                const isOptionWrong = !activeStats.isCorrect && isSelected;
-                
-                const officialKeyMeta = normalizeOfficialKey(activeQuestion.correctAnswer, options);
-                const letter = ["A", "B", "C", "D", "E"][i] || String(i + 1);
-
-                // When answered and incorrect, immediately highlight the official correct option in green!
-                const isOfficialAnswer =
-                  hasAnswered &&
-                  !activeStats.isCorrect &&
-                  (officialKeyMeta.index === i ||
-                    officialKeyMeta.letter === letter ||
-                    evaluateAnswerCorrectness(activeQuestion, opt) ||
-                    evaluateAnswerCorrectness(activeQuestion, letter));
-
-                let displayOpt = opt;
-                if (language === "hi") {
-                  if (i === 0 && activeQuestion.optA_hi) displayOpt = activeQuestion.optA_hi;
-                  if (i === 1 && activeQuestion.optB_hi) displayOpt = activeQuestion.optB_hi;
-                  if (i === 2 && activeQuestion.optC_hi) displayOpt = activeQuestion.optC_hi;
-                  if (i === 3 && activeQuestion.optD_hi) displayOpt = activeQuestion.optD_hi;
-                  if (i === 4 && activeQuestion.optE_hi) displayOpt = activeQuestion.optE_hi;
-                }
-
-                return (
+          {/* Scrollable Question Body */}
+          <div
+            onTouchStart={handleQuestionTouchStart}
+            onTouchMove={handleQuestionTouchMove}
+            onTouchEnd={handleQuestionTouchEnd}
+            className={`flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 lg:px-10 pb-24 custom-scrollbar transition-colors ${
+              paperMode ? "bg-[#F4F1EA]" : "bg-[#060813]"
+            }`}
+          >
+            <motion.div style={{ x: dragX }}>
+              <motion.div
+                key={activeQuestion.id || currentIndex}
+                initial={{
+                  opacity: 0.78,
+                  y: 8,
+                }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
+                className={`max-w-4xl mx-auto rounded-3xl p-4 sm:p-8 transition-all ${
+                  paperMode
+                    ? "bg-white border border-zinc-200/90 shadow-sm text-zinc-900"
+                    : "bg-[#12131A] border border-white/[0.08] text-zinc-100 shadow-xl"
+                }`}
+              >
+                {displayPassage && (
                   <div
-                    key={i}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onSelectOption(opt);
-                      }
-                    }}
-                    onClick={() => {
-                      onSelectOption(opt);
-                    }}
-                    className={`
-                      flex items-center p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[56px] group active:scale-[0.98] ui-chrome
-                      ${
-                        isOptionCorrect
-                          ? "bg-emerald-500/15 border-emerald-500 text-zinc-900 dark:text-white font-medium shadow-xs"
-                          : isOptionWrong
-                          ? "bg-rose-500/15 border-rose-500 text-zinc-900 dark:text-white shadow-xs"
-                          : isOfficialAnswer
-                          ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-200"
-                          : isSelected
-                          ? "bg-blue-500/10 dark:bg-blue-500/15 border-blue-500 dark:border-blue-400 text-zinc-950 dark:text-white font-semibold shadow-xs"
-                          : paperMode
-                          ? "bg-white border-black/[0.08] hover:border-black/[0.16] text-zinc-800"
-                          : "bg-white dark:bg-[#0c0d15] border-zinc-200/90 dark:border-white/[0.08] hover:border-zinc-300 dark:hover:border-white/[0.16] text-zinc-900 dark:text-zinc-100 shadow-2xs"
-                      }
-                    `}
+                    className={`mb-5 p-4 sm:p-5 rounded-2xl border shadow-inner ${
+                      paperMode
+                        ? "bg-amber-50/80 border-amber-200/80 text-zinc-800"
+                        : "bg-blue-500/5 border-blue-500/20 text-zinc-200"
+                    }`}
                   >
-                    {/* Key Pill (Circular Radio Style) */}
                     <div
-                      className={`w-7 sm:w-8 h-7 sm:h-8 rounded-full flex items-center justify-center font-mono text-xs sm:text-sm font-bold mr-3.5 shrink-0 border transition-all ${
-                        isOptionCorrect
-                          ? "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-xs"
-                          : isOptionWrong
-                          ? "bg-rose-500 border-rose-400 text-white font-extrabold shadow-xs"
-                          : isOfficialAnswer
-                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-700 dark:text-emerald-300 font-extrabold"
-                          : isSelected
-                          ? "bg-blue-600 text-white dark:bg-blue-500 dark:text-white border-blue-500 font-extrabold shadow-xs"
-                          : paperMode
-                          ? "bg-zinc-100 border-zinc-200 text-zinc-900 group-hover:text-black font-bold"
-                          : "bg-zinc-100 dark:bg-white/[0.06] border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-300 group-hover:text-black dark:group-hover:text-white font-bold"
+                      className={`text-[10px] font-mono font-bold uppercase mb-2 tracking-wider ${
+                        paperMode ? "text-amber-800" : "text-blue-400"
                       }`}
                     >
-                      {letter}
+                      Reading Comprehension Passage
                     </div>
-
-                    {/* Option Text */}
-                    <div className="flex-1 text-[15px] sm:text-[16px] leading-relaxed font-normal text-zinc-900 dark:text-zinc-100 text-left">
+                    <div className="text-[14px] sm:text-[15px] italic leading-relaxed whitespace-pre-wrap">
                       <MathText
-                        content={
-                          displayOpt &&
-                          (displayOpt.includes("\\") ||
-                            displayOpt.includes("^") ||
-                            displayOpt.includes("_")) &&
-                          !displayOpt.includes("$") &&
-                          !displayOpt.includes("![")
-                            ? `$${displayOpt.trim()}$`
-                            : (displayOpt || "").replace(/\$\$/g, "$")
-                        }
-                        className="option-math text-left text-zinc-900 dark:text-zinc-100"
+                        content={displayPassage}
+                        imageUrls={[]}
+                        className={paperMode ? "text-zinc-800" : "text-zinc-200"}
                       />
                     </div>
+                  </div>
+                )}
 
-                    {/* Feedback Icon */}
-                    {isOptionCorrect && (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 ml-2" />
+                <div>
+                  <MathText
+                    content={displayQuestionText}
+                    imageUrls={activeQuestion.imageUrls}
+                    className={`text-[15.5px] sm:text-[17.5px] mb-5 leading-relaxed max-w-4xl ${
+                      paperMode ? "text-zinc-900 font-medium" : "text-zinc-100 font-normal"
+                    }`}
+                  />
+                </div>
+
+                {activeQuestion.imageUrls && activeQuestion.imageUrls.length > 0 && (
+                  <div className="mb-6 max-w-2xl flex flex-col gap-4">
+                    {(Array.from(new Set(activeQuestion.imageUrls || [])) as string[])
+                      .filter(
+                        (u) =>
+                          typeof u === "string" &&
+                          u.trim() !== "" &&
+                          !/^\/(?:static\/)?diagrams\//i.test(u.trim())
+                      )
+                      .map((url: string, idx: number) => {
+                        if (
+                          displayQuestionText &&
+                          (displayQuestionText.includes(`[IMAGE_${idx + 1}]`) ||
+                            displayQuestionText.includes(url))
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic("light");
+                              setZoomImageUrl(url);
+                            }}
+                            className={`relative group rounded-2xl overflow-hidden border bg-white p-2 cursor-zoom-in text-left ${
+                              paperMode ? "border-zinc-200" : "border-white/[0.08]"
+                            }`}
+                          >
+                            <img
+                              src={url}
+                              alt={`Question Diagram ${idx + 1}`}
+                              onError={(e) => {
+                                const btn = e.currentTarget.closest("button");
+                                if (btn) (btn as HTMLElement).style.display = "none";
+                              }}
+                              className="w-full h-auto rounded-xl"
+                            />
+                            <span className="absolute bottom-3 right-3 px-2 py-1 rounded-full bg-black/70 text-white text-[10px] font-mono inline-flex items-center gap-1 backdrop-blur-xs">
+                              <Maximize2 className="w-3 h-3" />
+                              <span>Tap to Zoom</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+
+                {activeQuestion.type === "SUBJECTIVE" ||
+                (!options.length && activeQuestion.type !== "NUMERICAL") ? (
+                  <div className="space-y-4 pt-1">
+                    {isBoardExamActive && (
+                      <BoardSubjectiveWorkspace
+                        questionId={activeQuestion.id}
+                        questionNumber={currentIndex + 1}
+                        examTitle={examTitle || targetExam}
+                        marks={Number(activeQuestion.marks ?? 3)}
+                        correctAnswerText={activeQuestion.correctAnswer}
+                        savedAnswer={activeStats.selectedOption || null}
+                        onAnswerChange={(payload) => onSelectOption(payload)}
+                        sessionToken={sessionToken}
+                      />
                     )}
-                    {isOptionWrong && (
-                      <XCircle className="w-5 h-5 text-rose-400 shrink-0 ml-2" />
-                    )}
-                    {isOfficialAnswer && (
-                      <span className="text-[11px] font-mono text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 shrink-0 ml-2 font-bold shadow-2xs">
-                        Correct Answer
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AppleButton
+                        type="button"
+                        variant={subjectiveRevealed[activeQuestion.id] ? "secondary" : "primary"}
+                        size="md"
+                        icon={
+                          subjectiveRevealed[activeQuestion.id] ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )
+                        }
+                        onClick={() => {
+                          triggerHaptic("light");
+                          setSubjectiveRevealed((prev) => ({
+                            ...prev,
+                            [activeQuestion.id]: !prev[activeQuestion.id],
+                          }));
+                        }}
+                      >
+                        {subjectiveRevealed[activeQuestion.id]
+                          ? "Hide Official Answer"
+                          : "Show Official Answer"}
+                      </AppleButton>
+                      <AppleButton
+                        type="button"
+                        variant="emerald"
+                        size="md"
+                        icon={<BookOpen className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          triggerHaptic("light");
+                          if (!drillExplanations[activeQuestion.id]) {
+                            toggleDrillExplanation(activeQuestion.id);
+                          }
+                        }}
+                      >
+                        {`Solution in ${langMeta.nativeName} →`}
+                      </AppleButton>
+                    </div>
+                    {subjectiveRevealed[activeQuestion.id] && (
+                      <AppleCard
+                        variant={paperMode ? "default" : "selected"}
+                        padding="md"
+                        className={
+                          paperMode
+                            ? "bg-emerald-50/75 border-emerald-300/80 text-zinc-900"
+                            : "border-emerald-500/35"
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-emerald-500/20">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>Official Answer & Marking Key</span>
+                          </span>
+                        </div>
+                        <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100 space-y-3">
+                          {(() => {
+                            const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
+                            if (!subj.isStructured) {
+                              return (
+                                <MathText
+                                  content={
+                                    activeQuestion.correctAnswer || "Refer to step-by-step solution."
+                                  }
+                                />
+                              );
+                            }
+                            return (
+                              <>
+                                {subj.modelAnswer && (
+                                  <div className="space-y-1">
+                                    <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
+                                      Topper Model Answer
+                                    </div>
+                                    <MathText content={subj.modelAnswer} />
+                                  </div>
+                                )}
+                                {subj.valuePoints.length > 0 && (
+                                  <div className="space-y-1.5 pt-2 border-t border-emerald-500/15">
+                                    <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
+                                      Marking Scheme Value Points
+                                    </div>
+                                    <ul className="space-y-1.5 list-disc pl-5 text-[14px]">
+                                      {subj.valuePoints.map((pt, idx) => (
+                                        <li key={idx}>
+                                          <MathText content={pt} />
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </AppleCard>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                ) : activeQuestion.type === "NUMERICAL" ? (
+                  <div className="max-w-[220px] mt-3 space-y-1.5">
+                    <label
+                      className={`block text-[11px] font-mono uppercase tracking-wider font-semibold ${
+                        paperMode ? "text-zinc-700" : "text-zinc-300"
+                      }`}
+                    >
+                      Enter Numerical Value
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className={`w-full rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono font-bold outline-none border transition-all shadow-2xs ${
+                        activeStats.selectedOption !== null && activeStats.selectedOption !== ""
+                          ? activeStats.isCorrect
+                            ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200"
+                            : "border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-200"
+                          : paperMode
+                          ? "bg-amber-50/70 border-amber-300 text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
+                          : "bg-[#0B0D16] border-white/[0.16] text-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 placeholder:text-zinc-500"
+                      }`}
+                      placeholder="e.g. 18, 0.5"
+                      value={activeStats.selectedOption || ""}
+                      onChange={(e) => onSelectOption(e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 sm:space-y-3 max-w-4xl">
+                    {options.map((opt, i) => {
+                      if (!opt) return null;
+                      const isSelected = activeStats.selectedOption === opt;
+                      const hasAnswered =
+                        activeStats.selectedOption !== null && activeStats.selectedOption !== "";
+                      const isOptionCorrect = activeStats.isCorrect && isSelected;
+                      const isOptionWrong = !activeStats.isCorrect && isSelected;
 
-          {/* ── 3. COMPACT INSTANT FEEDBACK BAR (ZERO LAYOUT SHIFT) ───────── */}
-          {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
-            <div className="mt-4 p-3 px-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.08] space-y-2.5 font-sans shadow-2xs">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                  {activeStats.isCorrect ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Correct
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 shrink-0">
-                      <XCircle className="w-3.5 h-3.5 text-rose-500" /> Incorrect
-                    </span>
-                  )}
-                  <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                  <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">
-                    Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{getOfficialKeyDisplay(activeQuestion, options).label}</strong>
-                  </span>
-                  {(() => {
-                    const ideal = activeQuestion.idealTime || 60;
-                    const spent = activeStats.timeSpent || questionSeconds;
-                    const fast = spent <= ideal;
-                    return (
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
-                          fast
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
-                        }`}
+                      const officialKeyMeta = normalizeOfficialKey(
+                        activeQuestion.correctAnswer,
+                        options
+                      );
+                      const isNumericKey =
+                        activeQuestion.correctAnswer &&
+                        ["1", "2", "3", "4", "5"].includes(
+                          String(activeQuestion.correctAnswer).trim()
+                        );
+                      const letter = isNumericKey
+                        ? String(i + 1)
+                        : ["A", "B", "C", "D", "E"][i] || String(i + 1);
+
+                      const isOfficialAnswer =
+                        hasAnswered &&
+                        !activeStats.isCorrect &&
+                        (officialKeyMeta.index === i ||
+                          officialKeyMeta.letter === letter ||
+                          evaluateAnswerCorrectness(activeQuestion, opt) ||
+                          evaluateAnswerCorrectness(activeQuestion, letter));
+
+                      const displayOpt = getDisplayOption(i, opt);
+
+                      return (
+                        <div
+                          key={i}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onSelectOption(opt);
+                            }
+                          }}
+                          onClick={() => onSelectOption(opt)}
+                          className={`flex items-center p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all duration-100 min-h-[50px] active:scale-[0.98] ui-chrome ${
+                            isOptionCorrect
+                              ? paperMode
+                                ? "border-emerald-500 bg-emerald-50 text-emerald-950 font-bold ring-2 ring-emerald-500/35 shadow-sm"
+                                : "border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40 text-white shadow-lg font-medium"
+                              : isOptionWrong
+                              ? paperMode
+                                ? "border-rose-500 bg-rose-50 text-rose-950 font-bold ring-2 ring-rose-500/30"
+                                : "border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40 text-white"
+                              : isOfficialAnswer
+                              ? paperMode
+                                ? "border-emerald-500/60 bg-emerald-50/60 text-emerald-900"
+                                : "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
+                              : isSelected
+                              ? paperMode
+                                ? "border-emerald-500 bg-emerald-50 text-emerald-950 font-bold"
+                                : "border-emerald-500/60 bg-emerald-500/15 text-white font-medium"
+                              : paperMode
+                              ? "border-zinc-200 bg-zinc-50/70 hover:bg-white hover:border-zinc-300 text-zinc-900"
+                              : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/[0.16] text-zinc-200"
+                          }`}
+                        >
+                          <div
+                            className={`shrink-0 w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl font-bold font-mono text-xs sm:text-sm mr-3 sm:mr-3.5 border transition-colors ${
+                              isOptionCorrect || isOfficialAnswer
+                                ? "bg-emerald-500 border-emerald-400 text-black font-extrabold shadow-sm"
+                                : isOptionWrong
+                                ? "bg-rose-500 border-rose-400 text-white font-extrabold shadow-sm"
+                                : paperMode
+                                ? "bg-zinc-200/80 border-zinc-300 text-zinc-800"
+                                : "bg-white/[0.06] border-white/[0.1] text-zinc-300"
+                            }`}
+                          >
+                            {letter}
+                          </div>
+
+                          <div className="flex-1 text-left min-w-0">
+                            <MathText
+                              content={
+                                displayOpt &&
+                                (displayOpt.includes("\\") ||
+                                  displayOpt.includes("^") ||
+                                  displayOpt.includes("_")) &&
+                                !displayOpt.includes("$") &&
+                                !displayOpt.includes("![") &&
+                                !displayOpt.includes("<img")
+                                  ? `$${displayOpt.trim()}$`
+                                  : (displayOpt || "").replace(/\$\$/g, "$")
+                              }
+                              className={`option-math text-left text-[14.5px] sm:text-[16px] leading-snug ${
+                                paperMode ? "text-zinc-900" : "text-zinc-100"
+                              }`}
+                            />
+                          </div>
+
+                          {isOptionCorrect && (
+                            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 ml-2" />
+                          )}
+                          {isOptionWrong && (
+                            <XCircle className="w-5 h-5 text-rose-500 shrink-0 ml-2" />
+                          )}
+                          {isOfficialAnswer && (
+                            <span className="text-[11px] font-mono text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/30 shrink-0 ml-2 font-bold">
+                              Correct Key
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Practice Instant Feedback Banner */}
+                {activeStats.selectedOption !== null && activeStats.selectedOption !== "" && (
+                  <div
+                    className={`mt-6 p-4 sm:p-5 rounded-2xl border animate-in fade-in slide-in-from-top-2 duration-200 space-y-3 ${
+                      activeStats.isCorrect
+                        ? paperMode
+                          ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                          : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                        : paperMode
+                        ? "bg-rose-50 border-rose-300 text-rose-900"
+                        : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm sm:text-base font-bold">
+                          {activeStats.isCorrect ? "✓ Correct Answer!" : "✗ Incorrect Answer"}
+                        </span>
+                        <span
+                          className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
+                            paperMode
+                              ? "bg-white text-zinc-900 border-zinc-300"
+                              : "bg-black/40 text-white border-white/10"
+                          }`}
+                        >
+                          Official Key: {getOfficialKeyDisplay(activeQuestion, options).label}
+                        </span>
+                      </div>
+
+                      <AppleButton
+                        type="button"
+                        variant="emerald"
+                        size="sm"
+                        icon={<Sparkles className="w-3.5 h-3.5" />}
+                        onClick={() => {
+                          triggerHaptic("light");
+                          if (!drillExplanations[activeQuestion.id]) {
+                            toggleDrillExplanation(activeQuestion.id);
+                          }
+                          handleGenerateVernacularSolution(activeQuestion.id, false);
+                        }}
                       >
-                        {fast ? "⚡" : "⏱"} {spent}s / {ideal}s
-                      </span>
-                    );
-                  })()}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                        {`Solution (${langMeta.nativeName})`}
+                      </AppleButton>
+                    </div>
+
+                    {activeStats.isCorrect === false && (
+                      <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono uppercase tracking-wider opacity-80 mr-1">
+                          Tag mistake:
+                        </span>
+                        {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
+                          const active = mistakeTags[activeQuestion.id] === tag;
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
+                              className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
+                                active
+                                  ? "bg-rose-500 text-white border-rose-500 font-semibold"
+                                  : paperMode
+                                  ? "bg-white text-zinc-700 border-zinc-300"
+                                  : "bg-white/[0.04] text-zinc-200 border-white/[0.1]"
+                              }`}
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Vernacular AI Explanation & Solution Card */}
+                {drillExplanations[activeQuestion.id] && (
+                  <div className="mt-5">
+                    <UnifiedSolutionView
+                      explanation={activeSolutionObj}
+                      officialKey={getOfficialKeyDisplay(activeQuestion, options)}
+                      isCorrect={
+                        activeStats.selectedOption !== null && activeStats.selectedOption !== ""
+                          ? activeStats.isCorrect
+                          : null
+                      }
+                      isHealing={Boolean(healingLoading[activeExpKey])}
+                      onRegenerate={() => handleGenerateVernacularSolution(activeQuestion.id, true)}
+                      onToggleHide={() => toggleDrillExplanation(activeQuestion.id)}
+                      showQuestionStatus={
+                        activeStats.selectedOption !== null && activeStats.selectedOption !== ""
+                      }
+                      languageLabel={langMeta.nativeName}
+                    />
+                  </div>
+                )}
+              </motion.div>
+            </motion.div>
+          </div>
+
+          {/* Floating Realtime Voice Mic near Question */}
+          <RealtimeVoiceMic
+            key={`${activeQuestion.id}::${language}`}
+            question={{
+              id: activeQuestion.id,
+              text: displayQuestionText,
+              correctAnswer: activeQuestion.correctAnswer,
+              year: activeQuestion.year,
+              chapter: activeQuestion.chapter,
+              subject: activeQuestion.subject,
+            }}
+            options={options.map((o, idx) => getDisplayOption(idx, o))}
+            selectedOption={activeStats.selectedOption}
+            examTitle={examTitle || targetExam}
+            language={language}
+            paperMode={paperMode}
+            userId={activeUserId}
+            sidebarCollapsed={isDesktopPaletteCollapsed}
+          />
+
+          {/* Single-Row Mock-Parity CBT Action Footer */}
+          <footer
+            className={`shrink-0 border-t px-3 sm:px-6 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-xl ${
+              paperMode
+                ? "bg-white/95 border-zinc-200/90 text-zinc-900"
+                : "bg-[#0B0E1A]/95 border-white/[0.08] text-zinc-100"
+            }`}
+          >
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  disabled={currentIndex === 0}
+                  onClick={() => onNavigate(currentIndex - 1)}
+                  className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed ${
+                    paperMode
+                      ? "bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300"
+                      : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border-white/[0.12]"
+                  }`}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xs:inline sm:inline">Prev</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClearResponse}
+                  disabled={!activeStats.selectedOption}
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    paperMode
+                      ? "bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border-zinc-300"
+                      : "bg-white/[0.04] hover:bg-white/[0.1] text-zinc-300 border-white/[0.1]"
+                  }`}
+                >
+                  Clear
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleHint(activeQuestion.id)}
+                  className={`px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${
+                    hintsOpen[activeQuestion.id]
+                      ? "bg-amber-400 text-zinc-950 border-amber-400 font-bold"
+                      : paperMode
+                      ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                      : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
+                  }`}
+                >
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Hint</span>
+                </button>
+
+                {onMarkAndNext && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const ans = activeStats.selectedOption ? `&studentAnswer=${encodeURIComponent(String(activeStats.selectedOption))}` : "";
-                      router.push(`/tutor?mode=EXPLAIN_PYQ&questionId=${encodeURIComponent(activeQuestion.id)}${ans}`);
-                    }}
-                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1 shrink-0"
+                    onClick={onMarkAndNext}
+                    className={`px-2.5 sm:px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      activeStats.isMarkedReview
+                        ? "bg-amber-500 text-zinc-950 border-amber-500 font-bold"
+                        : paperMode
+                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
+                        : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/35"
+                    }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ask a Doubt →</span>
-                    <span className="sm:hidden">Ask Doubt</span>
+                    <span className="sm:hidden">Review</span>
+                    <span className="hidden sm:inline">Mark &amp; Next</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleDrillExplanation(activeQuestion.id)}
-                    className="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5 shrink-0"
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>Solution →</span>
-                  </button>
-                </div>
+                )}
               </div>
 
-              {activeStats.isCorrect === false && (
-                <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
-                    Tag mistake:
-                  </span>
-                  {["Silly Mistake", "Concept Gap", "Time Pressure", "Guessed"].map((tag) => {
-                    const active = mistakeTags[activeQuestion.id] === tag;
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleSelectMistakeTag(activeQuestion.id, tag)}
-                        className={`text-[10px] font-medium px-2.5 py-1 rounded-full border transition-all cursor-pointer active:scale-95 ${
-                          active
-                            ? "bg-rose-500 text-white border-rose-500 font-semibold shadow-2xs"
-                            : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-white/[0.1] hover:border-rose-400/50"
-                        }`}
-                      >
-                        {tag}
-                      </button>
+              {currentIndex < questions.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(currentIndex + 1)}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold px-3.5 sm:px-7 py-2 rounded-xl shadow-md shadow-emerald-500/20 text-xs sm:text-sm tracking-tight transition-all cursor-pointer flex items-center gap-1 active:scale-[0.98] shrink-0"
+                >
+                  <span>Save &amp; Next</span>
+                  <ChevronRight className="w-4 h-4 text-zinc-950 shrink-0" />
+                </button>
+              ) : hasNextSprint ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("medium");
+                    router.push(
+                      `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
+                        targetExam
+                      )}&count=all&startIndex=${nextOffset}`
                     );
-                  })}
-                </div>
+                  }}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold px-3.5 sm:px-7 py-2 rounded-xl shadow-md shadow-emerald-500/20 text-xs sm:text-sm tracking-tight transition-all cursor-pointer flex items-center gap-1 active:scale-[0.98] shrink-0"
+                >
+                  <span>{`Next (Q#${nextOffset + 1})`}</span>
+                  <ChevronRight className="w-4 h-4 text-zinc-950 shrink-0" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCompleteClick}
+                  className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold px-4 sm:px-7 py-2 rounded-xl shadow-md shadow-emerald-500/20 text-xs sm:text-sm tracking-tight transition-all cursor-pointer flex items-center gap-1 active:scale-[0.98] shrink-0"
+                >
+                  <span>Finish Practice</span>
+                  <ChevronRight className="w-4 h-4 text-zinc-950 shrink-0" />
+                </button>
               )}
             </div>
-          )}
-            </motion.div>
-          </motion.div>
+          </footer>
         </div>
-      </main>
 
-      {/* ── 4. ANCHORED NATIVE BOTTOM ACTION BAR (LOCKED FOOTER, ZERO FLOAT) */}
-      <footer
-        className={`shrink-0 z-30 border-t backdrop-blur-2xl ui-chrome pb-[max(0.55rem,env(safe-area-inset-bottom))] ${
-          paperMode
-            ? "bg-white/95 border-black/[0.08]"
-            : "bg-white/95 dark:bg-[#0b0d17]/95 border-zinc-200/90 dark:border-white/[0.1]"
-        }`}
-      >
-        <div className="max-w-3xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
-          <AppleButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={currentIndex === 0}
-            icon={<ChevronLeft className="w-3.5 h-3.5" />}
-            onClick={() => {
-              triggerHaptic("light");
-              onNavigate(currentIndex - 1);
-            }}
-            className="rounded-full px-3 sm:px-4"
+        {/* ── 3. RIGHT SIDEBAR (DESKTOP CBT QUESTION PALETTE - COLLAPSIBLE) ─ */}
+        <aside
+          className={`w-80 border-l flex-col overflow-hidden shrink-0 hidden ${
+            isDesktopPaletteCollapsed ? "lg:hidden" : "lg:flex"
+          } ${
+            paperMode
+              ? "bg-white border-zinc-200 text-zinc-900"
+              : "bg-[#0B0E1A] border-white/[0.08] text-zinc-100"
+          }`}
+        >
+          <div
+            className={`p-4 flex items-center justify-between gap-2 shrink-0 border-b ${
+              paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+            }`}
           >
-            Back
-          </AppleButton>
-
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Hint Button */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                toggleHint(activeQuestion.id);
-              }}
-              className={`px-3 py-2 rounded-full text-xs font-mono font-bold transition-all flex items-center gap-1.5 shadow-2xs active:scale-[0.96] cursor-pointer shrink-0 ${
-                hintsOpen[activeQuestion.id]
-                  ? "bg-amber-400 text-black border border-amber-500 shadow-amber-500/20"
-                  : "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30"
-              }`}
-              title="Need a hint? (Does not reveal answer)"
-            >
-              <Lightbulb className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-              <span>Hint</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                onClearResponse();
-              }}
-              disabled={activeStats.selectedOption === null}
-              className="text-[11px] font-mono font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200 disabled:opacity-20 cursor-pointer px-2 py-2 shrink-0"
-            >
-              Clear
-            </button>
-          </div>
-
-          {currentIndex < totalQuestions - 1 ? (
-            <AppleButton
-              type="button"
-              variant="primary"
-              size="sm"
-              iconRight={<ChevronRight className="w-3.5 h-3.5" />}
-              onClick={() => {
-                triggerHaptic("light");
-                onNavigate(currentIndex + 1);
-              }}
-              className="rounded-full px-4 sm:px-5"
-            >
-              Next
-            </AppleButton>
-          ) : hasNextSprint ? (
-            <AppleButton
-              type="button"
-              variant="primary"
-              size="sm"
-              iconRight={<ChevronRight className="w-3.5 h-3.5" />}
-              onClick={() => {
-                triggerHaptic("medium");
-                router.push(
-                  `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                    targetExam
-                  )}&count=all&startIndex=${nextOffset}`
-                );
-              }}
-              className="rounded-full px-4 sm:px-5"
-            >
-              {`Next (Q#${nextOffset + 1})`}
-            </AppleButton>
-          ) : (
-            <AppleButton
-              type="button"
-              variant="emerald"
-              size="sm"
-              iconRight={<ArrowRight className="w-3.5 h-3.5" />}
-              onClick={() => {
-                triggerHaptic("success");
-                handleCompleteClick();
-              }}
-              className="rounded-full px-4 sm:px-5"
-            >
-              Complete Chapter
-            </AppleButton>
-          )}
-        </div>
-      </footer>
-
-      {/* ── 5. JUMP DRAWER (NATIVE BOTTOM SHEET ON MOBILE / MODAL ON DESKTOP) */}
-      <AppleModal
-        isOpen={showPaletteDrawer}
-        onClose={() => setShowPaletteDrawer(false)}
-        title="Practice Questions Overview"
-        icon={<Layers className="w-4 h-4 text-emerald-500" />}
-        maxWidth="lg"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 max-h-60 overflow-y-auto custom-scrollbar p-1">
-            {questions.map((q, idx) => {
-              const stat = telemetry[q.id];
-              const isCurrent = idx === currentIndex;
-              const isAnswered =
-                stat?.selectedOption !== null && stat?.selectedOption !== "";
-              const isCorrect = stat?.isCorrect;
-              const absoluteNum = idx + 1 + currentOffset;
-
-              return (
-                <button
-                  key={q.id}
-                  onClick={() => {
-                    triggerHaptic("light");
-                    onNavigate(idx);
-                    setShowPaletteDrawer(false);
-                  }}
-                  className={`
-                    h-10 rounded-xl font-mono text-xs font-semibold flex items-center justify-center transition-all cursor-pointer relative active:scale-95
-                    ${
-                      isCurrent
-                        ? "ring-2 ring-blue-500 text-blue-700 dark:text-blue-300 font-bold bg-blue-500/15 border border-blue-500/40"
-                        : isAnswered
-                        ? isCorrect
-                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-bold"
-                          : "bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/40 font-bold"
-                        : "bg-black/[0.04] dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border border-black/[0.08] dark:border-white/[0.08] hover:text-black dark:hover:text-white"
-                    }
-                  `}
-                  title={`Question ${absoluteNum}: ${isAnswered ? (isCorrect ? "Correct" : "Mistake") : "Unattempted"}`}
-                >
-                  <span>{absoluteNum}</span>
-                  {isCurrent && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 absolute -bottom-0.5" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-2.5">
-            <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono">
-              <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-md bg-emerald-500/30 border border-emerald-500" />
-                  {correctCount} Correct
-                </span>
-                <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-md bg-rose-500/30 border border-rose-500" />
-                  {mistakeCount} Mistake
-                </span>
-                <span className="flex items-center gap-1.5 text-zinc-500 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-md bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20" />
-                  {unattemptedCount} Unattempted
-                </span>
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center font-bold text-emerald-600 dark:text-emerald-400 font-mono text-sm shrink-0">
+                {userName.charAt(0).toUpperCase()}
               </div>
+              <div className="min-w-0">
+                <p className={`text-xs font-bold truncate ${paperMode ? "text-zinc-900" : "text-white"}`}>
+                  {userName}
+                </p>
+                <p className={`text-[10px] font-mono truncate ${paperMode ? "text-zinc-500" : "text-zinc-400"}`}>
+                  {targetExam} • {langMeta.nativeName}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsDesktopPaletteCollapsed(true)}
+              title="Collapse Questions & Statistics Board"
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                paperMode
+                  ? "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-900"
+                  : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
+              }`}
+            >
+              <PanelRightClose className="w-4 h-4" />
+            </button>
+          </div>
 
+          {practiceSections.length > 1 && (
+            <div
+              className={`px-3 py-2 border-b flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+              }`}
+            >
               <button
-                onClick={() => setShowPaletteDrawer(false)}
-                className="px-4 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black hover:opacity-90 text-xs font-semibold cursor-pointer"
+                type="button"
+                onClick={() => setPaletteSectionKey("ALL")}
+                className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold shrink-0 cursor-pointer ${
+                  paletteSectionKey === "ALL"
+                    ? paperMode
+                      ? "bg-zinc-900 text-white"
+                      : "bg-white text-zinc-950"
+                    : paperMode
+                    ? "text-zinc-600 hover:bg-zinc-200/60"
+                    : "text-zinc-400 hover:bg-white/[0.06]"
+                }`}
               >
-                Resume
+                All ({questions.length})
+              </button>
+              {practiceSections.map((sec) => (
+                <button
+                  key={`desk-tab-${sec.key}`}
+                  type="button"
+                  onClick={() => setPaletteSectionKey(sec.key)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold shrink-0 cursor-pointer ${
+                    paletteSectionKey === sec.key
+                      ? paperMode
+                        ? "bg-zinc-900 text-white"
+                        : "bg-white text-zinc-950 font-bold"
+                      : paperMode
+                      ? "text-zinc-600 hover:bg-zinc-200/60"
+                      : "text-zinc-400 hover:bg-white/[0.06]"
+                  }`}
+                >
+                  {sec.shortName}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="p-4 flex-1 overflow-y-auto custom-scrollbar space-y-4">
+            {renderPaletteGrid(false)}
+          </div>
+
+          <div
+            className={`p-3.5 border-t shrink-0 ${
+              paperMode
+                ? "bg-zinc-50 border-zinc-200 text-zinc-700"
+                : "bg-white/[0.02] border-white/[0.06] text-zinc-400"
+            }`}
+          >
+            <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] font-semibold">
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-emerald-500 mr-2 shrink-0" /> Correct (
+                {counts.correct})
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-rose-500 mr-2 shrink-0" /> Mistake (
+                {counts.mistake})
+              </div>
+              <div className="flex items-center">
+                <div
+                  className={`w-3 h-3 rounded-md border mr-2 shrink-0 ${
+                    paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
+                  }`}
+                />{" "}
+                Remaining ({counts.notVisited + counts.notAnswered})
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-amber-500/50 border border-amber-500/60 mr-2 shrink-0" />{" "}
+                Review ({counts.review + counts.answeredReview})
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* ── 4. MOBILE CBT QUESTION PALETTE DRAWER ─────────────────────────── */}
+      {isMobilePaletteOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="fixed inset-0" onClick={() => setIsMobilePaletteOpen(false)} />
+          <div
+            className={`relative z-10 border-t rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))] ${
+              paperMode
+                ? "bg-white border-zinc-200 text-zinc-900"
+                : "bg-[#0e101a] border-white/[0.12] text-white"
+            }`}
+          >
+            <div
+              className={`p-4 border-b flex items-center justify-between shrink-0 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-white/[0.02] border-white/[0.08]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="font-bold text-sm">Question Palette ({questions.length} Qs)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobilePaletteOpen(false)}
+                className={`p-1.5 rounded-full ${
+                  paperMode
+                    ? "text-zinc-500 hover:text-zinc-900 bg-zinc-200/70"
+                    : "text-zinc-400 hover:text-white bg-white/[0.05]"
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className={`p-3 border-b shrink-0 grid grid-cols-2 xs:grid-cols-4 gap-2 text-[11px] font-semibold ${
+                paperMode
+                  ? "bg-zinc-50 border-zinc-200 text-zinc-700"
+                  : "bg-white/[0.02] border-white/[0.06] text-zinc-300"
+              }`}
+            >
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-emerald-500 mr-1.5 shrink-0" /> Correct (
+                {counts.correct})
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-rose-500 mr-1.5 shrink-0" /> Mistake (
+                {counts.mistake})
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 rounded-md bg-amber-500/50 border border-amber-500/60 mr-1.5 shrink-0" />{" "}
+                Review ({counts.review + counts.answeredReview})
+              </div>
+              <div className="flex items-center">
+                <div
+                  className={`w-3 h-3 rounded-md border mr-1.5 shrink-0 ${
+                    paperMode ? "bg-zinc-200 border-zinc-400" : "bg-white/[0.08] border-white/25"
+                  }`}
+                />{" "}
+                Remaining ({counts.notVisited + counts.notAnswered})
+              </div>
+            </div>
+
+            {practiceSections.length > 1 && (
+              <div
+                className={`px-3 py-2 border-b flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 ${
+                  paperMode ? "bg-white border-zinc-200" : "bg-white/[0.02] border-white/[0.06]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPaletteSectionKey("ALL")}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold shrink-0 cursor-pointer ${
+                    paletteSectionKey === "ALL"
+                      ? paperMode
+                        ? "bg-zinc-900 text-white"
+                        : "bg-white text-zinc-950"
+                      : paperMode
+                      ? "bg-zinc-100 text-zinc-600"
+                      : "bg-white/[0.05] text-zinc-400"
+                  }`}
+                >
+                  All ({questions.length})
+                </button>
+                {practiceSections.map((sec) => (
+                  <button
+                    key={`mob-tab-${sec.key}`}
+                    type="button"
+                    onClick={() => setPaletteSectionKey(sec.key)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer ${
+                      paletteSectionKey === sec.key
+                        ? paperMode
+                          ? "bg-zinc-900 text-white"
+                          : "bg-white text-zinc-950 font-bold"
+                        : paperMode
+                        ? "bg-zinc-100 text-zinc-600"
+                        : "bg-white/[0.05] text-zinc-400"
+                    }`}
+                  >
+                    {sec.shortName}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="p-4 overflow-y-auto max-h-[45vh] flex-1 space-y-4">
+              {renderPaletteGrid(true)}
+            </div>
+
+            <div
+              className={`p-4 border-t shrink-0 flex items-center gap-3 ${
+                paperMode ? "bg-zinc-50 border-zinc-200" : "bg-black/60 border-white/[0.08]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setIsMobilePaletteOpen(false)}
+                className={`flex-1 py-3 rounded-xl border text-xs font-semibold ${
+                  paperMode
+                    ? "border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+                    : "border-white/15 text-zinc-300 hover:text-white"
+                }`}
+              >
+                Resume Practice
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobilePaletteOpen(false);
+                  handleCompleteClick();
+                }}
+                className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl shadow-lg shadow-emerald-500/20 text-xs tracking-wider uppercase transition-all"
+              >
+                Finish Practice
               </button>
             </div>
           </div>
         </div>
-      </AppleModal>
+      )}
 
-      {/* ── 6. APPLE SPRINT CELEBRATION SHEET ─────────────────────────── */}
+      {/* ── 5. SPRINT / SANDBOX COMPLETION SHEET ──────────────────────────── */}
       <AppleModal
         isOpen={showSprintCelebration}
         onClose={() => setShowSprintCelebration(false)}
@@ -1457,42 +2176,38 @@ export default function ApplePracticeWorkspace({
         surfaceClassName="bg-[#12131A] border border-white/[0.12] text-white"
         className="space-y-6 overflow-hidden"
       >
-        {/* Ambient emerald header glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 bg-emerald-500/15 blur-2xl rounded-full pointer-events-none" />
-
         <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-xs font-mono text-emerald-400 uppercase tracking-wider font-semibold">
-              Sprint Complete
+              Practice Complete
             </span>
           </div>
           <button
+            type="button"
             onClick={() => setShowSprintCelebration(false)}
             className="p-1.5 rounded-full text-zinc-400 hover:text-white cursor-pointer"
-            aria-label="Close sprint summary"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="text-center space-y-1.5">
-          <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/[0.08] mx-auto flex items-center justify-center text-emerald-400 mb-3 shadow-inner">
+          <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/[0.08] mx-auto flex items-center justify-center text-emerald-400 mb-3">
             <Sparkles className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-white tracking-tight">
-            Sprint Finished!
-          </h2>
+          <h2 className="text-xl font-bold text-white tracking-tight">Session Finished!</h2>
           <p className="text-xs text-zinc-400 max-w-xs mx-auto">
-            Questions {currentOffset + 1}–{currentOffset + totalQuestions} completed.
+            {counts.totalAnswered} of {totalQuestions} questions attempted in {langMeta.nativeName}.
           </p>
         </div>
 
-        {/* Score & Accuracy Stats */}
         <div className="grid grid-cols-3 gap-2.5 text-center">
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
             <div className="text-[10px] font-mono uppercase text-zinc-400">Solved</div>
-            <div className="text-base font-bold text-white mt-0.5">{answeredCount}/{totalQuestions}</div>
+            <div className="text-base font-bold text-white mt-0.5">
+              {counts.totalAnswered}/{totalQuestions}
+            </div>
           </div>
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
             <div className="text-[10px] font-mono uppercase text-zinc-400">Accuracy</div>
@@ -1501,97 +2216,44 @@ export default function ApplePracticeWorkspace({
           <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
             <div className="text-[10px] font-mono uppercase text-zinc-400">Pace</div>
             <div className="text-base font-bold text-white mt-0.5">
-              {totalQuestions > 0 ? Math.round(totalSeconds / Math.max(1, answeredCount)) : 0}s/Q
+              {Math.round(totalSeconds / Math.max(1, counts.totalAnswered))}s/Q
             </div>
           </div>
         </div>
 
-        {/* Total Chapter Progress Ledger */}
-        {totalAvailableQuestions > 0 && (
-          <div className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400">Overall Chapter Progress</span>
-              <span className="font-mono text-zinc-200 font-semibold">
-                {Math.min(totalAvailableQuestions, nextOffset)} / {totalAvailableQuestions} Qs
-              </span>
-            </div>
-            <div className="w-full bg-white/[0.06] h-1.5 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-500"
-                style={{
-                  width: `${Math.min(100, Math.round((Math.min(totalAvailableQuestions, nextOffset) / totalAvailableQuestions) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Action Buttons */}
         <div className="space-y-2 pt-1">
-          {hasNextSprint ? (
-            <>
-              <button
-                onClick={() => {
-                  setShowSprintCelebration(false);
-                  router.push(
-                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                      targetExam
-                    )}&count=all&startIndex=${nextOffset}`
-                  );
-                }}
-                className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-              >
-                <span>
-                  Continue Full Chapter Practice (All {totalAvailableQuestions - nextOffset} Qs Remaining)
-                </span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                onClick={() => {
-                  setShowSprintCelebration(false);
-                  const nextCount = Math.min(sprintSize, totalAvailableQuestions - nextOffset);
-                  router.push(
-                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                      targetExam
-                    )}&count=${nextCount}&offset=${nextOffset}`
-                  );
-                }}
-                className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-xs font-semibold transition-all border border-white/[0.08] flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>
-                  Start Next Sprint (Questions {nextOffset + 1}–{Math.min(totalAvailableQuestions, nextOffset + sprintSize)})
-                </span>
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={onSubmit}
-              className="w-full py-3.5 rounded-xl bg-emerald-500 text-black hover:bg-emerald-400 text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-            >
-              <span>Finish & View Comprehensive Analysis</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
+          <AppleButton
+            type="button"
+            variant="emerald"
+            size="lg"
+            className="w-full"
+            iconRight={<ArrowRight className="w-3.5 h-3.5" />}
+            onClick={onSubmit}
+          >
+            Finish & View Comprehensive Analysis
+          </AppleButton>
+          <div className="grid grid-cols-2 gap-2">
+            <AppleButton
+              type="button"
+              variant="secondary"
+              size="md"
               onClick={() => setShowSprintCelebration(false)}
-              className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
             >
               Review Answers
-            </button>
-            <button
+            </AppleButton>
+            <AppleButton
+              type="button"
+              variant="secondary"
+              size="md"
               onClick={() => router.push("/library")}
-              className="py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 text-xs font-medium transition-all cursor-pointer"
             >
-              Exit to Library
-            </button>
+              Back to Library
+            </AppleButton>
           </div>
         </div>
       </AppleModal>
 
-      {/* ── 7. FULL-SCREEN PINCH-FRIENDLY DIAGRAM LIGHTBOX ────────────── */}
+      {/* ── 6. FULL-SCREEN DIAGRAM LIGHTBOX ───────────────────────────────── */}
       {zoomImageUrl && (
         <div
           onClick={() => setZoomImageUrl(null)}
@@ -1611,44 +2273,43 @@ export default function ApplePracticeWorkspace({
             onClick={(e) => e.stopPropagation()}
             className="max-w-full max-h-[85dvh] rounded-2xl object-contain touch-pinch-zoom bg-white p-2"
           />
-          <p className="text-[11px] font-mono text-zinc-400 mt-3">
-            Pinch to zoom • Tap outside to close
-          </p>
         </div>
       )}
-      {/* ── 8. APPLE BOTTOM SHEET / MODAL: STRATEGIC HINT (MARKS APP STYLE) ── */}
+
+      {/* ── 7. STRATEGIC HINT MODAL (VERNACULAR AWARE) ────────────────────── */}
       <AppleModal
         isOpen={Boolean(hintsOpen[activeQuestion.id])}
         onClose={() => toggleHint(activeQuestion.id)}
         title={
-          dynamicHints[activeQuestion.id]?.title
-            ? `Hint: ${dynamicHints[activeQuestion.id].title}`
-            : "Strategic Clue & Method"
+          (language !== "en"
+            ? vernacularHints[`${activeQuestion.id}::${language}`]?.title
+            : dynamicHints[activeQuestion.id]?.title) || "Strategic Clue & Method"
         }
-        subtitle="Step-by-step guidance without spoiling the final answer"
+        subtitle={`Guidance in ${langMeta.nativeName} without spoiling the final answer`}
         icon={<Lightbulb className="w-4 h-4 text-amber-500" />}
         maxWidth="lg"
       >
         <div className="space-y-4">
           {(() => {
-            const isLoading = hintLoading[activeQuestion.id];
+            const hintKey = `${activeQuestion.id}::${language}`;
+            const isLoading = hintLoading[hintKey];
             const rawHint =
-              dynamicHints[activeQuestion.id] ||
-              parseExplanation(activeQuestion.aiExplanation)?.hint ||
-              (!isLoading ? getQuestionHint(activeQuestion) : null);
+              language !== "en"
+                ? vernacularHints[hintKey]
+                : dynamicHints[activeQuestion.id] ||
+                  parseExplanation(activeQuestion.aiExplanation)?.hint ||
+                  (!isLoading ? getQuestionHint(activeQuestion) : null);
 
             const isJunk = isPlaceholderHint(rawHint);
             const currentHint = !isJunk ? rawHint : null;
 
-            if (isLoading || isJunk) {
+            if (isLoading || (!currentHint && language !== "en")) {
               return (
                 <div className="py-6 text-center space-y-3 font-sans">
                   <div className="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
                     <Sparkles className="w-4 h-4 animate-spin text-amber-500" />
-                    <span>Unlocking strategic clue & governing formula...</span>
+                    <span>Preparing hint in {langMeta.nativeName}...</span>
                   </div>
-                  <div className="h-3.5 bg-amber-200/50 dark:bg-amber-800/30 rounded-md w-3/4 mx-auto animate-pulse" />
-                  <div className="h-3.5 bg-amber-200/30 dark:bg-amber-800/20 rounded-md w-1/2 mx-auto animate-pulse" />
                 </div>
               );
             }
@@ -1669,108 +2330,31 @@ export default function ApplePracticeWorkspace({
             }
 
             return (
-              <div className="py-4 space-y-2">
-                <div className="h-3.5 bg-amber-200/50 dark:bg-amber-800/30 rounded w-3/4 animate-pulse" />
-                <div className="h-3.5 bg-amber-200/30 dark:bg-amber-800/20 rounded w-1/2 animate-pulse" />
-              </div>
+              <p className="text-xs text-zinc-500">
+                Tap Regenerate below to generate a strategic clue in {langMeta.nativeName}.
+              </p>
             );
           })()}
 
           <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
-            <button
+            <AppleButton
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => loadAiHintIfNeeded(activeQuestion.id, true)}
-              disabled={hintLoading[activeQuestion.id]}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer"
+              disabled={hintLoading[`${activeQuestion.id}::${language}`]}
+              icon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Ask Tutor</span>
-            </button>
-
-            <button
+              Regenerate ({langMeta.shortLabel})
+            </AppleButton>
+            <AppleButton
               type="button"
+              variant="primary"
+              size="sm"
               onClick={() => toggleHint(activeQuestion.id)}
-              className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
             >
               Got it, let me solve →
-            </button>
-          </div>
-        </div>
-      </AppleModal>
-
-      {/* ── 9. APPLE BOTTOM SHEET / MODAL: VERIFIED SOLUTION (ZERO LAYOUT JUMP) ── */}
-      <AppleModal
-        isOpen={Boolean(drillExplanations[activeQuestion.id])}
-        onClose={() => toggleDrillExplanation(activeQuestion.id)}
-        title="Official Solution Breakdown"
-        subtitle={getOfficialKeyDisplay(activeQuestion, options).label}
-        icon={<BookOpen className="w-4 h-4 text-emerald-500" />}
-        maxWidth="xl"
-      >
-        <div className="space-y-4">
-          {renderExplanationContent(
-            activeQuestion,
-            options,
-            targetExam,
-            healedExplanations[activeQuestion.id],
-            healingLoading[activeQuestion.id],
-            handleGenerateGeminiSolution,
-            activeStats.isCorrect,
-            () => toggleDrillExplanation(activeQuestion.id)
-          )}
-
-          {/* Quick Action Footer in Sheet: Move to next question seamlessly */}
-          <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => toggleDrillExplanation(activeQuestion.id)}
-              className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Close
-            </button>
-
-            {currentIndex < totalQuestions - 1 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleDrillExplanation(activeQuestion.id);
-                  triggerHaptic("light");
-                  onNavigate(currentIndex + 1);
-                }}
-                className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1.5"
-              >
-                <span>Next Question</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            ) : hasNextSprint ? (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleDrillExplanation(activeQuestion.id);
-                  triggerHaptic("medium");
-                  router.push(
-                    `/exam?type=chapter&chapterId=${chapterId}&exam=${encodeURIComponent(
-                      targetExam
-                    )}&count=all&startIndex=${nextOffset}`
-                  );
-                }}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1.5"
-              >
-                <span>Next Sprint</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleDrillExplanation(activeQuestion.id);
-                  handleCompleteClick();
-                }}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-              >
-                Finish Session ✓
-              </button>
-            )}
+            </AppleButton>
           </div>
         </div>
       </AppleModal>

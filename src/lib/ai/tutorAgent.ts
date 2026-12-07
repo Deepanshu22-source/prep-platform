@@ -131,24 +131,40 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
+import { getVernacularLanguageMeta, VERNACULAR_LANGUAGES } from "@/lib/vernacularLanguages";
+
 function buildLanguageRule(language: string): string {
-  if (language === "Hindi") {
-    return "LANGUAGE RULE: Respond in clear, student-friendly Hindi (Devanagari script). Keep option letters (A/B/C/D) and LaTeX math ($...$ / $$...$$) in standard notation.";
+  const lower = language.trim().toLowerCase();
+  const matched = VERNACULAR_LANGUAGES.find(
+    (l) => l.code === lower || l.englishName.toLowerCase() === lower || l.nativeName === language.trim()
+  );
+  if (matched) {
+    return `LANGUAGE RULE: ${matched.geminiPromptInstruction}`;
   }
-  if (language === "Hinglish") {
-    return "LANGUAGE RULE: Respond in natural Hinglish (Hindi + English in Roman script, like top Indian exam faculty). Keep math in clean LaTeX.";
-  }
-  return "LANGUAGE RULE: Respond in crisp, clear, encouraging Indian competitive-exam English.";
+  const fallback = getVernacularLanguageMeta(lower);
+  return `LANGUAGE RULE: ${fallback.geminiPromptInstruction}`;
+}
+
+export interface InlineTutorQuestion {
+  id: string;
+  text: string;
+  chapter?: string;
+  subject?: string;
+  exam?: string;
+  year?: number;
+  correctAnswer?: string;
+  options?: { label: string; text: string }[];
 }
 
 export async function runBoundedTutorAgent(params: {
   rawMessage: string;
   mode: "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
-  language: "English" | "Hindi" | "Hinglish";
+  language: string;
   targetExam: string;
   actorUserId: string;
   dbUserId: string;
   questionId?: string;
+  inlineQuestion?: InlineTutorQuestion;
   studentAnswer?: string;
   historyTurns: GeminiTurnMessage[];
 }): Promise<BoundedAgentResult> {
@@ -172,7 +188,34 @@ export async function runBoundedTutorAgent(params: {
   let totalOutputTokens = 0;
 
   // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens!) ──
-  if (params.questionId) {
+  if (params.inlineQuestion && params.inlineQuestion.text) {
+    const iq = params.inlineQuestion;
+    collectedPyqs = [
+      {
+        id: iq.id || "inline",
+        type: "MCQ",
+        exam: iq.exam || resolvedExamName,
+        year: iq.year || new Date().getFullYear(),
+        shift: null,
+        subject: iq.subject || "General",
+        chapterId: "inline",
+        chapter: iq.chapter || "Practice Question",
+        difficulty: "MEDIUM",
+        text: iq.text,
+        options: Array.isArray(iq.options) ? iq.options : [],
+        correctAnswer: iq.correctAnswer || "",
+        verifiedSolution: null,
+      },
+    ];
+    agentTrace.push({
+      step: 1,
+      tool: "search_pyq_archive",
+      label: "Loaded Active Practice Question Context",
+      argsSummary: `inlineId=${iq.id || "practice"}`,
+      resultSummary: `1 active question (${iq.chapter || "Practice"})`,
+      durationMs: 0,
+    });
+  } else if (params.questionId) {
     const t0 = Date.now();
     const rag = await searchRelevantPyqs({
       questionId: params.questionId,

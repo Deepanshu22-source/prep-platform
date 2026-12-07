@@ -10,7 +10,7 @@ import {
 } from "@/lib/ai/usageGuard";
 
 export type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
-export type TutorLanguage = "English" | "Hindi" | "Hinglish";
+export type TutorLanguage = string;
 
 function unpackStoredSources(raw: any) {
   if (Array.isArray(raw)) {
@@ -174,11 +174,13 @@ export async function POST(req: Request) {
     const mode: TutorMode = ["TEACH", "EXPLAIN_PYQ", "PRACTICE"].includes(body.mode)
       ? body.mode
       : "TEACH";
-    const language: TutorLanguage = ["English", "Hindi", "Hinglish"].includes(
-      body.language
-    )
-      ? body.language
+    const language: TutorLanguage = body.language
+      ? String(body.language).trim()
       : "English";
+    const inlineQuestion =
+      body.inlineQuestion && typeof body.inlineQuestion === "object"
+        ? body.inlineQuestion
+        : undefined;
     const targetExam = String(body.targetExam || "SSC CGL (Tier 1)").trim();
     const conversationId = body.conversationId
       ? String(body.conversationId).trim()
@@ -189,7 +191,7 @@ export async function POST(req: Request) {
       : undefined;
     const guestId = body.guestId ? String(body.guestId).trim() : undefined;
 
-    if (!rawMessage && !questionId) {
+    if (!rawMessage && !questionId && !inlineQuestion) {
       return NextResponse.json(
         { success: false, error: "Please enter a question or select a PYQ to explain." },
         { status: 400 }
@@ -256,6 +258,7 @@ export async function POST(req: Request) {
       actorUserId: actor.userId,
       dbUserId,
       questionId,
+      inlineQuestion,
       studentAnswer,
       historyTurns,
     });

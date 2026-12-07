@@ -25,6 +25,7 @@ export interface UnifiedSolutionViewProps {
   className?: string;
   defaultTab?: "speed" | "steps" | "notes";
   showQuestionStatus?: boolean;
+  languageLabel?: string;
 }
 
 
@@ -39,6 +40,7 @@ export default function UnifiedSolutionView({
   className = "",
   defaultTab,
   showQuestionStatus = true,
+  languageLabel,
 }: UnifiedSolutionViewProps) {
   // Loading / Solution generation state
   if (isHealing) {
@@ -128,6 +130,11 @@ export default function UnifiedSolutionView({
           {officialKey && (
             <span className="text-xs font-mono font-medium text-zinc-600 dark:text-zinc-400">
               Official Key: <strong className="text-zinc-900 dark:text-white font-bold">{officialKey.label}</strong>
+            </span>
+          )}
+          {languageLabel && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
+              {languageLabel}
             </span>
           )}
         </div>
