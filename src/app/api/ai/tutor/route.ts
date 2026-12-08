@@ -187,6 +187,11 @@ export async function POST(req: Request) {
     const studentAnswer = body.studentAnswer
       ? String(body.studentAnswer).trim()
       : undefined;
+    const imageDataUrl =
+      typeof body.imageDataUrl === "string" &&
+      body.imageDataUrl.trim().startsWith("data:image/")
+        ? body.imageDataUrl.trim()
+        : undefined;
     const guestId = body.guestId ? String(body.guestId).trim() : undefined;
 
     let learnerProfile: TutorLearnerProfile | undefined;
@@ -223,9 +228,13 @@ export async function POST(req: Request) {
       };
     }
 
-    if (!rawMessage && !questionId) {
+    if (!rawMessage && !questionId && !imageDataUrl) {
       return NextResponse.json(
-        { success: false, error: "Please enter a question or select a PYQ to explain." },
+        {
+          success: false,
+          error:
+            "Please enter a question, attach a rough-sheet photo, or select a PYQ to explain.",
+        },
         { status: 400 }
       );
     }
@@ -292,6 +301,7 @@ export async function POST(req: Request) {
       dbUserId,
       questionId,
       studentAnswer,
+      imageDataUrl,
       learnerProfile,
       historyTurns,
     });

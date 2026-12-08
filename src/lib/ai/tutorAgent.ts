@@ -11,6 +11,10 @@ import {
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
 import { getStudentTelemetrySummary } from "./telemetrySummary";
 import { resolveExamDossierFromText } from "./examKnowledgeBase";
+import {
+  analyzeRoughSheetImage,
+  type RoughSheetForensicsPayload,
+} from "./roughSheetForensics";
 
 export interface AgentTraceStep {
   step: number;
@@ -65,6 +69,11 @@ export type AgentWidgetPayload =
       recalibrateUrl: string;
       allUpdatesUrl: string;
       examGuideUrl?: string;
+    }
+  | {
+      type: "ROUGH_SHEET_FORENSICS";
+      examName: string;
+      report: RoughSheetForensicsPayload;
     };
 
 export interface BoundedAgentResult {
@@ -191,6 +200,7 @@ export async function runBoundedTutorAgent(params: {
   dbUserId: string;
   questionId?: string;
   studentAnswer?: string;
+  imageDataUrl?: string;
   learnerProfile?: TutorLearnerProfile;
   historyTurns: ModelTurnMessage[];
 }): Promise<BoundedAgentResult> {
@@ -213,6 +223,144 @@ export async function runBoundedTutorAgent(params: {
 
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
+
+  // ── PATH 0: Multimodal Rough-Sheet & Question Photo Forensics (`0` bytes raw image stored in DB) ──
+  if (params.imageDataUrl) {
+    let pinnedContext: {
+      text: string;
+      chapter: string;
+      subject: string;
+      correctAnswer: string;
+      options?: Array<{ label: string; text: string }>;
+    } | null = null;
+
+    if (params.questionId) {
+      const tPin = Date.now();
+      const pinRag = await searchRelevantPyqs({
+        questionId: params.questionId,
+        targetExam: resolvedExamName,
+        preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+        limit: 2,
+      });
+      if (pinRag.sources[0]) {
+        const p = pinRag.sources[0];
+        pinnedContext = {
+          text: p.text,
+          chapter: p.chapter,
+          subject: p.subject,
+          correctAnswer: p.correctAnswer,
+          options: p.options,
+        };
+        collectedPyqs.push(...pinRag.sources);
+        agentTrace.push({
+          step: agentTrace.length + 1,
+          tool: "load_pinned_pyq",
+          label: "Locked Official PYQ Answer Key",
+          argsSummary: `questionId=${params.questionId.slice(0, 8)}...`,
+          resultSummary: `Verified key (${p.correctAnswer}) for ${p.chapter}`,
+          durationMs: Date.now() - tPin,
+        });
+      }
+    }
+
+    const effectiveLanguage = detectTargetLanguageFromUtterance({
+      text: params.rawMessage,
+      currentLanguage: params.language,
+    }).language;
+
+    const tVision = Date.now();
+    const visionRes = await analyzeRoughSheetImage({
+      imageDataUrl: params.imageDataUrl,
+      studentNote: params.rawMessage,
+      targetExam: resolvedExamName,
+      language: effectiveLanguage,
+      pinnedQuestion: pinnedContext,
+    });
+
+    totalInputTokens += visionRes.inputTokens;
+    totalOutputTokens += visionRes.outputTokens;
+
+    const f = visionRes.forensics;
+    agentTrace.push({
+      step: agentTrace.length + 1,
+      tool: "rough_sheet_vision_forensics",
+      label:
+        f.modeDetected === "HANDWRITTEN_ERROR_FOUND"
+          ? `Pinpointed Step ${f.firstBrokenLine ?? 1} Error (${f.mistakeTag})`
+          : f.modeDetected === "HANDWRITTEN_ALL_CORRECT"
+          ? "Verified Handwritten Rough Steps (100% Sound)"
+          : f.modeDetected === "PRINTED_QUESTION_ONLY"
+          ? "Extracted & Solved Printed Question"
+          : "Checked Image Readability Guardrail",
+      argsSummary: `chapter="${f.detectedChapter}", confidence=${f.readabilityConfidence}`,
+      resultSummary: f.headlineVerdict.slice(0, 120),
+      durationMs: Date.now() - tVision,
+    });
+
+    if (f.modeDetected !== "UNREADABLE_OR_INVALID") {
+      const tPyq = Date.now();
+      let rag = await searchRelevantPyqs({
+        query: f.pyqSearchQuery || f.detectedChapter,
+        targetExam: resolvedExamName,
+        preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+        limit: 4,
+      });
+      let selfCorrected = false;
+      if (rag.sources.length === 0 && f.detectedChapter) {
+        selfCorrected = true;
+        rag = await searchRelevantPyqs({
+          query: f.detectedChapter,
+          targetExam: resolvedExamName,
+          preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+          skipSemanticExpansion: true,
+          limit: 4,
+        });
+      }
+      for (const s of rag.sources) {
+        if (!collectedPyqs.some((x) => x.id === s.id)) {
+          collectedPyqs.push(s);
+        }
+      }
+      collectedPyqs = collectedPyqs.slice(0, 4);
+
+      agentTrace.push({
+        step: agentTrace.length + 1,
+        tool: "search_pyq_archive",
+        label: "Matched Official PYQs for Concept",
+        argsSummary: `query="${(f.pyqSearchQuery || f.detectedChapter).slice(0, 44)}"`,
+        resultSummary:
+          collectedPyqs.length > 0
+            ? `${collectedPyqs.length} matching official PYQs (${f.detectedChapter})`
+            : `Solved using verified ${f.detectedChapter} fundamentals`,
+        durationMs: Date.now() - tPyq,
+        selfCorrected,
+      });
+    }
+
+    widgets.push({
+      type: "ROUGH_SHEET_FORENSICS",
+      examName: resolvedExamName,
+      report: f,
+    });
+
+    const cleanUserPrompt = params.rawMessage
+      ? `📸 [Rough-Sheet Photo] ${params.rawMessage}`
+      : `📸 Audit my rough-sheet steps (${f.detectedChapter})`;
+
+    return {
+      answer: visionRes.markdownSummary,
+      userPrompt: cleanUserPrompt,
+      sources: collectedPyqs,
+      contextSufficient: f.modeDetected !== "UNREADABLE_OR_INVALID",
+      resolvedExamName,
+      agentTrace,
+      widgets,
+      modelUsed: visionRes.modelUsed,
+      inputTokens: totalInputTokens,
+      outputTokens: totalOutputTokens,
+      latencyMs: Date.now() - overallStart,
+    };
+  }
 
   // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens!) — skipped when user explicitly requested PRACTICE quiz! ──
   if (params.questionId && params.mode !== "PRACTICE") {

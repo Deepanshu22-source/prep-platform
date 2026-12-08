@@ -20,6 +20,9 @@ import {
   Loader2,
   Volume2,
   Square,
+  AlertTriangle,
+  Zap,
+  Target,
 } from "lucide-react";
 import MathText from "@/components/MathText";
 import { getQuestionMarkingScheme } from "@/lib/analytics/examBenchmarks";
@@ -687,20 +690,377 @@ function WorkflowBriefWidget({
   );
 }
 
+export function RoughSheetForensicsWidget({
+  widget,
+  activeUserId,
+  activeLanguage = "English",
+  onRequestPracticeTopic,
+}: {
+  widget: Extract<AgentWidgetPayload, { type: "ROUGH_SHEET_FORENSICS" }>;
+  activeUserId: string;
+  activeLanguage?: TutorLanguage;
+  onRequestPracticeTopic?: (topic: string) => void;
+}) {
+  const [speaking, setSpeaking] = useState(false);
+  const [planStatus, setPlanStatus] = useState<"idle" | "saving" | "saved">(
+    "idle"
+  );
+
+  const { report, examName } = widget;
+  const isError = report.modeDetected === "HANDWRITTEN_ERROR_FOUND";
+  const isAllCorrect = report.modeDetected === "HANDWRITTEN_ALL_CORRECT";
+  const isUnreadable = report.modeDetected === "UNREADABLE_OR_INVALID";
+
+  const handleToggleSpeak = async () => {
+    if (speaking) {
+      stopActiveSpeech();
+      setSpeaking(false);
+      return;
+    }
+    const textToSpeak =
+      report.spokenSummary || report.headlineVerdict || "Step audit complete.";
+    setSpeaking(true);
+    await speakVernacularText({
+      text: textToSpeak,
+      language: activeLanguage,
+      guestId: activeUserId || undefined,
+      onEnd: () => setSpeaking(false),
+    });
+  };
+
+  const handleInjectToPlan = async () => {
+    if (!activeUserId || planStatus !== "idle") return;
+    setPlanStatus("saving");
+    try {
+      const res = await fetch("/api/ai/study-plan", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-guest-uid": activeUserId,
+        },
+        body: JSON.stringify({
+          action: "INJECT_REMEDIAL",
+          targetExam: examName,
+          remedialChapterName: report.detectedChapter,
+          remedialSubjectName: report.detectedSubject,
+          guestId: activeUserId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setPlanStatus("saved");
+      } else {
+        setPlanStatus("idle");
+        window.location.href = `/study-plan?focus=${encodeURIComponent(
+          report.detectedChapter
+        )}`;
+      }
+    } catch {
+      setPlanStatus("idle");
+    }
+  };
+
+  if (isUnreadable) {
+    return (
+      <div className="rounded-2xl bg-amber-500/[0.06] border border-amber-500/30 p-4 space-y-2">
+        <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>Clearer Rough-Sheet Photo Needed</span>
+        </div>
+        <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+          {report.spokenSummary || report.headlineVerdict}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl bg-white dark:bg-[#111420] border border-zinc-200/90 dark:border-white/[0.09] overflow-hidden shadow-2xs">
+      {/* 1. Forensic Verdict Header */}
+      <div
+        className={`px-3.5 sm:px-4 py-3 border-b flex items-center justify-between gap-2 flex-wrap ${
+          isError
+            ? "bg-rose-500/[0.07] border-rose-500/20"
+            : isAllCorrect
+            ? "bg-emerald-500/[0.07] border-emerald-500/20"
+            : "bg-sky-500/[0.07] border-sky-500/20"
+        }`}
+      >
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              isError
+                ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                : isAllCorrect
+                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30"
+                : "bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30"
+            }`}
+          >
+            {isError ? (
+              <>
+                <XCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Step {report.firstBrokenLine ?? 1} Slip • {report.mistakeTag}
+                </span>
+              </>
+            ) : isAllCorrect ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Rough Work Verified 100%</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Question Extracted &amp; Solved</span>
+              </>
+            )}
+          </span>
+
+          <span className="text-[11px] font-mono font-semibold text-zinc-600 dark:text-zinc-300 truncate">
+            {report.detectedChapter}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleSpeak}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
+            speaking
+              ? "bg-emerald-500 text-zinc-950 border-emerald-500"
+              : "bg-white/80 dark:bg-white/[0.06] text-zinc-800 dark:text-zinc-200 border-black/[0.08] dark:border-white/[0.1] hover:border-emerald-500/40"
+          }`}
+        >
+          {speaking ? (
+            <>
+              <Square className="w-3 h-3 fill-current" />
+              <span>Stop</span>
+            </>
+          ) : (
+            <>
+              <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Listen</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      <div className="p-3.5 sm:p-4 space-y-3.5">
+        {/* 2. Extracted Problem Stem */}
+        {report.extractedQuestion && (
+          <div className="p-2.5 sm:p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] space-y-1">
+            <p className="text-[10px] font-mono uppercase tracking-wider font-bold text-zinc-400">
+              Detected Problem
+            </p>
+            <div className="text-xs sm:text-[13px] text-zinc-800 dark:text-zinc-200 leading-relaxed">
+              <MathText content={report.extractedQuestion} />
+            </div>
+          </div>
+        )}
+
+        {/* 3. Line-by-Line Forensic Step Audit */}
+        {report.steps.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-[10px] font-mono uppercase tracking-wider font-bold text-zinc-400">
+              {report.modeDetected === "PRINTED_QUESTION_ONLY"
+                ? "Verified Step-by-Step Solution"
+                : "Line-by-Line Handwritten Step Audit"}
+            </p>
+
+            <div className="space-y-2">
+              {report.steps.map((step) => {
+                const stepIsErr = step.status === "ERROR_HERE";
+                const stepIsCascaded = step.status === "CASCADED";
+
+                return (
+                  <div
+                    key={step.lineNumber}
+                    className={`rounded-xl p-2.5 sm:p-3 border transition-colors ${
+                      stepIsErr
+                        ? "bg-rose-500/[0.07] border-rose-500/35"
+                        : stepIsCascaded
+                        ? "bg-amber-500/[0.04] border-amber-500/20 opacity-85"
+                        : "bg-zinc-50/70 dark:bg-white/[0.02] border-zinc-200/70 dark:border-white/[0.06]"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={`mt-0.5 w-5 h-5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shrink-0 ${
+                          stepIsErr
+                            ? "bg-rose-500 text-white"
+                            : stepIsCascaded
+                            ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                            : "bg-emerald-500/18 text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {stepIsErr ? "!" : stepIsCascaded ? "↳" : "✓"}
+                      </span>
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[10px] font-mono font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                            Line {step.lineNumber}
+                            {stepIsErr
+                              ? " • Exact Mistake Found Here"
+                              : stepIsCascaded
+                              ? " • Carried Forward From Above"
+                              : ""}
+                          </span>
+                        </div>
+
+                        {step.studentLatex && (
+                          <div
+                            className={`text-xs sm:text-[13.5px] font-medium leading-relaxed ${
+                              stepIsErr
+                                ? "text-rose-800 dark:text-rose-200"
+                                : "text-zinc-900 dark:text-zinc-100"
+                            }`}
+                          >
+                            {stepIsErr && (
+                              <span className="text-[10px] font-mono uppercase font-bold text-rose-600 dark:text-rose-400 mr-1.5">
+                                Wrote:
+                              </span>
+                            )}
+                            <MathText content={step.studentLatex} />
+                          </div>
+                        )}
+
+                        {stepIsErr && step.correctedLatex && (
+                          <div className="p-2 rounded-lg bg-emerald-500/[0.1] border border-emerald-500/30 text-xs sm:text-[13.5px] font-semibold text-emerald-900 dark:text-emerald-200">
+                            <span className="text-[10px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400 mr-1.5">
+                              Fix:
+                            </span>
+                            <MathText content={step.correctedLatex} />
+                          </div>
+                        )}
+
+                        {step.note && (
+                          <div
+                            dir="auto"
+                            className="text-[11.5px] text-zinc-600 dark:text-zinc-300 leading-snug"
+                          >
+                            <MathText content={step.note} />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 4. Verified Final Answer + 20-Sec Exam Shortcut */}
+        {(report.verifiedFinalAnswer || report.topperShortcut) && (
+          <div className="p-3 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/25 space-y-1.5">
+            {report.verifiedFinalAnswer && (
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-[10px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400">
+                  Verified Answer:
+                </span>
+                <div className="text-xs sm:text-sm font-extrabold text-zinc-900 dark:text-white">
+                  <MathText content={report.verifiedFinalAnswer} />
+                </div>
+              </div>
+            )}
+            {report.topperShortcut && (
+              <div
+                dir="auto"
+                className="text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed flex items-start gap-1.5 pt-0.5"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <MathText content={report.topperShortcut} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. Closed-Loop Action Strip: Practice Matching PYQs + Inject 20m Fix to Plan */}
+        <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+          {onRequestPracticeTopic ? (
+            <button
+              type="button"
+              onClick={() => onRequestPracticeTopic(report.detectedChapter)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Target className="w-3.5 h-3.5" />
+              <span>Practice 2 {report.detectedChapter} PYQs →</span>
+            </button>
+          ) : (
+            <Link
+              href={`/tutor?mode=PRACTICE&topic=${encodeURIComponent(
+                report.detectedChapter
+              )}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+            >
+              <Target className="w-3.5 h-3.5" />
+              <span>Practice 2 {report.detectedChapter} PYQs →</span>
+            </Link>
+          )}
+
+          {isError &&
+            (planStatus === "saved" ? (
+              <Link
+                href="/study-plan"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Added 20m Fix — View Plan →</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={planStatus === "saving"}
+                onClick={handleInjectToPlan}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.07] hover:bg-zinc-200/80 dark:hover:bg-white/[0.12] border border-black/[0.08] dark:border-white/[0.1] text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {planStatus === "saving" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CalendarCheck className="w-3.5 h-3.5 text-emerald-500" />
+                )}
+                <span>
+                  {planStatus === "saving"
+                    ? "Adding 20m Fix..."
+                    : "Add 20m Fix to Today's Plan"}
+                </span>
+              </button>
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AgentWidgetsList({
   widgets,
   activeUserId,
   activeLanguage = "English",
+  onRequestPracticeTopic,
 }: {
   widgets?: AgentWidgetPayload[];
   activeUserId: string;
   activeLanguage?: TutorLanguage;
+  onRequestPracticeTopic?: (topic: string) => void;
 }) {
   if (!Array.isArray(widgets) || widgets.length === 0) return null;
 
   return (
     <div className="space-y-2.5 pt-1">
       {widgets.map((w, idx) => {
+        if (w.type === "ROUGH_SHEET_FORENSICS") {
+          return (
+            <RoughSheetForensicsWidget
+              key={`forensics-${idx}`}
+              widget={w}
+              activeUserId={activeUserId}
+              activeLanguage={activeLanguage}
+              onRequestPracticeTopic={onRequestPracticeTopic}
+            />
+          );
+        }
         if (w.type === "INLINE_QUIZ") {
           return (
             <InlinePyqQuizWidget

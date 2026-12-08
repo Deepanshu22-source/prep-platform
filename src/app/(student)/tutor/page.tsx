@@ -35,9 +35,14 @@ import {
   BellRing,
   AudioLines,
   Zap,
+  Camera,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
-import { getExamTopicMasterySummary } from "@/lib/learningEngine";
+import {
+  getExamTopicMasterySummary,
+  recordObservedTopicAttempt,
+  recordSpacedReviewOutcome,
+} from "@/lib/learningEngine";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
@@ -102,6 +107,7 @@ interface ChatMessageItem {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imagePreviewUrl?: string;
   sources?: PyqCitation[];
   agentTrace?: AgentTraceStep[];
   widgets?: AgentWidgetPayload[];
@@ -141,6 +147,101 @@ const VAD_SILENCE_RMS_THRESHOLD = 0.013;
 const VAD_SILENCE_AUTOSEND_MS = 1350;
 // Guardrail: auto-sleep after 5.0s of silence so open tabs never waste API credits
 const VAD_NO_SPEECH_TIMEOUT_MS = 5000;
+
+async function compressRoughSheetFile(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please choose a JPEG, PNG, or WebP image.");
+  }
+  if (file.size > 14 * 1024 * 1024) {
+    throw new Error("Image is larger than 14 MB. Please take a closer photo.");
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new window.Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Unsupported image encoding."));
+    el.src = rawDataUrl;
+  });
+
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const targetW = Math.max(1, Math.round(img.width * scale));
+  const targetH = Math.max(1, Math.round(img.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return rawDataUrl;
+
+  // White backing prevents transparent PNG screenshots from turning black in JPEG
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+function generateSampleRoughSheetDataUrl(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 960;
+  canvas.height = 620;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+
+  // Warm ruled notebook background
+  ctx.fillStyle = "#fcfbf7";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Horizontal blue notebook rules
+  ctx.strokeStyle = "#dbeafe";
+  ctx.lineWidth = 1.5;
+  for (let y = 76; y < canvas.height; y += 46) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  // Vertical red notebook margin
+  ctx.strokeStyle = "#fca5a5";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(86, 0);
+  ctx.lineTo(86, canvas.height);
+  ctx.stroke();
+
+  // Printed / copied problem header
+  ctx.fillStyle = "#1e293b";
+  ctx.font = "bold 22px Georgia, serif";
+  ctx.fillText(
+    "Q. Marked Price = Rs 2000. Successive discounts of 20% and 10%.",
+    108,
+    66
+  );
+  ctx.fillText("Find the final Selling Price (SP).", 108, 112);
+
+  // Handwritten blue-ink student steps (with deliberate Step 3 successive-discount trap!)
+  ctx.fillStyle = "#1d4ed8";
+  ctx.font = "italic 26px 'Comic Sans MS', 'Bradley Hand', cursive, sans-serif";
+  ctx.fillText("Step 1:  MP = Rs 2000", 112, 204);
+  ctx.fillText("Step 2:  First discount 20% of 2000 = Rs 400  =>  Rs 1600", 112, 296);
+  ctx.fillText(
+    "Step 3:  Total discount = 20% + 10% = 30%  =>  30% of 2000 = 600",
+    112,
+    388
+  );
+  ctx.fillText("Step 4:  Final SP = 2000 - 600 = Rs 1400   (Ans)", 112, 480);
+
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
 
 function TutorWorkspaceInner() {
   const router = useRouter();
@@ -192,7 +293,12 @@ function TutorWorkspaceInner() {
   const [mounted, setMounted] = useState(false);
 
   const [input, setInput] = useState("");
+  const [attachedRoughImage, setAttachedRoughImage] = useState<string | null>(
+    null
+  );
+  const [compressingImage, setCompressingImage] = useState(false);
   const [sending, setSending] = useState(false);
+  const roughSheetInputRef = useRef<HTMLInputElement | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [quota, setQuota] = useState<{
     usedToday: number;
@@ -433,6 +539,51 @@ function TutorWorkspaceInner() {
     }
   }, [messages.length, sending]);
 
+  const handleAttachRoughSheetFile = async (file?: File | null) => {
+    if (!file) return;
+    setErrorMsg(null);
+    setCompressingImage(true);
+    try {
+      const normalized = await compressRoughSheetFile(file);
+      setAttachedRoughImage(normalized);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Could not process rough-sheet photo.");
+    } finally {
+      setCompressingImage(false);
+      if (roughSheetInputRef.current) {
+        roughSheetInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handlePasteRoughSheet = (
+    e: React.ClipboardEvent<HTMLTextAreaElement>
+  ) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          void handleAttachRoughSheetFile(file);
+          return;
+        }
+      }
+    }
+  };
+
+  const handleTrySampleRoughSheet = () => {
+    if (sending) return;
+    const sampleUrl = generateSampleRoughSheetDataUrl();
+    if (!sampleUrl) return;
+    void sendTutorQuery({
+      text: "Check my rough-sheet steps and tell me where my calculation went wrong.",
+      imageDataUrl: sampleUrl,
+    });
+  };
+
   const sendTutorQuery = async (opts: {
     text?: string;
     overrideMode?: TutorMode;
@@ -440,10 +591,14 @@ function TutorWorkspaceInner() {
     fromVoice?: boolean;
     questionId?: string;
     studentAnswer?: string;
+    imageDataUrl?: string;
     teachingStyle?: "AUTO" | "BASICS_FIRST" | "FAST_SHORTCUT";
   }) => {
     const promptText = (opts.text ?? input).trim();
-    const isPracticeQuizFollowup = opts.overrideMode === "PRACTICE" && !opts.questionId;
+    const effectiveImage =
+      opts.imageDataUrl ?? attachedRoughImage ?? undefined;
+    const isPracticeQuizFollowup =
+      opts.overrideMode === "PRACTICE" && !opts.questionId && !effectiveImage;
     const effectiveQuestionId = isPracticeQuizFollowup
       ? undefined
       : opts.questionId ?? pinnedQuestion?.id;
@@ -452,7 +607,9 @@ function TutorWorkspaceInner() {
       : opts.studentAnswer ??
         (pinnedQuestion ? initialStudentAnswer || undefined : undefined);
 
-    if ((!promptText && !effectiveQuestionId) || sending) return;
+    if ((!promptText && !effectiveQuestionId && !effectiveImage) || sending) {
+      return;
+    }
 
     stopActiveSpeech();
     setSpeakingMsgId(null);
@@ -479,7 +636,7 @@ function TutorWorkspaceInner() {
     const shouldSpeakAnswer = askedToSpeakAloud;
 
     // ── ₹0 Client-Side Handoff to Canonical Surfaces (0 LLM cost, 0 quota burned!) ──
-    if (!effectiveQuestionId && promptText) {
+    if (!effectiveQuestionId && !effectiveImage && promptText) {
       const isStudyPlanIntent =
         /\b(study\s*plan|7[\s-]*day\s*plan|timetable|time\s*table|plan\s*banao|schedule\s*banao|make\s*a\s*plan|build\s*a\s*plan)\b/i.test(
           promptText
@@ -563,10 +720,15 @@ function TutorWorkspaceInner() {
     setErrorMsg(null);
     setSending(true);
     if (!opts.text) setInput("");
+    if (!opts.imageDataUrl && attachedRoughImage) {
+      setAttachedRoughImage(null);
+    }
 
     const optimisticUserText =
       promptText ||
-      (effectiveQuestionId
+      (effectiveImage
+        ? "📸 Audit my rough-sheet steps and pinpoint any mistake."
+        : effectiveQuestionId
         ? `Explain this official PYQ step-by-step${
             effectiveStudentAnswer ? ` (my choice: ${effectiveStudentAnswer})` : ""
           }.`
@@ -575,7 +737,12 @@ function TutorWorkspaceInner() {
     const tempUserId = `temp-user-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
-      { id: tempUserId, role: "user", content: optimisticUserText },
+      {
+        id: tempUserId,
+        role: "user",
+        content: optimisticUserText,
+        imagePreviewUrl: effectiveImage,
+      },
     ]);
 
     try {
@@ -603,6 +770,7 @@ function TutorWorkspaceInner() {
           conversationId: conversationIdRef.current,
           questionId: effectiveQuestionId,
           studentAnswer: effectiveStudentAnswer,
+          imageDataUrl: effectiveImage,
           learnerProfile: learnerProfilePayload,
           guestId: activeUserId,
         }),
@@ -612,6 +780,9 @@ function TutorWorkspaceInner() {
       if (!res.ok || !data.success) {
         setErrorMsg(data.error || "Unable to get response from AI Tutor.");
         if (data.quota) setQuota(data.quota);
+        if (effectiveImage && !opts.imageDataUrl) {
+          setAttachedRoughImage(effectiveImage);
+        }
         setMessages((prev) => prev.filter((m) => m.id !== tempUserId));
         return;
       }
@@ -648,6 +819,44 @@ function TutorWorkspaceInner() {
         ? data.widgets
         : [];
       const assistantMsgId = data.messageId || `assistant-${Date.now()}`;
+
+      // Closed-loop sync: feed Rough-Sheet Forensic result directly into Topic Mastery & 1-3-7d Spaced Review!
+      const forensicsWidget = displayWidgets.find(
+        (w): w is Extract<AgentWidgetPayload, { type: "ROUGH_SHEET_FORENSICS" }> =>
+          w.type === "ROUGH_SHEET_FORENSICS"
+      );
+      if (forensicsWidget) {
+        const rep = forensicsWidget.report;
+        if (rep.modeDetected === "HANDWRITTEN_ERROR_FOUND") {
+          recordObservedTopicAttempt({
+            examName: targetExam,
+            chapterName: rep.detectedChapter,
+            questionId: `rough-${assistantMsgId}`,
+            isCorrect: false,
+            timeSpentSec: 60,
+          });
+          const topMatchedPyqId = Array.isArray(data.sources)
+            ? data.sources[0]?.id
+            : undefined;
+          if (topMatchedPyqId) {
+            recordSpacedReviewOutcome({
+              questionId: topMatchedPyqId,
+              examName: targetExam,
+              chapterName: rep.detectedChapter,
+              isCorrect: false,
+              initialImmediateDue: true,
+            });
+          }
+        } else if (rep.modeDetected === "HANDWRITTEN_ALL_CORRECT") {
+          recordObservedTopicAttempt({
+            examName: targetExam,
+            chapterName: rep.detectedChapter,
+            questionId: `rough-${assistantMsgId}`,
+            isCorrect: true,
+            timeSpentSec: 45,
+          });
+        }
+      }
 
       setMessages((prev) => {
         const updated = prev.map((m) =>
@@ -692,6 +901,9 @@ function TutorWorkspaceInner() {
       }
     } catch {
       setErrorMsg("Network connection interrupted. Please try again.");
+      if (effectiveImage && !opts.imageDataUrl) {
+        setAttachedRoughImage(effectiveImage);
+      }
       setMessages((prev) => prev.filter((m) => m.id !== tempUserId));
     } finally {
       setSending(false);
@@ -1219,6 +1431,7 @@ function TutorWorkspaceInner() {
     setErrorMsg(null);
     setHistoryOpen(false);
     setPinnedQuestion(null);
+    setAttachedRoughImage(null);
   };
 
   const handleFeedback = async (messageId: string, feedbackValue: string) => {
@@ -1538,6 +1751,20 @@ function TutorWorkspaceInner() {
                   Which step or option confused you?
                 </h2>
 
+                <div className="p-3 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/25 flex items-center justify-between gap-2.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => roughSheetInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>📸 Snap your handwritten rough sheet for this PYQ</span>
+                  </button>
+                  <span className="text-[10.5px] font-mono text-zinc-500">
+                    Finds exact broken line
+                  </span>
+                </div>
+
                 <div className="space-y-2">
                   {pinnedDoubtChips.map((chip, idx) => (
                     <button
@@ -1570,6 +1797,38 @@ function TutorWorkspaceInner() {
                 <h2 className="text-center text-xl sm:text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
                   What should we solve?
                 </h2>
+
+                {/* Rough-Sheet Error Forensics Hero CTA (Camera / Photo + 1-Tap Sample Notebook) */}
+                <div className="p-3.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/30 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => roughSheetInputRef.current?.click()}
+                      className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer group"
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500 text-zinc-950 flex items-center justify-center shrink-0 shadow-2xs">
+                        <Camera className="w-4 h-4 stroke-[2.2]" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-[13.5px] font-extrabold text-zinc-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors truncate">
+                          Snap Handwritten Rough Sheet
+                        </p>
+                        <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                          Pinpoints your exact broken step + matches 262k PYQs
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleTrySampleRoughSheet}
+                      disabled={sending}
+                      className="shrink-0 px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/[0.08] hover:bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 transition-colors cursor-pointer"
+                    >
+                      Try Sample →
+                    </button>
+                  </div>
+                </div>
 
                 <div className="space-y-2">
                   {starterChips.map((chip, idx) => (
@@ -1639,8 +1898,18 @@ function TutorWorkspaceInner() {
                 if (msg.role === "user") {
                   return (
                     <div key={msg.id} className="flex justify-end">
-                      <div dir="auto" className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-[14.5px] leading-relaxed">
-                        {msg.content}
+                      <div
+                        dir="auto"
+                        className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 bg-zinc-900 dark:bg-emerald-600 text-white text-[14.5px] leading-relaxed space-y-2"
+                      >
+                        {msg.imagePreviewUrl && (
+                          <img
+                            src={msg.imagePreviewUrl}
+                            alt="Uploaded rough sheet"
+                            className="max-h-44 w-auto rounded-xl border border-white/20 object-contain bg-white"
+                          />
+                        )}
+                        <div>{msg.content}</div>
                       </div>
                     </div>
                   );
@@ -1721,6 +1990,12 @@ function TutorWorkspaceInner() {
                       widgets={msg.widgets}
                       activeUserId={activeUserId}
                       activeLanguage={language}
+                      onRequestPracticeTopic={(topic) =>
+                        sendTutorQuery({
+                          text: `Give me 2 official PYQs on "${topic}" right now so I can practice this exact trap.`,
+                          overrideMode: "PRACTICE",
+                        })
+                      }
                     />
 
                     {hasSources && (
@@ -1788,7 +2063,11 @@ function TutorWorkspaceInner() {
                     {!msg.handoffCta &&
                       !(
                         Array.isArray(msg.widgets) &&
-                        msg.widgets.some((w) => w.type === "INLINE_QUIZ")
+                        msg.widgets.some(
+                          (w) =>
+                            w.type === "INLINE_QUIZ" ||
+                            w.type === "ROUGH_SHEET_FORENSICS"
+                        )
                       ) && (
                         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
                           <button
@@ -2056,7 +2335,45 @@ function TutorWorkspaceInner() {
             </div>
           </div>
 
-          {/* ChatGPT / Gemini Composer: 🎙️ Dictate-to-Text + ((•)) Full-Screen Live Voice Orb */}
+          <input
+            ref={roughSheetInputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) =>
+              void handleAttachRoughSheetFile(e.target.files?.[0])
+            }
+            className="hidden"
+          />
+
+          {attachedRoughImage && (
+            <div className="mb-2 px-3 py-2 rounded-2xl bg-emerald-500/[0.08] border border-emerald-500/35 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={attachedRoughImage}
+                  alt="Rough sheet preview"
+                  className="w-11 h-11 rounded-lg object-cover border border-emerald-500/30 bg-white shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                    Rough-sheet photo attached
+                  </p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    Tap send (or add a note) to audit every handwritten line
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedRoughImage(null)}
+                aria-label="Remove attached rough sheet"
+                className="w-7 h-7 rounded-full bg-black/[0.06] dark:bg-white/[0.08] text-zinc-600 dark:text-zinc-300 flex items-center justify-center hover:opacity-80 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* ChatGPT / Gemini Composer: 📷 Rough-Sheet Vision + 🎙️ Dictate-to-Text + ((•)) Full-Screen Live Voice Orb */}
           {dictation.state === "recording" ? (
             <div className="rounded-[24px] bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border border-emerald-500/40 pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -2105,11 +2422,31 @@ function TutorWorkspaceInner() {
               <span className="truncate">Transcribing to text box...</span>
             </div>
           ) : (
-            <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-3.5 pr-1.5 py-1.5 flex items-end gap-1.5 transition-colors">
+            <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-2 pr-1.5 py-1.5 flex items-end gap-1.5 transition-colors">
+              <button
+                type="button"
+                onClick={() => roughSheetInputRef.current?.click()}
+                disabled={sending || compressingImage}
+                aria-label="Snap or upload rough-sheet photo"
+                title="Snap or upload handwritten rough sheet / book question (or paste Ctrl+V)"
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95 ${
+                  attachedRoughImage
+                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                    : "hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-zinc-600 dark:text-zinc-300"
+                } disabled:opacity-40`}
+              >
+                {compressingImage ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+              </button>
+
               <textarea
                 rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onPaste={handlePasteRoughSheet}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -2117,7 +2454,9 @@ function TutorWorkspaceInner() {
                   }
                 }}
                 placeholder={
-                  pinnedQuestion
+                  attachedRoughImage
+                    ? "Optional: add a note (e.g. 'check my step 3' or 'Hindi mein samjhao')..."
+                    : pinnedQuestion
                     ? "Ask your specific doubt on this PYQ..."
                     : activeLangConfig.placeholder
                 }
@@ -2136,8 +2475,8 @@ function TutorWorkspaceInner() {
                 <Mic className="w-4 h-4" />
               </button>
 
-              {/* 2. Send Text (when input has text) OR Live Voice Mode Orb (when input is empty — exact ChatGPT / Gemini UX!) */}
-              {input.trim() ? (
+              {/* 2. Send (when input OR rough-sheet photo is ready) OR Live Voice Mode Orb */}
+              {input.trim() || attachedRoughImage ? (
                 <button
                   type="submit"
                   disabled={sending}
