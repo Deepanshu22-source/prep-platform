@@ -1,8 +1,8 @@
-# PrepPlatform — Deep-Dive System Architecture (`v1.3.0`)
+# PrepPlatform — Deep-Dive System Architecture (`v1.4.0`)
 
-PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Agent & Closed-Loop Learning Operating System** built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **PostgreSQL (Supabase)**, and **Prisma ORM** — grounded in **`2,62,559` official Indian Previous Year Questions (PYQs) across `39` competitive and board examinations**.
+PrepPlatform is a **Voice- & Vision-First Vernacular AI Exam Copilot, Citizen-Workflow Agent & 360° Closed-Loop Personal Teacher/Mentor Operating System** built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **PostgreSQL (Supabase)**, and **Prisma ORM** — grounded in **`2,62,559` official Indian Previous Year Questions (PYQs) across `39` competitive and board examinations**.
 
-> **Hack Uttar Pradesh 2026 Component Boundary:** Per written confirmation from the Organizing Team (CTO, RIWA Creatives), our pre-existing foundation covers the base Next.js/Prisma/Supabase assessment schema (`2,62,559` PYQs, CBT simulator `/exam`, `/library`, `/revision`, base SQL analytics, and `.gov.in` notice poller). All AI agents, **15-language Bharat & UP Heartland vernacular NLP** (`Hindi`, `Hinglish`, `Bhojpuri`, `Awadhi`, `Urdu` + 10 regional languages), split 2-way voice (`🎙️` Dictation + `((•))` Live Voice Call Orb), grounded PYQ tutor (`/tutor`), citizen exam guide (`/exam-guide`), closed-loop learning intelligence (`src/lib/learningEngine.ts`), conversational study mentor (`/study-plan`), and repeatable `48/48` benchmark observatory (`/ai-evals`) live modularly under `src/lib/ai/*`, `src/lib/learningEngine.ts`, `src/app/api/ai/*`, `src/components/ai/*`, and `__tests__/run_ai_benchmark.ts`.
+> **Hack Uttar Pradesh 2026 Component Boundary:** Per written confirmation from the Organizing Team (CTO, RIWA Creatives), our pre-existing foundation covers the base Next.js/Prisma/Supabase assessment schema (`2,62,559` PYQs, CBT simulator `/exam`, `/library`, `/revision`, base SQL analytics, and `.gov.in` notice poller). All AI agents, **15-language Bharat & UP Heartland vernacular NLP** (`Hindi`, `Hinglish`, `Bhojpuri`, `Awadhi`, `Urdu` + 10 regional languages), **Multimodal Rough-Sheet Error Forensics** (`src/lib/ai/roughSheetForensics.ts`), **Hands-Free 15-Language Oral Viva Examiner** (`src/components/ai/OralExaminerOverlay.tsx`, `src/app/api/ai/oral-examiner/route.ts`), split 2-way voice (`🎙️` Dictation + `((•))` Live Voice Call Orb), mastery-aware PYQ tutor (`/tutor`), citizen exam guide (`/exam-guide`), `1 → 3 → 7` day Leitner spaced-repetition & learning intelligence (`src/lib/learningEngine.ts`), stateful study mentor (`/study-plan`, `/results`, `/dashboard`), and repeatable `48/48` benchmark observatory (`/ai-evals`) live modularly under `src/lib/ai/*`, `src/lib/learningEngine.ts`, `src/app/api/ai/*`, `src/components/ai/*`, and `__tests__/run_ai_benchmark.ts`.
 
 ---
 
@@ -14,7 +14,9 @@ PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Age
 | **2. Database Storage Explosion (`500 MB` Cap)** | Pre-translating `2,62,559` PYQs × `14` Indian languages = `36.7 lakh` rows (`>3 GB` DB bloat). | **Zero-DB-Bloat Bilingual Engine:** Translates on-demand with a `120`-item server RAM LRU cache + `180`-item browser `localStorage` cache (`0 bytes` added to PostgreSQL; DB stays at `~417 MB / 500 MB`). |
 | **3. Broken LaTeX & Flipped RTL Equations** | LLM JSON outputs break `\frac` / `\text{cm}^2` backslashes, alter option numbers, or mirror math inside RTL Urdu. | **3-Layer Math & Bidi Shield:** Character-level `parseLatexSafeJson`, `normalizeNakedLatexOutsideMath`, verbatim locking of pure numeric options, and `dir="auto"` RTL Urdu prose paired with `direction: ltr; unicode-bidi: isolate` on `.katex`. |
 | **4. Robotic / Silent Math Audio & Dialect Loss** | Standard TTS reads `$x^2$` or `$3:4$` as raw symbols, flattens Bhojpuri/Awadhi into Hindi, or fails on Perso-Arabic Urdu script. | **15-Language `mathToSpeech` + Smart Provider Routing:** Converts LaTeX into spoken words (`3 अनुपात 4`, `3 نسبت 4`), routes Devanagari/Indic (incl. Bhojpuri & Awadhi) to **Sarvam `Bulbul v3`**, routes Perso-Arabic **Urdu (`ur-IN`)** to **Gemini 24kHz Neural WAV**, and falls back to `₹0` Web Speech. |
-| **5. Expensive LLM Calls for Basic Diagnostics** | Burning paid LLM tokens after every wrong MCQ just to tell a student they rushed. | **₹0 Deterministic Learning Engine:** Classifies mistakes (`Guessed`, `Time Pressure`, `Silly Mistake`, `Concept Gap`) from question pacing + difficulty in `0ms`, updates Laplace-smoothed Bayesian `Topic Mastery %`, and launches a 3-question `Easy → Medium` recovery drill. |
+| **5. Expensive LLM Calls for Basic Diagnostics** | Burning paid LLM tokens after every wrong MCQ just to tell a student they rushed. | **₹0 Deterministic Learning & Leitner Engine:** Classifies mistakes (`Guessed`, `Time Pressure`, `Silly Mistake`, `Concept Gap`) in `0ms`, updates Bayesian `Topic Mastery %`, schedules `1 → 3 → 7` day spaced reviews (`pp_spaced_review_v1`), and renders a `0ms` Post-Test Mentor Verdict on `/results`. |
+| **6. Offline Rough-Sheet Blind Spot** | 90% of students solve Math/Physics on paper; single-pass vision OCR hallucinates steps or falsely blames downstream carry-forward lines. | **Root-Cause Rough-Sheet Forensics (`0`-Byte DB Image Bloat):** Client-side `1600px` JPEG compression + `512`-token independent math verification isolates `CORRECT` vs `ERROR_HERE` (exact first broken line) vs `CASCADED` follow-through arithmetic, matches real PYQs, and stores `0` bytes of base64 images in PostgreSQL. |
+| **7. Screen Fatigue & Commute Dead Time** | Text-heavy apps require typing English/math on small screens; generic voice chat forces students to invent prompts. | **Examiner-Speaks-First Oral Viva (`/api/ai/oral-examiner`):** Selects diagram-free voice-playable PYQs from `Due Mistakes` & `Weak Chapters`, speaks questions aloud in 15 languages, grades spoken conceptual or option answers deterministically against official keys, and advances Leitner boxes hands-free. |
 
 ---
 
@@ -24,17 +26,19 @@ PrepPlatform is a **Voice-First Vernacular AI Exam Copilot, Citizen-Workflow Age
 flowchart TB
     subgraph Client["Client Layer — Mobile-First (360px PWA) & Desktop Workspace"]
         Wake["₹0 Wake-Word Standby<br/>(useWakeWordStandby.ts)"]
-        VoiceUX["Split Voice Controls<br/>🎙️ Silent Dictation (useVoiceDictation.ts)<br/>((•)) Live Voice Call Orb (LiveVoiceOrbOverlay.tsx)"]
+        VoiceUX["Voice & Vision Controls<br/>📸 Rough-Sheet Camera/Paste Normalizer<br/>🎙️ Oral Viva Overlay (OralExaminerOverlay.tsx)<br/>((•)) Live Voice Orb (LiveVoiceOrbOverlay.tsx)"]
         Bilingual["15-Language Bilingual Paper Hook<br/>(useBilingualPaper.ts • 180-Item Local Cache • Next-Q Prefetch)"]
-        LearnEngine["₹0 Learning Intelligence Engine<br/>(learningEngine.ts • Mistake Diagnosis • Bayesian Mastery %)"]
-        Pages["Student Surfaces<br/>/tutor • /exam-guide • /study-plan • /exam • /revision • /ai-evals"]
+        LearnEngine["₹0 Learning & 1-3-7d Leitner Engine<br/>(learningEngine.ts • Bayesian Mastery % • pp_spaced_review_v1)"]
+        Pages["Student Surfaces<br/>/dashboard • /tutor • /study-plan • /results • /revision • /exam-guide • /ai-evals"]
     end
 
-    subgraph Server["Serverless API Layer — Next.js 16 App Router (Vercel Mumbai bom1)"]
+    subgraph Server["Serverless API Layer — Next.js 16 App Router (Vercel Mumbai bom1 • 64 Routes)"]
         LangDetect["Unicode-Safe 15-Language & Dialect Detector<br/>(indicLanguages.ts • Devanagari / Perso-Arabic / Roman Intent)"]
         Quota["Dual Rolling-24h Quota & Auth Guard<br/>(usageGuard.ts • General AI vs Isolated 300/day PYQ_TRANSLATE)"]
         Gateway["Vendor-Agnostic Model Gateway + LaTeX JSON Parser<br/>(modelGateway.ts • parseLatexSafeJson)"]
-        RAG["15-Language Syllabus Mapper & Chapter-Pruned SQL RAG<br/>(pyqSearch.ts • tutorAgent.ts)"]
+        VisionAPI["Rough-Sheet Vision Forensics<br/>(roughSheetForensics.ts • 512-Token Independent Math Audit)"]
+        OralAPI["Hands-Free 5-PYQ Oral Viva API<br/>(POST /api/ai/oral-examiner • Official-Key Spoken Grader)"]
+        RAG["Mastery-Aware PYQ Tutor & Stateful Mentor Mutator<br/>(pyqSearch.ts • tutorAgent.ts • studyPlannerEngine.ts)"]
         VernacularAPI["On-Demand Vernacular API<br/>(POST /api/ai/vernacular • 120-Item Server RAM LRU)"]
         SpeechAPI["Speech Cascade + Math-to-Speech<br/>(POST /api/ai/speech/stt & /tts • mathToSpeech.ts • 60-Item Audio LRU)"]
         ExamGuideAPI["Citizen Exam Guide & Scope Guardrail<br/>(POST /api/ai/exam-guide • examKnowledgeBase.ts • liveExamPulse.ts)"]
@@ -57,12 +61,12 @@ flowchart TB
     Wake --> VoiceUX --> Pages
     Bilingual --> Pages
     LearnEngine --> Pages
-    Pages --> SpeechAPI & RAG & VernacularAPI & ExamGuideAPI
+    Pages --> SpeechAPI & RAG & VisionAPI & OralAPI & VernacularAPI & ExamGuideAPI
     SpeechAPI --> Sarvam
     SpeechAPI -.->|"Urdu ur-IN or Fallback"| Gemini
     SpeechAPI -.->|"₹0 Saver"| BrowserSpeech
-    RAG & VernacularAPI & ExamGuideAPI --> Quota --> LangDetect --> Gateway --> Gemini
-    RAG --> PYQTable & UserTelemetry & TelemetryLogs
+    RAG & VisionAPI & OralAPI & VernacularAPI & ExamGuideAPI --> Quota --> LangDetect --> Gateway --> Gemini
+    RAG & VisionAPI & OralAPI --> PYQTable & UserTelemetry & TelemetryLogs
     VernacularAPI --> GenOnce & TelemetryLogs
     ExamGuideAPI --> GovtNotices & TelemetryLogs
 ```
@@ -162,6 +166,56 @@ flowchart LR
 
 ---
 
+### Pipeline E: Multimodal Rough-Sheet Error Forensics (`roughSheetForensics.ts` & `RoughSheetForensicsWidget`)
+
+```mermaid
+sequenceDiagram
+    actor Student
+    participant UI as "/tutor Canvas Compressor"
+    participant Agent as "tutorAgent.ts (Path 0)"
+    participant Vision as "roughSheetForensics.ts"
+    participant DB as "Supabase PostgreSQL (262k PYQs)"
+
+    Student->>UI: Snaps/uploads notebook photo or pastes screenshot (6-12 MB)
+    UI->>UI: Offscreen HTML5 Canvas -> max 1600px JPEG (~180 KB, <60ms)
+    UI->>Agent: POST /api/ai/tutor (imageDataUrl, language, optional questionId)
+    opt Pinned PYQ Active
+        Agent->>DB: Lock Official Verified Answer Key for questionId
+    end
+    Agent->>Vision: Multimodal Gemini Flash (thinkingBudget: 512) + parseLatexSafeJson
+    Vision->>Vision: 1. Solve independently 2. Ignore scratched-out ink 3. Isolate root-cause step
+    Vision-->>Agent: Structured JSON (CORRECT -> ERROR_HERE -> CASCADED + English pyqSearchQuery)
+    Agent->>DB: searchRelevantPyqs(pyqSearchQuery) + store compact JSON widget (0 bytes raw image in DB!)
+    Agent-->>UI: Interactive Forensic Card (Wrote vs Fix KaTeX + 15-Lang Voice + 2-PYQ Drill + 20m Plan Fix)
+```
+
+**Zero-Mistake Engineering Safeguards:**
+- **Root-Cause vs Cascaded Follow-Through:** Marks only the *first* broken algebraic/arithmetic step as `ERROR_HERE` and tags downstream lines carrying that value forward as `CASCADED`, eliminating confusing multi-step false accusations.
+- **Alternative-Method Tolerance & Honest Readability Gate:** Accepts valid unitary/ratio/base-100 shortcuts as `CORRECT`, handles printed book questions (`PRINTED_QUESTION_ONLY`), and refuses to hallucinate on blurry/non-study photos (`UNREADABLE_OR_INVALID`).
+- **Zero Database Image Bloat:** Base64 image strings are never persisted in `AiMessage` rows — only the ~1.5 KB structured forensic JSON widget is saved, protecting the `500 MB` PostgreSQL quota.
+
+---
+
+### Pipeline F: Hands-Free 15-Language Oral Viva Examiner & `1–3–7d` Closed-Loop Mentor OS
+
+```mermaid
+flowchart LR
+    Dash["/dashboard (Readiness % + Morning Brief)"] --> Plan["/study-plan (4 Atomic DB Mutations)"]
+    Plan --> Practice["/exam • /tutor (📸 Rough Sheet & Mastery-Aware Depth)"]
+    Practice --> Results["/results (0ms Mentor Verdict + 1-Tap INJECT_REMEDIAL)"]
+    Results -->|"Idempotent Attempt Sync"| Leitner["learningEngine.ts (pp_spaced_review_v1: Box 1d -> 3d -> 7d -> Mastered)"]
+    Leitner --> Revision["/revision (🔔 Due Today Queue + 🎙️ Oral Viva)"]
+    Revision --> Viva["POST /api/ai/oral-examiner + OralExaminerOverlay.tsx<br/>Examiner Speaks First -> VAD Listen -> Official-Key Grade -> Auto-Advance Box"]
+    Viva -->|"submitExamAttempt + Leitner Sync"| Dash
+```
+
+**Key Capabilities:**
+1. **Voice-Suitable PYQ Deck Filter (`/api/ai/oral-examiner`):** Automatically excludes diagram-dependent (`[IMAGE_`) and long comprehension passages, assembling a punchy 5-PYQ spoken deck prioritized by **`Due Today` Spaced Mistakes → Weakest Tracked Chapters → High-Yield Exam PYQs**, batch-adapted into the student's chosen language.
+2. **Deterministic + Semantic Spoken Grading:** Recognizes explicit spoken options across scripts (`"Option B"`, `"विकल्प सी"`, `"बी"`, `"آپشن الف"`), spoken conceptual/numeric answers (e.g. saying `"12"` or `"Article 32"` without naming A/B/C/D), and spoken control commands (`"Repeat"`, `"Hint"`, `"Pass"`) — strictly anchored to PostgreSQL's `normalizeOfficialKey`.
+3. **4 Atomic PostgreSQL Schedule Mutations (`studyPlannerEngine.ts`):** `PATCH /api/ai/study-plan` executes `REBALANCE_BACKLOG`, `CRUNCH_TODAY`, `INJECT_REMEDIAL` (triggered in 1 tap from `/results`, `/study-plan`, or a `RoughSheetForensicsWidget`), and `CONVERT_HARD_TO_LEARN` with `0` extra database tables.
+
+---
+
 ## 4. Storage Budget, Quotas, Security & INR Unit Economics
 
 | Metric / Guardrail | Implementation | Production Value |
@@ -203,29 +257,33 @@ prep-platform/
     ├── actions/                       # Server Actions (Exam, Library, AutoExplanation, Analytics, Vault)
     ├── app/
     │   ├── (student)/
-    │   │   ├── dashboard/             # 4-pillar AI Copilot + 15-language daily audio brief
-    │   │   ├── tutor/                 # Split Voice UX + 1-tap हिंदी/भोजपुरी/अवधी/اردو chips + 5-tool PYQ Agent
+    │   │   ├── dashboard/             # AI Copilot + Readiness % + Morning Mentor Strip + 1-tap Viva & Voice Brief
+    │   │   ├── tutor/                 # 📸 Rough-Sheet Snap + 🎙️ Oral Viva + Mastery-Aware Depth + 15-Lang Live Voice Orb
     │   │   ├── exam-guide/            # Official Eligibility, Document Checklists & 1-tap Vernacular Agent
-    │   │   ├── study-plan/            # Telemetry-aware 15-language AI Study Mentor + 7-day blocks
+    │   │   ├── study-plan/            # Stateful Personal Mentor Console + 4 Atomic PostgreSQL Schedule Mutations
+    │   │   ├── results/               # 0ms Post-Test Mentor Verdict + 1-tap INJECT_REMEDIAL + Idempotent Leitner Sync
     │   │   ├── exam/ & practice/      # Bilingual CBT & Practice Workspace + Mistake Diagnosis + Recovery Drill
-    │   │   ├── revision/              # Mistake Vault + Flashcard Mode with 15-language live switcher
+    │   │   ├── revision/              # 1-3-7d Leitner Due Today Queue + 🎙️ Oral Viva + 15-Language Flashcards
     │   │   ├── analytics/             # Pacing Quadrant + Live Voice Score Coach
     │   │   └── ai-evals/              # 48/48 Benchmark Audit Table + 15-Language TTS Test Bench + INR Cost
     │   ├── updates/                   # Auto-published .gov.in circulars + 15-language Citizen Notice Copilot
-    │   └── api/ai/                    # tutor, exam-guide, study-plan/chat, vernacular, voice-turn, speech/stt & tts, evals
+    │   └── api/ai/                    # tutor, oral-examiner, exam-guide, study-plan (+chat), vernacular, voice-turn, speech/*, evals
     ├── components/
     │   ├── MathText.tsx               # Markdown + KaTeX renderer with naked-LaTeX repair & dir="auto" RTL support
-    │   ├── ai/                        # LiveVoiceOrbOverlay, TwoWayVoiceSheet, AgentWidgets
+    │   ├── dashboard/                 # AiCopilotLoopCard (Readiness %, Morning Rebalance, 1-tap Viva & Brief)
+    │   ├── ai/                        # OralExaminerOverlay, LiveVoiceOrbOverlay, TwoWayVoiceSheet, AgentWidgets (incl. RoughSheetForensicsWidget)
     │   └── exam/                      # ApplePracticeWorkspace, UnifiedSolutionView
     └── lib/
-        ├── learningEngine.ts          # ₹0 Mistake Auto-Diagnosis, Bayesian Topic Mastery % & 3-Q Recovery Selector
+        ├── learningEngine.ts          # ₹0 Mistake Diagnosis, Bayesian Mastery %, & 1-3-7d Leitner Spaced-Repetition Engine
         ├── questionSanitizer.ts       # OCR/barcode cleaner + normalizeNakedLatexOutsideMath
         └── ai/
             ├── indicLanguages.ts      # 15-language registry, dialect prompts & Unicode-safe script/intent detector
+            ├── roughSheetForensics.ts # Multimodal handwritten step auditor (CORRECT / ERROR_HERE / CASCADED + 512-token verify)
+            ├── studyPlannerEngine.ts  # 7-day generator + 4 atomic PostgreSQL schedule mutations
             ├── mathToSpeech.ts        # 15-language KaTeX-to-spoken-words preprocessor (incl. Awadhi & Urdu)
             ├── modelGateway.ts        # Vendor-agnostic model router + character-level parseLatexSafeJson
             ├── pyqSearch.ts           # 15-language syllabus synonym map + multi-token chapter-pruned SQL RAG
-            ├── tutorAgent.ts          # Bounded 5-tool PYQ agent with self-correction
+            ├── tutorAgent.ts          # Bounded PYQ agent with Rough-Sheet Path 0, adaptive learnerProfile & self-correction
             ├── useBilingualPaper.ts   # 180-item local cache (pp_bilingual_q_cache_v3) + next-question prefetch
             ├── useVoiceDictation.ts   # Silent speech-to-textarea dictation hook
             ├── useTwoWayVoice.ts      # VAD silence detection + echo-cancelled barge-in hook

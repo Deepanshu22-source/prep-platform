@@ -9,8 +9,8 @@
 ## Security Architecture Highlights
 
 - **Fail-Closed Administrator Guard:** Both Edge Middleware (`src/middleware.ts`) and Server Actions (`src/utils/auth.ts`) enforce an explicit `ADMIN_EMAILS` / `ADMIN_EMAIL` allowlist with verified Supabase Auth sessions (`email_confirmed_at`). If unset, administrative routes fail closed (`403 Forbidden`).
-- **Row-Level & Per-Actor Isolation:** Student telemetry, bookmarks, study plans, and AI conversations are strictly scoped to authenticated Supabase UUIDs or isolated device guest UUIDs with rolling 24-hour API quota guards (`src/lib/ai/usageGuard.ts`).
-- **Payload & Storage Quotas:** File/image synchronization endpoints (`/api/board-sync`, `/api/ai/speech/stt`) enforce strict byte-size caps and automatic TTL pruning.
+- **Row-Level & Per-Actor Isolation:** Student telemetry, bookmarks, study plans, oral viva turns (`/api/ai/oral-examiner`), and AI conversations are strictly scoped to authenticated Supabase UUIDs or isolated device guest UUIDs with rolling 24-hour API quota guards (`src/lib/ai/usageGuard.ts`).
+- **Payload & Storage Quotas (`500 MB` PostgreSQL Guard):** File/image endpoints (`/api/board-sync`, `/api/ai/speech/stt`, and multimodal rough-sheet vision forensics in `src/lib/ai/roughSheetForensics.ts`) enforce strict MIME/byte-size caps (`<= 2.2 MB`), automatic TTL pruning, and `0`-byte raw base64 image persistence in `AiMessage` rows.
 - **Zero Committed Secrets:** All credentials (`DATABASE_URL`, `GEMINI_API_KEY`, `SARVAM_API_KEY`, `ADMIN_EMAILS`, `CRON_SECRET`) are stored exclusively in encrypted runtime environment variables.
 
 ## Reporting a Vulnerability
