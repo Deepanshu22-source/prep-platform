@@ -26,6 +26,12 @@ import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
 import { parseExplanation } from "@/lib/hintEngine";
 import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
 import { parseBoardRubric } from "@/lib/boardExam";
+import {
+  getSpacedReviewBadgeMeta,
+  getSpacedReviewMap,
+  recordSpacedReviewOutcome,
+  type SpacedReviewEntry,
+} from "@/lib/learningEngine";
 
 function formatCleanOfficialKey(q: any): string {
   const raw = typeof q?.correctAnswer === "string" ? q.correctAnswer.trim() : "";
@@ -122,6 +128,12 @@ export default function RevisionHubPage() {
   const [activeMistakeTag, setActiveMistakeTag] = useState<string>("All");
   const [chapterSearch, setChapterSearch] = useState<string>("");
   const [mistakeTags, setMistakeTags] = useState<Record<string, string>>({});
+  const [spacedReviewMap, setSpacedReviewMap] = useState<
+    Record<string, SpacedReviewEntry>
+  >({});
+  const [spacedFilter, setSpacedFilter] = useState<"ALL" | "DUE" | "MASTERED">(
+    "ALL"
+  );
 
   // Saved Bookmarks state
   const [bookmarksLoading, setBookmarksLoading] = useState<boolean>(true);
@@ -149,8 +161,13 @@ export default function RevisionHubPage() {
       }
       const rawTags = localStorage.getItem("prepplatform_mistake_tags_v1");
       if (rawTags) setMistakeTags(JSON.parse(rawTags));
+      setSpacedReviewMap(getSpacedReviewMap());
 
       const params = new URLSearchParams(window.location.search);
+      if (params.get("due") === "1") {
+        setActiveTab("mistakes");
+        setSpacedFilter("DUE");
+      }
       const tabParam = params.get("tab")?.toLowerCase();
       if (tabParam === "saved" || tabParam === "vault" || tabParam === "bookmarks") {
         setActiveTab("saved");
@@ -208,9 +225,25 @@ export default function RevisionHubPage() {
     setActiveSubject("All");
     setActiveChapter("All");
     setActiveMistakeTag("All");
+    setSpacedFilter("ALL");
     setChapterSearch("");
     setSavedChapterFilter("ALL");
   }, [targetExam]);
+
+  const handleGradeSpacedReview = (q: any, isCorrect: boolean) => {
+    if (!q?.id) return;
+    recordSpacedReviewOutcome({
+      questionId: q.id,
+      examName: resolvedExam || targetExam,
+      chapterName: q.chapter?.name || "General",
+      isCorrect,
+      timeSpentSec: 40,
+      idealTimeSec: 60,
+      initialImmediateDue: false,
+      forceTrackIfNew: true,
+    });
+    setSpacedReviewMap(getSpacedReviewMap());
+  };
 
   // 1. Load Mistakes (Stale-While-Revalidate cache + DB)
   useEffect(() => {
@@ -401,7 +434,22 @@ export default function RevisionHubPage() {
     return chaptersWithMistakes.filter((ch) => ch.name.toLowerCase().includes(q));
   }, [chaptersWithMistakes, chapterSearch]);
 
+  const spacedCounts = useMemo(() => {
+    let due = 0;
+    let mastered = 0;
+    const now = Date.now();
+    for (const e of errors) {
+      const qId = e?.question?.id;
+      if (!qId) continue;
+      const meta = getSpacedReviewBadgeMeta(spacedReviewMap[qId], now);
+      if (meta.isDue) due += 1;
+      if (meta.isMastered) mastered += 1;
+    }
+    return { due, mastered };
+  }, [errors, spacedReviewMap]);
+
   const filteredErrors = useMemo(() => {
+    const now = Date.now();
     return errors.filter((e) => {
       const subj = e.question.chapter?.subject?.name || e.question.subject?.name || "Mixed";
       const chName = e.question.chapter?.name || "General";
@@ -410,9 +458,25 @@ export default function RevisionHubPage() {
       if (activeMistakeTag !== "All" && mistakeTags[e.question.id] !== activeMistakeTag) {
         return false;
       }
+      if (spacedFilter !== "ALL") {
+        const meta = getSpacedReviewBadgeMeta(
+          spacedReviewMap[e.question.id],
+          now
+        );
+        if (spacedFilter === "DUE" && !meta.isDue) return false;
+        if (spacedFilter === "MASTERED" && !meta.isMastered) return false;
+      }
       return true;
     });
-  }, [errors, activeSubject, activeChapter, activeMistakeTag, mistakeTags]);
+  }, [
+    errors,
+    activeSubject,
+    activeChapter,
+    activeMistakeTag,
+    mistakeTags,
+    spacedFilter,
+    spacedReviewMap,
+  ]);
 
   // Saved Bookmarks chapter notebooks & filtering
   const chapterNotebooks = useMemo(() => {
@@ -436,7 +500,15 @@ export default function RevisionHubPage() {
 
   useEffect(() => {
     setFlashcardIndex(0);
-  }, [activeTab, activeSubject, activeChapter, activeMistakeTag, savedChapterFilter, activeBookmarkTag]);
+  }, [
+    activeTab,
+    activeSubject,
+    activeChapter,
+    activeMistakeTag,
+    spacedFilter,
+    savedChapterFilter,
+    activeBookmarkTag,
+  ]);
 
   const activeFlashcardItems = useMemo(() => {
     if (activeTab === "mistakes") {
@@ -619,7 +691,25 @@ export default function RevisionHubPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {options.isMistakeCard &&
+              (() => {
+                const srMeta = getSpacedReviewBadgeMeta(spacedReviewMap[q.id]);
+                return (
+                  <AppleBadge
+                    variant={
+                      srMeta.isMastered
+                        ? "emerald"
+                        : srMeta.isDue
+                        ? "sky"
+                        : "neutral"
+                    }
+                    size="sm"
+                  >
+                    {srMeta.label}
+                  </AppleBadge>
+                );
+              })()}
             {options.isMistakeCard && mistakeTags[q.id] && (
               <AppleBadge variant="rose" size="sm">
                 {mistakeTags[q.id]}
@@ -802,6 +892,30 @@ export default function RevisionHubPage() {
               onRegenerate={() => handleExplain(q, true)}
               showQuestionStatus={false}
             />
+
+            {options.isMistakeCard && (
+              <div className="pt-2.5 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  1–3–7d Spaced Memory Check:
+                </span>
+                <div className="flex items-center gap-2">
+                  <AppleButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleGradeSpacedReview(q, false)}
+                  >
+                    Repeat Tomorrow (Box 1)
+                  </AppleButton>
+                  <AppleButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleGradeSpacedReview(q, true)}
+                  >
+                    ✓ Got It (Advance Box)
+                  </AppleButton>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </AppleCard>
@@ -1030,7 +1144,7 @@ export default function RevisionHubPage() {
                 </div>
 
                 {isRevealed && (
-                  <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.06]">
+                  <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.06] space-y-3">
                     <UnifiedSolutionView
                       explanation={
                         explanations[q.id] ||
@@ -1047,6 +1161,39 @@ export default function RevisionHubPage() {
                       onRegenerate={() => handleExplain(q, true)}
                       showQuestionStatus={false}
                     />
+                    {activeTab === "mistakes" && (
+                      <div className="pt-2 border-t border-zinc-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          1–3–7d Memory Lock:
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <AppleButton
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              handleGradeSpacedReview(q, false);
+                              if (safeIdx < activeFlashcardItems.length - 1) {
+                                setFlashcardIndex((i) => i + 1);
+                              }
+                            }}
+                          >
+                            Repeat (Box 1)
+                          </AppleButton>
+                          <AppleButton
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                              handleGradeSpacedReview(q, true);
+                              if (safeIdx < activeFlashcardItems.length - 1) {
+                                setFlashcardIndex((i) => i + 1);
+                              }
+                            }}
+                          >
+                            ✓ Got It (Advance Box)
+                          </AppleButton>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1119,6 +1266,42 @@ export default function RevisionHubPage() {
           </AppleCard>
         ) : (
           <>
+            {/* 1-3-7 Day Spaced Memory Queue Filter Bar */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-3">
+              {[
+                {
+                  id: "ALL" as const,
+                  label: `All Mistakes (${errors.length})`,
+                },
+                {
+                  id: "DUE" as const,
+                  label: `🔔 Due Today (${spacedCounts.due})`,
+                },
+                {
+                  id: "MASTERED" as const,
+                  label: `🏆 Mastered (${spacedCounts.mastered})`,
+                },
+              ].map((pill) => {
+                const active = spacedFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setSpacedFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                      active
+                        ? pill.id === "DUE"
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                          : "bg-zinc-900 text-white dark:bg-white dark:text-black border-transparent shadow-2xs"
+                        : "bg-white dark:bg-[#0c0d14] text-zinc-700 dark:text-zinc-300 border-zinc-200/80 dark:border-white/[0.08]"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Unified Subject & Chapter Filter Strips (Mobile & Desktop Parity) */}
             <div className="space-y-2 mb-4 ui-chrome">
               <div className="-mx-1 px-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
@@ -1267,6 +1450,7 @@ export default function RevisionHubPage() {
                         setActiveSubject("All");
                         setActiveChapter("All");
                         setActiveMistakeTag("All");
+                        setSpacedFilter("ALL");
                       }}
                     >
                       Show All Mistakes

@@ -383,3 +383,235 @@ export function getExamTopicMasterySummary(
       })),
   };
 }
+
+// ── 1 → 3 → 7 DAY LEITNER SPACED-REPETITION ENGINE (`0` DB bytes) ──────────
+
+export type LeitnerBox = 1 | 2 | 3 | 4; // 1 = 1d, 2 = 3d, 3 = 7d, 4 = Mastered
+
+export interface SpacedReviewEntry {
+  questionId: string;
+  examName: string;
+  chapterName: string;
+  box: LeitnerBox;
+  nextDueAt: number;
+  lastReviewedAt: number;
+  streakCorrect: number;
+}
+
+const SPACED_REVIEW_STORAGE_KEY = "pp_spaced_review_v1";
+const MAX_SPACED_REVIEW_ENTRIES = 250;
+const SYNCED_ATTEMPTS_STORAGE_KEY = "pp_synced_result_attempts_v1";
+const DAY_MS = 86_400_000;
+
+const BOX_INTERVAL_DAYS: Record<LeitnerBox, number> = {
+  1: 1,
+  2: 3,
+  3: 7,
+  4: 30,
+};
+
+function readSpacedReviewStore(): Record<string, SpacedReviewEntry> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(SPACED_REVIEW_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSpacedReviewStore(store: Record<string, SpacedReviewEntry>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const entries = Object.entries(store);
+    if (entries.length > MAX_SPACED_REVIEW_ENTRIES) {
+      // Evict oldest Mastered (box 4) entries first, then oldest reviewed entries
+      entries.sort((a, b) => {
+        const aMastered = a[1].box >= 4 ? 0 : 1;
+        const bMastered = b[1].box >= 4 ? 0 : 1;
+        if (aMastered !== bMastered) return aMastered - bMastered;
+        return (a[1].lastReviewedAt || 0) - (b[1].lastReviewedAt || 0);
+      });
+      const trimmed = Object.fromEntries(
+        entries.slice(entries.length - MAX_SPACED_REVIEW_ENTRIES)
+      );
+      window.localStorage.setItem(
+        SPACED_REVIEW_STORAGE_KEY,
+        JSON.stringify(trimmed)
+      );
+      return;
+    }
+    window.localStorage.setItem(SPACED_REVIEW_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export function getSpacedReviewMap(): Record<string, SpacedReviewEntry> {
+  return readSpacedReviewStore();
+}
+
+export function getSpacedReviewBadgeMeta(
+  entry: SpacedReviewEntry | null | undefined,
+  nowMs = Date.now()
+): {
+  box: LeitnerBox;
+  isDue: boolean;
+  isMastered: boolean;
+  label: string;
+  shortLabel: string;
+} {
+  if (!entry) {
+    return {
+      box: 1,
+      isDue: true,
+      isMastered: false,
+      label: "Box 1 • Due Today",
+      shortLabel: "Box 1 • 1d",
+    };
+  }
+  if (entry.box >= 4) {
+    return {
+      box: 4,
+      isDue: false,
+      isMastered: true,
+      label: "Mastered ✓",
+      shortLabel: "Mastered ✓",
+    };
+  }
+  const isDue = entry.nextDueAt <= nowMs;
+  const intervalLabel =
+    entry.box === 1 ? "1d" : entry.box === 2 ? "3d" : "7d";
+  const daysLeft = Math.max(1, Math.ceil((entry.nextDueAt - nowMs) / DAY_MS));
+  return {
+    box: entry.box,
+    isDue,
+    isMastered: false,
+    label: isDue ? `Box ${entry.box} • Due Today` : `Box ${entry.box} • in ${daysLeft}d`,
+    shortLabel: `Box ${entry.box} • ${intervalLabel}`,
+  };
+}
+
+/**
+ * Records a question review or test outcome in the 1 → 3 → 7 day Leitner spaced-repetition ledger.
+ * Only tracks missed questions or questions already present in the review queue (unless `forceTrackIfNew` is true).
+ */
+export function recordSpacedReviewOutcome(params: {
+  questionId: string;
+  examName: string;
+  chapterName: string;
+  isCorrect: boolean;
+  timeSpentSec?: number;
+  idealTimeSec?: number;
+  initialImmediateDue?: boolean;
+  forceTrackIfNew?: boolean;
+}): SpacedReviewEntry | null {
+  const {
+    questionId,
+    examName,
+    chapterName,
+    isCorrect,
+    timeSpentSec = 45,
+    idealTimeSec = 60,
+    initialImmediateDue = false,
+    forceTrackIfNew = false,
+  } = params;
+
+  if (!questionId) return null;
+  const store = readSpacedReviewStore();
+  const prev = store[questionId];
+
+  // Do not bloat the 250-item mistake queue with brand-new first-try correct answers
+  if (isCorrect && !prev && !forceTrackIfNew) {
+    return null;
+  }
+
+  const now = Date.now();
+  let nextBox: LeitnerBox = 1;
+  let nextDueAt = now + DAY_MS;
+  let streakCorrect = 0;
+
+  if (!isCorrect) {
+    nextBox = 1;
+    nextDueAt = initialImmediateDue ? now : now + DAY_MS;
+    streakCorrect = 0;
+  } else {
+    const baseBox: LeitnerBox = prev ? prev.box : 1;
+    const isOverPace =
+      timeSpentSec > 0 && idealTimeSec > 0 && timeSpentSec > idealTimeSec * 1.5;
+
+    if (isOverPace && baseBox < 4) {
+      // Correct but over 1.5x target pace: hold current box and re-test in 2 days to lock speed
+      nextBox = baseBox;
+      nextDueAt = now + 2 * DAY_MS;
+      streakCorrect = (prev?.streakCorrect || 0) + 1;
+    } else {
+      nextBox = Math.min(4, baseBox + 1) as LeitnerBox;
+      nextDueAt = now + BOX_INTERVAL_DAYS[nextBox] * DAY_MS;
+      streakCorrect = (prev?.streakCorrect || 0) + 1;
+    }
+  }
+
+  const updated: SpacedReviewEntry = {
+    questionId,
+    examName: examName || prev?.examName || "Exam",
+    chapterName: chapterName || prev?.chapterName || "General",
+    box: nextBox,
+    nextDueAt,
+    lastReviewedAt: now,
+    streakCorrect,
+  };
+
+  store[questionId] = updated;
+  writeSpacedReviewStore(store);
+  return updated;
+}
+
+export function getDueSpacedReviewCount(examName?: string): number {
+  const store = readSpacedReviewStore();
+  const now = Date.now();
+  const examClean = (examName || "").split("(")[0].trim().toLowerCase();
+
+  return Object.values(store).filter((entry) => {
+    if (!entry || entry.box >= 4 || entry.nextDueAt > now) return false;
+    if (!examClean) return true;
+    const eExam = (entry.examName || "").toLowerCase();
+    return (
+      !eExam ||
+      eExam === "exam" ||
+      eExam.includes(examClean) ||
+      examClean.includes(eExam.split("(")[0].trim())
+    );
+  }).length;
+}
+
+export function hasAttemptBeenSyncedToLearningEngine(attemptId: string): boolean {
+  if (!attemptId || typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(SYNCED_ATTEMPTS_STORAGE_KEY);
+    if (!raw) return false;
+    const ids = JSON.parse(raw);
+    return Array.isArray(ids) && ids.includes(attemptId);
+  } catch {
+    return false;
+  }
+}
+
+export function markAttemptSyncedToLearningEngine(attemptId: string): void {
+  if (!attemptId || typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(SYNCED_ATTEMPTS_STORAGE_KEY);
+    const prev = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(prev) ? prev : [];
+    if (list.includes(attemptId)) return;
+    const next = [...list.slice(-79), attemptId];
+    window.localStorage.setItem(
+      SYNCED_ATTEMPTS_STORAGE_KEY,
+      JSON.stringify(next)
+    );
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
