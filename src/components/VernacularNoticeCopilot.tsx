@@ -188,6 +188,9 @@ export default function VernacularNoticeCopilot({
           <span className="text-sm font-bold text-white">
             Notice Summary
           </span>
+          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 leading-none">
+            New • 15 Lang
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">

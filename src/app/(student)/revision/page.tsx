@@ -975,6 +975,9 @@ export default function RevisionHubPage() {
                   </option>
                 ))}
               </select>
+              <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 leading-none">
+                New
+              </span>
             </label>
 
             <button

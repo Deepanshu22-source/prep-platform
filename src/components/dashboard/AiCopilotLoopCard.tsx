@@ -275,6 +275,9 @@ export default function AiCopilotLoopCard({
                 </option>
               ))}
             </select>
+            <span className="hidden sm:inline px-1 py-0.2 rounded text-[8.5px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 leading-none">
+              New
+            </span>
           </label>
 
           <button

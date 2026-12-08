@@ -819,6 +819,9 @@ export default function ApplePracticeWorkspace({
                 </option>
               ))}
             </select>
+            <span className="hidden sm:inline px-1 py-0.2 rounded text-[8.5px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 leading-none">
+              New
+            </span>
           </label>
 
           {/* Complete Session Button: compact on mobile, full pill on desktop */}
@@ -1105,7 +1108,7 @@ export default function ApplePracticeWorkspace({
                       value="English"
                       className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
                     >
-                      Other Languages ({INDIC_LANGUAGES.length - 1}) ▾
+                      Other Languages ({INDIC_LANGUAGES.length - 1}) • New ▾
                     </option>
                     {INDIC_LANGUAGES.filter((l) => l.id !== "English").map((l) => (
                       <option
@@ -1573,6 +1576,9 @@ export default function ApplePracticeWorkspace({
                     <Mic className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">2-Way Voice Doubt</span>
                     <span className="sm:hidden">Voice Doubt</span>
+                    <span className="px-1 py-0.2 rounded text-[8.5px] font-mono uppercase bg-white/20 leading-none">
+                      New
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1776,6 +1782,9 @@ export default function ApplePracticeWorkspace({
             >
               <Mic className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xs:inline">Voice Doubt</span>
+              <span className="px-1 py-0.2 rounded text-[8.5px] font-mono font-bold uppercase bg-emerald-500/20 leading-none">
+                New
+              </span>
             </button>
 
             <button
