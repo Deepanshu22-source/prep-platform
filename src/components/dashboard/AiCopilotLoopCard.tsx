@@ -230,6 +230,9 @@ export default function AiCopilotLoopCard({
           <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
             AI Copilot
           </span>
+          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 leading-none">
+            New
+          </span>
           {readinessPct !== null && (
             <AppleBadge
               variant={readinessPct >= 65 ? "emerald" : "amber"}
@@ -286,6 +289,9 @@ export default function AiCopilotLoopCard({
           >
             <Mic className="w-3 h-3 shrink-0" />
             <span>Viva</span>
+            <span className="text-[8.5px] font-mono uppercase px-1 py-0.2 rounded bg-white/20 dark:bg-zinc-950/20">
+              New
+            </span>
           </button>
 
           <button

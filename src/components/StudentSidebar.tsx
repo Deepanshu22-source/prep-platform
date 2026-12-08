@@ -16,6 +16,7 @@ import {
   Sparkles,
   ShieldCheck,
   CalendarCheck,
+  Activity,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -30,6 +31,7 @@ interface NavItem {
   href: string;
   icon: LucideIcon;
   accent?: "emerald" | "rose";
+  isNew?: boolean;
 }
 
 interface NavGroup {
@@ -43,11 +45,12 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
       { name: "PYQs", href: "/library", icon: Library, accent: "emerald" },
-      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald" },
-      { name: "Exam Guide", href: "/exam-guide", icon: ShieldCheck, accent: "emerald" },
+      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald", isNew: true },
+      { name: "Exam Guide", href: "/exam-guide", icon: ShieldCheck, accent: "emerald", isNew: true },
       { name: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
       { name: "Revision", href: "/revision", icon: Bookmark, accent: "rose" },
-      { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald" },
+      { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald", isNew: true },
+      { name: "AI Evals", href: "/ai-evals", icon: Activity, accent: "emerald", isNew: true },
     ],
   },
   {
@@ -112,8 +115,17 @@ function SidebarNavRow({
         />
         {!compact && <span className="truncate">{item.name}</span>}
       </div>
-      {!compact && active && (
-        <ChevronRight className={`w-3.5 h-3.5 shrink-0 opacity-70 ${activeIconColor}`} />
+      {!compact && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {item.isNew && (
+            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 leading-none">
+              New
+            </span>
+          )}
+          {active && (
+            <ChevronRight className={`w-3.5 h-3.5 shrink-0 opacity-70 ${activeIconColor}`} />
+          )}
+        </div>
       )}
     </Link>
   );

@@ -1812,8 +1812,11 @@ function TutorWorkspaceInner() {
                         <Camera className="w-4 h-4 stroke-[2.2]" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs sm:text-[13.5px] font-extrabold text-zinc-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors truncate">
-                          Snap Handwritten Rough Sheet
+                        <p className="text-xs sm:text-[13.5px] font-extrabold text-zinc-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors flex items-center gap-1.5">
+                          <span className="truncate">Snap Handwritten Rough Sheet</span>
+                          <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 leading-none">
+                            New
+                          </span>
                         </p>
                         <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                           Pinpoints your exact broken step + matches 262k PYQs
@@ -2308,6 +2311,9 @@ function TutorWorkspaceInner() {
               >
                 <Mic className="w-3 h-3 shrink-0" />
                 <span>Oral Viva</span>
+                <span className="px-1 py-0.2 rounded text-[8.5px] font-mono uppercase bg-emerald-500/20">
+                  New
+                </span>
               </button>
 
               <button

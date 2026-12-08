@@ -633,7 +633,7 @@ export default function ResultsPage() {
                   size="sm"
                   dot
                 >
-                  Personal Mentor Verdict
+                  Personal Mentor Verdict • New
                 </AppleBadge>
                 {!mentorVerdict.isFlawless && incorrectOnlyCount > 0 && (
                   <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">

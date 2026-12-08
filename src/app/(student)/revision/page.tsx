@@ -985,6 +985,9 @@ export default function RevisionHubPage() {
             >
               <Mic className="w-3.5 h-3.5 shrink-0" />
               <span>Oral Viva</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-emerald-500/20 leading-none">
+                New
+              </span>
             </button>
 
             {activeListCount > 0 && (
@@ -1288,7 +1291,7 @@ export default function RevisionHubPage() {
                 },
                 {
                   id: "DUE" as const,
-                  label: `🔔 Due Today (${spacedCounts.due})`,
+                  label: `🔔 Due Today (${spacedCounts.due}) • New`,
                 },
                 {
                   id: "MASTERED" as const,
