@@ -176,6 +176,12 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
 const WORKFLOW_INTENT_REGEX =
   /\b(admit\s*card|hall\s*ticket|exam\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|syllabus\s*change|portal\s*update|application\s*form|eligib|age\s*limit|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*कार्डு|தேர்வு\s*தேதி/i;
 
+export interface TutorLearnerProfile {
+  avgMasteryPct?: number | null;
+  weakestTopics?: Array<{ chapterName: string; masteryPct: number }>;
+  teachingStyle?: "AUTO" | "BASICS_FIRST" | "FAST_SHORTCUT";
+}
+
 export async function runBoundedTutorAgent(params: {
   rawMessage: string;
   mode: "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
@@ -185,6 +191,7 @@ export async function runBoundedTutorAgent(params: {
   dbUserId: string;
   questionId?: string;
   studentAnswer?: string;
+  learnerProfile?: TutorLearnerProfile;
   historyTurns: ModelTurnMessage[];
 }): Promise<BoundedAgentResult> {
   const overallStart = Date.now();
@@ -762,7 +769,42 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         }answer the student's exact doubt directly, show a ⚡ 30-Second Topper Shortcut, and give a clean step-by-step LaTeX derivation.`
       : quizSummaryBlock
       ? `Briefly summarize what the quiz tests (and any telemetry insight if inspected) in 2-4 encouraging lines, and invite the student to solve the interactive PYQ quiz card rendered right below! NEVER reveal the quiz answers upfront.`
-      : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) 1 quick follow-up check.`;
+      : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) end with a crisp 1-line "Quick Check for You:" mini mental-math check question so the student actively verifies understanding.`;
+
+  const profile = params.learnerProfile;
+  const profileStyle = profile?.teachingStyle || "AUTO";
+  const avgMastery =
+    typeof profile?.avgMasteryPct === "number" ? profile.avgMasteryPct : null;
+  const learnerDepthRule =
+    !quizSummaryBlock && !workflowSummaryBlock && profile
+      ? profileStyle === "BASICS_FIRST" ||
+        (profileStyle === "AUTO" && avgMastery !== null && avgMastery < 45)
+        ? `\nADAPTIVE TEACHING DEPTH (Basics-First Mode${
+            avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
+          }): Build intuition from zero using a simple base-100 or unitary analogy before introducing any algebraic formula, and include a 1-line "Common Exam Trap Warning".`
+        : profileStyle === "FAST_SHORTCUT" ||
+          (profileStyle === "AUTO" && avgMastery !== null && avgMastery >= 65)
+        ? `\nADAPTIVE TEACHING DEPTH (Fast-Shortcut Mode${
+            avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
+          }): Skip elementary textbook definitions and lead straight with the ⚡ 20-Second Exam-Hall Elimination / Ratio Trick before showing the compact verification.`
+        : ""
+      : "";
+
+  const learnerContextBlock =
+    profile &&
+    (avgMastery !== null ||
+      (Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0))
+      ? `STUDENT LEARNING PROFILE (${resolvedExamName}):${
+          avgMastery !== null ? ` Overall Tracked Mastery: ${avgMastery}%.` : ""
+        }${
+          Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0
+            ? ` Priority Weak Chapters: ${profile.weakestTopics
+                .slice(0, 3)
+                .map((t) => `${t.chapterName} (${t.masteryPct}%)`)
+                .join(", ")}.`
+            : ""
+        }`
+      : "";
 
   const effectiveLanguage = detectTargetLanguageFromUtterance({
     text: params.rawMessage,
@@ -771,7 +813,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
 
   const systemInstruction = `You are PrepPlatform Agentic AI Tutor — a dedicated PYQ-grounded doubt solver and concept coach for Indian competitive & board exams (${resolvedExamName}).
 ${buildLanguageRule(effectiveLanguage)}
-${modeGuidance}
+${modeGuidance}${learnerDepthRule}
 
 FORMATTING & GROUNDING RULES:
 - Never contradict any Official Verified Key or deterministic telemetry figure provided below.
@@ -781,6 +823,7 @@ FORMATTING & GROUNDING RULES:
   const synthesisPrompt = `${[
     workflowSummaryBlock,
     telemetrySummaryBlock,
+    learnerContextBlock,
     vaultSummaryBlock,
     quizSummaryBlock,
     pyqBlock,

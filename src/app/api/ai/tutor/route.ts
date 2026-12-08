@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { ModelTurnMessage } from "@/lib/ai/modelGateway";
 import { normalizeTutorLanguage, type TutorLanguage } from "@/lib/ai/indicLanguages";
-import { runBoundedTutorAgent } from "@/lib/ai/tutorAgent";
+import {
+  runBoundedTutorAgent,
+  type TutorLearnerProfile,
+} from "@/lib/ai/tutorAgent";
 import {
   checkAiQuota,
   ensureActorUserRow,
@@ -186,6 +189,40 @@ export async function POST(req: Request) {
       : undefined;
     const guestId = body.guestId ? String(body.guestId).trim() : undefined;
 
+    let learnerProfile: TutorLearnerProfile | undefined;
+    if (body.learnerProfile && typeof body.learnerProfile === "object") {
+      const rawLp = body.learnerProfile;
+      const validStyle = ["AUTO", "BASICS_FIRST", "FAST_SHORTCUT"].includes(
+        rawLp.teachingStyle
+      )
+        ? (rawLp.teachingStyle as TutorLearnerProfile["teachingStyle"])
+        : "AUTO";
+      const avgPct =
+        typeof rawLp.avgMasteryPct === "number" &&
+        Number.isFinite(rawLp.avgMasteryPct)
+          ? Math.max(0, Math.min(100, Math.round(rawLp.avgMasteryPct)))
+          : null;
+      const weakList = Array.isArray(rawLp.weakestTopics)
+        ? rawLp.weakestTopics
+            .filter(
+              (t: any) =>
+                t &&
+                typeof t.chapterName === "string" &&
+                typeof t.masteryPct === "number"
+            )
+            .slice(0, 4)
+            .map((t: any) => ({
+              chapterName: String(t.chapterName).slice(0, 80),
+              masteryPct: Math.max(0, Math.min(100, Math.round(t.masteryPct))),
+            }))
+        : undefined;
+      learnerProfile = {
+        avgMasteryPct: avgPct,
+        weakestTopics: weakList,
+        teachingStyle: validStyle,
+      };
+    }
+
     if (!rawMessage && !questionId) {
       return NextResponse.json(
         { success: false, error: "Please enter a question or select a PYQ to explain." },
@@ -255,6 +292,7 @@ export async function POST(req: Request) {
       dbUserId,
       questionId,
       studentAnswer,
+      learnerProfile,
       historyTurns,
     });
 

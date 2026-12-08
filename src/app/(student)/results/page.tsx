@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getLatestAttempt } from "@/actions/results";
 import { useUser } from "@/context/UserContext";
 import MathText from "@/components/MathText";
@@ -26,7 +27,8 @@ import {
   ChevronRight,
   Flame,
   Lightbulb,
-  Compass
+  Compass,
+  CalendarCheck
 } from "lucide-react";
 import { generateCognitivePacingReport } from "@/lib/analytics/pacing";
 import {
@@ -47,12 +49,20 @@ import AppleButton from "@/components/ui/AppleButton";
 import AppleCard from "@/components/ui/AppleCard";
 import AppleBadge from "@/components/ui/AppleBadge";
 import AppleSegmentedControl from "@/components/ui/AppleSegmentedControl";
+import {
+  hasAttemptBeenSyncedToLearningEngine,
+  markAttemptSyncedToLearningEngine,
+  recordObservedTopicAttempt,
+  recordSpacedReviewOutcome,
+} from "@/lib/learningEngine";
 
 export default function ResultsPage() {
-  const { user, activeUserId, loading: userLoading } = useUser();
+  const router = useRouter();
+  const { user, activeUserId, loading: userLoading, targetExam } = useUser();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState<any>(null);
   const [planTaskJustCompleted, setPlanTaskJustCompleted] = useState(false);
+  const [remedialStatus, setRemedialStatus] = useState<"idle" | "saving" | "saved">("idle");
 
   // Navigation & View Tabs
   const [activeTab, setActiveTab] = useState<string>("REVIEW");
@@ -359,6 +369,162 @@ export default function ResultsPage() {
     return tabs;
   }, [totalQs, pacingReport, subjects.length, isChapterPractice]);
 
+  const isBoardAttempt = isBoardExam(attemptExamLabel || targetExam || "");
+
+  // Idempotently sync every answered question into Bayesian Topic Mastery + 1-3-7d Spaced Repetition
+  useEffect(() => {
+    if (!attempt?.id || !telemetryList.length || isBoardAttempt) return;
+    if (hasAttemptBeenSyncedToLearningEngine(attempt.id)) return;
+
+    const effectiveExam = attemptExamLabel || targetExam || "SSC CGL (Tier 1)";
+    for (const t of telemetryList) {
+      const isUnans =
+        t.studentAnswer === null ||
+        t.studentAnswer === undefined ||
+        String(t.studentAnswer).trim() === "";
+      if (isUnans || !t.question?.id) continue;
+
+      const chName = t.question?.chapter?.name || "General";
+      const spentSec = Number(t.timeSpent || 45);
+      recordObservedTopicAttempt({
+        examName: effectiveExam,
+        chapterName: chName,
+        questionId: t.question.id,
+        isCorrect: Boolean(t.isCorrect),
+        timeSpentSec: spentSec,
+        idealTimeSec: 60,
+      });
+      recordSpacedReviewOutcome({
+        questionId: t.question.id,
+        examName: effectiveExam,
+        chapterName: chName,
+        isCorrect: Boolean(t.isCorrect),
+        timeSpentSec: spentSec,
+        idealTimeSec: 60,
+        initialImmediateDue: true,
+      });
+    }
+    markAttemptSyncedToLearningEngine(attempt.id);
+  }, [attempt?.id, telemetryList, attemptExamLabel, targetExam, isBoardAttempt]);
+
+  // Deterministic ₹0 Post-Test Personal Mentor Verdict (0ms latency, 0 LLM tokens)
+  const mentorVerdict = useMemo(() => {
+    if (!telemetryList.length || isBoardAttempt || attemptedCount === 0) return null;
+
+    let panicSwaps = 0;
+    let slowLeaks = 0;
+    let rushGuesses = 0;
+    const chapStats = new Map<
+      string,
+      {
+        chapterId: string | null;
+        chapterName: string;
+        subjectName: string;
+        wrong: number;
+        attempted: number;
+        totalTime: number;
+      }
+    >();
+
+    for (const t of telemetryList) {
+      const isUnans =
+        t.studentAnswer === null ||
+        t.studentAnswer === undefined ||
+        String(t.studentAnswer).trim() === "";
+      if ((t.timeSpent || 0) >= 90) slowLeaks += 1;
+      if (isUnans) continue;
+
+      if (!t.isCorrect) {
+        if ((t.answerSwaps || 0) > 0) panicSwaps += 1;
+        if ((t.timeSpent || 0) > 0 && t.timeSpent < 7) rushGuesses += 1;
+      }
+
+      const chName = t.question?.chapter?.name || currentChapter || "General";
+      const chId = t.question?.chapter?.id || t.question?.chapterId || null;
+      const sName =
+        t.question?.chapter?.subject?.name ||
+        t.question?.subject?.name ||
+        currentSubject ||
+        "General";
+      const prev = chapStats.get(chName) || {
+        chapterId: chId,
+        chapterName: chName,
+        subjectName: sName,
+        wrong: 0,
+        attempted: 0,
+        totalTime: 0,
+      };
+      prev.attempted += 1;
+      prev.totalTime += t.timeSpent || 0;
+      if (!t.isCorrect) prev.wrong += 1;
+      chapStats.set(chName, prev);
+    }
+
+    const worstChapter =
+      Array.from(chapStats.values())
+        .filter((c) => c.wrong > 0)
+        .sort(
+          (a, b) =>
+            b.wrong - a.wrong ||
+            b.totalTime / Math.max(1, b.attempted) -
+              a.totalTime / Math.max(1, a.attempted)
+        )[0] || null;
+
+    return {
+      worstChapter,
+      panicSwaps,
+      slowLeaks,
+      rushGuesses,
+      isFlawless: incorrectOnlyCount === 0 && attemptedCount > 0,
+    };
+  }, [
+    telemetryList,
+    isBoardAttempt,
+    attemptedCount,
+    incorrectOnlyCount,
+    currentChapter,
+    currentSubject,
+  ]);
+
+  const handleInjectRemedialToPlan = async () => {
+    if (!mentorVerdict?.worstChapter || remedialStatus !== "idle") return;
+    const wc = mentorVerdict.worstChapter;
+    const uid = activeUserId || user?.id;
+    if (!uid) {
+      router.push(`/study-plan?focus=${encodeURIComponent(wc.chapterName)}`);
+      return;
+    }
+
+    setRemedialStatus("saving");
+    try {
+      const res = await fetch("/api/ai/study-plan", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-guest-uid": uid,
+        },
+        body: JSON.stringify({
+          action: "INJECT_REMEDIAL",
+          targetExam: targetExam || attemptExamLabel || undefined,
+          remedialChapterName: wc.chapterName,
+          remedialSubjectName: wc.subjectName,
+          remedialChapterId: wc.chapterId,
+          guestId: uid,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setRemedialStatus("saved");
+      } else {
+        setRemedialStatus("idle");
+        router.push(`/study-plan?focus=${encodeURIComponent(wc.chapterName)}`);
+      }
+    } catch {
+      setRemedialStatus("idle");
+      router.push(`/study-plan?focus=${encodeURIComponent(wc.chapterName)}`);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-full flex flex-col items-center justify-center pt-32 space-y-3 font-sans">
@@ -447,6 +613,134 @@ export default function ResultsPage() {
           )}
         </div>
       </div>
+
+      {/* 1B. PERSONAL MENTOR VERDICT & 1-TAP CLOSED-LOOP FIX BRIDGE */}
+      {mentorVerdict && (
+        <AppleCard
+          variant="default"
+          padding="sm"
+          className={`mb-4 p-4 sm:p-5 border ${
+            mentorVerdict.isFlawless
+              ? "border-emerald-500/30 bg-emerald-500/[0.04]"
+              : "border-amber-500/30 bg-amber-500/[0.04] dark:bg-[#12131A]"
+          }`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <AppleBadge
+                  variant={mentorVerdict.isFlawless ? "emerald" : "amber"}
+                  size="sm"
+                  dot
+                >
+                  Personal Mentor Verdict
+                </AppleBadge>
+                {!mentorVerdict.isFlawless && incorrectOnlyCount > 0 && (
+                  <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                    • {incorrectOnlyCount} queued for 1–3–7d Spaced Review
+                  </span>
+                )}
+              </div>
+
+              {mentorVerdict.isFlawless ? (
+                <p className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white leading-snug">
+                  Clean sheet — {correctQs}/{attemptedCount} solved with zero negative marks
+                  {mentorVerdict.slowLeaks > 0
+                    ? ` (${mentorVerdict.slowLeaks} took ≥90s — push speed under timed pressure next).`
+                    : ". You are ready to test under full shift clock pressure."}
+                </p>
+              ) : (
+                <p className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white leading-snug">
+                  Biggest score leak:{" "}
+                  <span className="text-amber-700 dark:text-amber-300 font-bold">
+                    {mentorVerdict.worstChapter?.chapterName}
+                  </span>{" "}
+                  ({mentorVerdict.worstChapter?.wrong} wrong
+                  {lostMarks > 0 ? `, −${lostMarks} neg pts` : ""})
+                  {mentorVerdict.panicSwaps > 0
+                    ? ` • ${mentorVerdict.panicSwaps} option-swap error${
+                        mentorVerdict.panicSwaps > 1 ? "s" : ""
+                      }`
+                    : ""}
+                  {mentorVerdict.slowLeaks > 0
+                    ? ` • ${mentorVerdict.slowLeaks} overtime Q${
+                        mentorVerdict.slowLeaks > 1 ? "s" : ""
+                      } (≥90s)`
+                    : ""}
+                  {mentorVerdict.rushGuesses > 0
+                    ? ` • ${mentorVerdict.rushGuesses} rushed guess${
+                        mentorVerdict.rushGuesses > 1 ? "es" : ""
+                      } (<7s)`
+                    : ""}
+                  .
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              {mentorVerdict.isFlawless ? (
+                <Link href="/mocks">
+                  <AppleButton
+                    variant="primary"
+                    size="sm"
+                    icon={<Trophy className="w-3.5 h-3.5" />}
+                  >
+                    Take Timed Shift Mock →
+                  </AppleButton>
+                </Link>
+              ) : (
+                mentorVerdict.worstChapter && (
+                  <>
+                    <Link
+                      href={`/tutor?mode=TEACH&topic=${encodeURIComponent(
+                        mentorVerdict.worstChapter.chapterName
+                      )}`}
+                    >
+                      <AppleButton
+                        variant="primary"
+                        size="sm"
+                        icon={<Sparkles className="w-3.5 h-3.5" />}
+                      >
+                        Learn {mentorVerdict.worstChapter.chapterName}
+                      </AppleButton>
+                    </Link>
+
+                    {remedialStatus === "saved" ? (
+                      <Link href="/study-plan">
+                        <AppleButton
+                          variant="secondary"
+                          size="sm"
+                          icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
+                        >
+                          Added to Today&apos;s Plan — View →
+                        </AppleButton>
+                      </Link>
+                    ) : (
+                      <AppleButton
+                        variant="secondary"
+                        size="sm"
+                        disabled={remedialStatus === "saving"}
+                        onClick={handleInjectRemedialToPlan}
+                        icon={
+                          remedialStatus === "saving" ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CalendarCheck className="w-3.5 h-3.5 text-emerald-500" />
+                          )
+                        }
+                      >
+                        {remedialStatus === "saving"
+                          ? "Adding 20m Fix..."
+                          : "Add 20m Fix to Today's Plan"}
+                      </AppleButton>
+                    )}
+                  </>
+                )
+              )}
+            </div>
+          </div>
+        </AppleCard>
+      )}
 
       {/* 2. REFINED HERO & BENTO KPI GRID (DIFFERENTIATED FOR CHAPTER VS FULL MOCK) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-6">

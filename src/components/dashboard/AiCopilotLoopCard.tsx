@@ -12,7 +12,14 @@ import {
   Volume2,
   Square,
   Globe,
+  RotateCcw,
+  Loader2,
 } from "lucide-react";
+import AppleBadge from "@/components/ui/AppleBadge";
+import {
+  getDueSpacedReviewCount,
+  getExamTopicMasterySummary,
+} from "@/lib/learningEngine";
 import {
   INDIC_LANGUAGES,
   buildDailyBriefScript,
@@ -46,6 +53,16 @@ export default function AiCopilotLoopCard({
   } | null>(null);
   const [playingBrief, setPlayingBrief] = useState(false);
   const [briefLang, setBriefLang] = useState<TutorLanguage>("English");
+  const [readinessPct, setReadinessPct] = useState<number | null>(null);
+  const [dueReviewCount, setDueReviewCount] = useState<number>(0);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [overdueCount, setOverdueCount] = useState<number>(0);
+  const [rebalancing, setRebalancing] = useState(false);
+  const [rebalanceNote, setRebalanceNote] = useState<string | null>(null);
+  const [recentAttemptHint, setRecentAttemptHint] = useState<{
+    accuracyPct: number;
+    chapterName: string;
+  } | null>(null);
 
   useEffect(() => {
     setBriefLang(getSavedTutorLanguage());
@@ -53,6 +70,44 @@ export default function AiCopilotLoopCard({
       stopActiveSpeech();
     };
   }, []);
+
+  useEffect(() => {
+    const mastery = getExamTopicMasterySummary(targetExam);
+    setReadinessPct(mastery.trackedCount > 0 ? mastery.avgMasteryPct : null);
+    setDueReviewCount(getDueSpacedReviewCount(targetExam));
+  }, [targetExam]);
+
+  const hydrateNextTaskFromPlan = (plan: any, overrideTodayOffset?: number) => {
+    if (!plan?.tasks?.length) {
+      setNextTask(null);
+      return;
+    }
+    const createdMs = plan.createdAt ? new Date(plan.createdAt).getTime() : Date.now();
+    const todayDayOffset =
+      typeof overrideTodayOffset === "number"
+        ? overrideTodayOffset
+        : Math.min(6, Math.max(0, Math.floor((Date.now() - createdMs) / 86_400_000)));
+    const todayTasks = plan.tasks.filter((t: any) => t.dayOffset === todayDayOffset);
+    const pending = todayTasks.find((t: any) => !t.completed) || todayTasks[0];
+    if (pending) {
+      const rawUrl = String(pending.actionUrl || "/study-plan");
+      const sep = rawUrl.includes("?") ? "&" : "?";
+      const trackedUrl = rawUrl.includes("planTaskId=")
+        ? rawUrl
+        : `${rawUrl}${sep}planTaskId=${encodeURIComponent(
+            pending.id
+          )}&targetCount=${pending.questionCount || 15}`;
+      setNextTask({
+        title: pending.title,
+        allocatedMinutes: pending.allocatedMinutes,
+        actionUrl: trackedUrl,
+        completedCount: todayTasks.filter((t: any) => t.completed).length,
+        totalToday: todayTasks.length,
+      });
+    } else {
+      setNextTask(null);
+    }
+  };
 
   useEffect(() => {
     if (!activeUserId) return;
@@ -67,36 +122,28 @@ export default function AiCopilotLoopCard({
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
-        if (data.success && data.plan?.tasks?.length) {
-          const createdMs = data.plan.createdAt
-            ? new Date(data.plan.createdAt).getTime()
-            : Date.now();
-          const todayDayOffset = Math.min(
-            6,
-            Math.max(0, Math.floor((Date.now() - createdMs) / 86_400_000))
-          );
-          const todayTasks = data.plan.tasks.filter(
-            (t: any) => t.dayOffset === todayDayOffset
-          );
-          const pending =
-            todayTasks.find((t: any) => !t.completed) || todayTasks[0];
-          if (pending) {
-            const rawUrl = String(pending.actionUrl || "/study-plan");
-            const sep = rawUrl.includes("?") ? "&" : "?";
-            const trackedUrl = rawUrl.includes("planTaskId=")
-              ? rawUrl
-              : `${rawUrl}${sep}planTaskId=${encodeURIComponent(
-                  pending.id
-                )}&targetCount=${pending.questionCount || 15}`;
-            setNextTask({
-              title: pending.title,
-              allocatedMinutes: pending.allocatedMinutes,
-              actionUrl: trackedUrl,
-              completedCount: todayTasks.filter((t: any) => t.completed).length,
-              totalToday: todayTasks.length,
+        if (data.success) {
+          setPlanId(data.plan?.id || null);
+          hydrateNextTaskFromPlan(data.plan, data.mentorPulse?.todayDayOffset);
+
+          const pulse = data.mentorPulse;
+          setOverdueCount(Number(pulse?.overdueCount || 0));
+
+          const la = pulse?.latestAttempt;
+          const ageMs = la?.createdAt
+            ? Date.now() - new Date(la.createdAt).getTime()
+            : Infinity;
+          if (
+            la &&
+            ageMs <= 18 * 3_600_000 &&
+            la.worstChapter?.chapterName
+          ) {
+            setRecentAttemptHint({
+              accuracyPct: la.accuracyPct,
+              chapterName: la.worstChapter.chapterName,
             });
           } else {
-            setNextTask(null);
+            setRecentAttemptHint(null);
           }
         } else {
           setNextTask(null);
@@ -108,6 +155,38 @@ export default function AiCopilotLoopCard({
       cancelled = true;
     };
   }, [activeUserId, targetExam]);
+
+  const handleRebalanceNow = async () => {
+    if (!activeUserId || rebalancing) return;
+    setRebalancing(true);
+    try {
+      const res = await fetch("/api/ai/study-plan", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-guest-uid": activeUserId,
+        },
+        body: JSON.stringify({
+          action: "REBALANCE_BACKLOG",
+          planId: planId || undefined,
+          targetExam,
+          guestId: activeUserId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setOverdueCount(0);
+        setRebalanceNote("Backlog smoothly redistributed across remaining days.");
+        if (data.plan) {
+          hydrateNextTaskFromPlan(data.plan);
+        }
+      }
+    } catch {
+      // Fail silently and let student open /study-plan normally
+    } finally {
+      setRebalancing(false);
+    }
+  };
 
   const handleToggleDailyBrief = async () => {
     if (playingBrief) {
@@ -141,13 +220,21 @@ export default function AiCopilotLoopCard({
   return (
     <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 shadow-2xs space-y-3.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
           <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white">
             AI Copilot
           </span>
+          {readinessPct !== null && (
+            <AppleBadge
+              variant={readinessPct >= 65 ? "emerald" : "amber"}
+              size="sm"
+            >
+              Readiness: {readinessPct}%
+            </AppleBadge>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -207,6 +294,65 @@ export default function AiCopilotLoopCard({
           </button>
         </div>
       </div>
+
+      {/* Contextual 1-Line Morning Mentor Strip (only rendered when actionable) */}
+      {rebalanceNote ? (
+        <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+          <span className="font-medium truncate">✓ {rebalanceNote}</span>
+          <Link
+            href="/study-plan"
+            className="font-bold whitespace-nowrap hover:underline shrink-0"
+          >
+            View Plan →
+          </Link>
+        </div>
+      ) : overdueCount > 0 ? (
+        <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 flex-wrap text-xs">
+          <span className="font-medium text-amber-900 dark:text-amber-200">
+            {overdueCount} study block{overdueCount > 1 ? "s" : ""} pending from earlier days
+          </span>
+          <button
+            type="button"
+            disabled={rebalancing}
+            onClick={handleRebalanceNow}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-zinc-950 hover:bg-amber-400 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {rebalancing ? (
+              <Loader2 className="w-3 h-3 animate-spin" />
+            ) : (
+              <RotateCcw className="w-3 h-3" />
+            )}
+            <span>{rebalancing ? "Rebalancing..." : "Rebalance Now"}</span>
+          </button>
+        </div>
+      ) : dueReviewCount > 0 ? (
+        <div className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-rose-800 dark:text-rose-200 truncate">
+            {dueReviewCount} past mistake{dueReviewCount > 1 ? "s" : ""} due for 1–3–7d memory lock
+          </span>
+          <Link
+            href="/revision?due=1"
+            className="font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap hover:underline shrink-0"
+          >
+            Review Due →
+          </Link>
+        </div>
+      ) : recentAttemptHint ? (
+        <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-sky-900 dark:text-sky-200 truncate">
+            Last test: {recentAttemptHint.accuracyPct}% • Fix{" "}
+            <strong className="font-bold">{recentAttemptHint.chapterName}</strong> next
+          </span>
+          <Link
+            href={`/tutor?mode=TEACH&topic=${encodeURIComponent(
+              recentAttemptHint.chapterName
+            )}`}
+            className="font-bold text-sky-700 dark:text-sky-300 whitespace-nowrap hover:underline shrink-0"
+          >
+            Teach Me →
+          </Link>
+        </div>
+      ) : null}
 
       {/* Centered 4-System AI Copilot Hub */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

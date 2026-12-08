@@ -34,8 +34,10 @@ import {
   Activity,
   BellRing,
   AudioLines,
+  Zap,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
+import { getExamTopicMasterySummary } from "@/lib/learningEngine";
 import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
@@ -438,6 +440,7 @@ function TutorWorkspaceInner() {
     fromVoice?: boolean;
     questionId?: string;
     studentAnswer?: string;
+    teachingStyle?: "AUTO" | "BASICS_FIRST" | "FAST_SHORTCUT";
   }) => {
     const promptText = (opts.text ?? input).trim();
     const isPracticeQuizFollowup = opts.overrideMode === "PRACTICE" && !opts.questionId;
@@ -576,6 +579,16 @@ function TutorWorkspaceInner() {
     ]);
 
     try {
+      const masterySummary = getExamTopicMasterySummary(targetExam);
+      const learnerProfilePayload = {
+        avgMasteryPct: masterySummary.avgMasteryPct,
+        weakestTopics: masterySummary.weakestTopics.map((t) => ({
+          chapterName: t.chapterName,
+          masteryPct: t.masteryPct,
+        })),
+        teachingStyle: opts.teachingStyle || "AUTO",
+      };
+
       const res = await fetch("/api/ai/tutor", {
         method: "POST",
         headers: {
@@ -590,6 +603,7 @@ function TutorWorkspaceInner() {
           conversationId: conversationIdRef.current,
           questionId: effectiveQuestionId,
           studentAnswer: effectiveStudentAnswer,
+          learnerProfile: learnerProfilePayload,
           guestId: activeUserId,
         }),
       });
@@ -1769,6 +1783,62 @@ function TutorWorkspaceInner() {
                         )}
                       </div>
                     )}
+
+                    {/* 1-Tap Personal Teacher Follow-Up Action Pills (non-quiz teaching turns) */}
+                    {!msg.handoffCta &&
+                      !(
+                        Array.isArray(msg.widgets) &&
+                        msg.widgets.some((w) => w.type === "INLINE_QUIZ")
+                      ) && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() =>
+                              sendTutorQuery({
+                                text: "Give me 2 similar PYQs to solve right now so I can test myself.",
+                                overrideMode: "PRACTICE",
+                              })
+                            }
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/18 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Target className="w-3 h-3 shrink-0" />
+                            <span>🎯 Test me with 2 PYQs</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() =>
+                              sendTutorQuery({
+                                text: "Explain this concept again more simply from zero basics with a base-100 analogy and warn me about the common exam trap.",
+                                overrideMode: "TEACH",
+                                teachingStyle: "BASICS_FIRST",
+                              })
+                            }
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200/70 dark:hover:bg-white/[0.1] text-zinc-700 dark:text-zinc-300 border border-black/[0.06] dark:border-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <BookOpen className="w-3 h-3 text-amber-500 shrink-0" />
+                            <span>🪜 Simpler from basics</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() =>
+                              sendTutorQuery({
+                                text: "Give me the fastest 20-second exam-hall topper shortcut or option-elimination trick for this.",
+                                overrideMode: "TEACH",
+                                teachingStyle: "FAST_SHORTCUT",
+                              })
+                            }
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-white/[0.05] hover:bg-zinc-200/70 dark:hover:bg-white/[0.1] text-zinc-700 dark:text-zinc-300 border border-black/[0.06] dark:border-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Zap className="w-3 h-3 text-sky-500 shrink-0" />
+                            <span>⚡ 20-sec exam trick</span>
+                          </button>
+                        </div>
+                      )}
 
                     {/* Per-Message Vernacular Voice Bar + Feedback + Follow-up */}
                     {!msg.handoffCta && (
