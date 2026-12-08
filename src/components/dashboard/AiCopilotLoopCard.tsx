@@ -14,8 +14,10 @@ import {
   Globe,
   RotateCcw,
   Loader2,
+  Mic,
 } from "lucide-react";
 import AppleBadge from "@/components/ui/AppleBadge";
+import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import {
   getDueSpacedReviewCount,
   getExamTopicMasterySummary,
@@ -52,6 +54,7 @@ export default function AiCopilotLoopCard({
     totalToday: number;
   } | null>(null);
   const [playingBrief, setPlayingBrief] = useState(false);
+  const [oralVivaOpen, setOralVivaOpen] = useState(false);
   const [briefLang, setBriefLang] = useState<TutorLanguage>("English");
   const [readinessPct, setReadinessPct] = useState<number | null>(null);
   const [dueReviewCount, setDueReviewCount] = useState<number>(0);
@@ -273,6 +276,20 @@ export default function AiCopilotLoopCard({
 
           <button
             type="button"
+            onClick={() => {
+              stopActiveSpeech();
+              setPlayingBrief(false);
+              setOralVivaOpen(true);
+            }}
+            title="Start a 5-question hands-free spoken Oral Viva in your selected language"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 border-transparent hover:opacity-90 transition-all cursor-pointer"
+          >
+            <Mic className="w-3 h-3 shrink-0" />
+            <span>Viva</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleDailyBrief}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
               playingBrief
@@ -424,6 +441,23 @@ export default function AiCopilotLoopCard({
           <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
         </Link>
       </div>
+
+      <OralExaminerOverlay
+        isOpen={oralVivaOpen}
+        onClose={() => {
+          setOralVivaOpen(false);
+          const mastery = getExamTopicMasterySummary(targetExam);
+          setReadinessPct(mastery.trackedCount > 0 ? mastery.avgMasteryPct : null);
+          setDueReviewCount(getDueSpacedReviewCount(targetExam));
+        }}
+        targetExam={targetExam}
+        guestId={activeUserId}
+        language={briefLang}
+        onLanguageChange={(next) => {
+          setBriefLang(next);
+          setSavedTutorLanguage(next);
+        }}
+      />
     </div>
   );
 }

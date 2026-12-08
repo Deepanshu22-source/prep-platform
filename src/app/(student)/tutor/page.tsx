@@ -47,6 +47,7 @@ import AiMarkdown from "@/components/ai/AiMarkdown";
 import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
+import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
 import {
   DIALECT_TUTOR_LANGUAGES,
@@ -269,6 +270,7 @@ function TutorWorkspaceInner() {
   const [liveVoiceLoop, setLiveVoiceLoop] = useState(false);
   const liveVoiceLoopRef = useRef(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
+  const [oralVivaOpen, setOralVivaOpen] = useState(false);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false);
 
   const [voiceState, setVoiceState] = useState<VoiceComposerState>("idle");
@@ -2295,6 +2297,21 @@ function TutorWorkspaceInner() {
 
               <button
                 type="button"
+                onClick={() => {
+                  stopActiveSpeech();
+                  setSpeakingMsgId(null);
+                  setOralVivaOpen(true);
+                }}
+                disabled={sending}
+                title="Hands-free 5-PYQ spoken Oral Viva Examiner in 15 languages"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] border bg-emerald-500/10 hover:bg-emerald-500/18 border-emerald-500/35 text-emerald-800 dark:text-emerald-300 font-bold transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Mic className="w-3 h-3 shrink-0" />
+                <span>Oral Viva</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() =>
                   sendTutorQuery({
                     text: `Check official admit card, exam date, and government notification updates for ${targetExam}`,
@@ -2502,6 +2519,17 @@ function TutorWorkspaceInner() {
           )}
         </form>
       </section>
+
+      {/* ── FULL-SCREEN HANDS-FREE VERNACULAR ORAL EXAMINER (5-PYQ VIVA) ── */}
+      <OralExaminerOverlay
+        isOpen={oralVivaOpen}
+        onClose={() => setOralVivaOpen(false)}
+        targetExam={targetExam}
+        guestId={activeUserId}
+        language={language}
+        onLanguageChange={(nextLang) => syncLanguageState(nextLang, false)}
+        topicOverride={pinnedQuestion?.chapter || initialTopic || undefined}
+      />
 
       {/* ── FULL-SCREEN LIVE VOICE ORB (CHATGPT VOICE / GEMINI LIVE EXPERIENCE) ── */}
       <LiveVoiceOrbOverlay

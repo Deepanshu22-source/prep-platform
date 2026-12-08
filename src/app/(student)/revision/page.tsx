@@ -23,6 +23,7 @@ import { BookmarkTag } from "@prisma/client";
 import MathText from "@/components/MathText";
 import BookmarkButton, { TAG_METADATA } from "@/components/BookmarkButton";
 import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
+import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import { parseExplanation } from "@/lib/hintEngine";
 import { evaluateAnswerCorrectness, normalizeOfficialKey } from "@/lib/examUtils";
 import { parseBoardRubric } from "@/lib/boardExam";
@@ -85,6 +86,7 @@ import {
   EyeOff,
   Zap,
   Loader2,
+  Mic,
 } from "lucide-react";
 
 function getSubjectIcon(name: string) {
@@ -115,6 +117,7 @@ export default function RevisionHubPage() {
   >({});
   const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
   const [flashcardMode, setFlashcardMode] = useState<boolean>(false);
+  const [oralVivaOpen, setOralVivaOpen] = useState<boolean>(false);
   const [flashcardIndex, setFlashcardIndex] = useState<number>(0);
   const [revealedFlashcard, setRevealedFlashcard] = useState<Record<string, boolean>>({});
 
@@ -974,6 +977,16 @@ export default function RevisionHubPage() {
               </select>
             </label>
 
+            <button
+              type="button"
+              onClick={() => setOralVivaOpen(true)}
+              title="Start a hands-free 5-PYQ spoken Oral Viva in your selected language"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span>Oral Viva</span>
+            </button>
+
             {activeListCount > 0 && (
               <>
                 <button
@@ -1590,6 +1603,29 @@ export default function RevisionHubPage() {
           )}
         </div>
       )}
+
+      <OralExaminerOverlay
+        isOpen={oralVivaOpen}
+        onClose={() => {
+          setOralVivaOpen(false);
+          setSpacedReviewMap(getSpacedReviewMap());
+        }}
+        targetExam={resolvedExam || targetExam}
+        guestId={activeUserId}
+        language={revLang}
+        onLanguageChange={(nextLang) => handleSetRevLang(nextLang)}
+        priorityQuestionIds={
+          activeTab === "mistakes"
+            ? filteredErrors.map((e) => e.question?.id).filter(Boolean)
+            : filteredBookmarks.map((b) => b.question?.id).filter(Boolean)
+        }
+        topicOverride={
+          activeTab === "mistakes" && activeChapter !== "All"
+            ? activeChapter
+            : undefined
+        }
+        onReviewUpdated={() => setSpacedReviewMap(getSpacedReviewMap())}
+      />
     </div>
   );
 }
