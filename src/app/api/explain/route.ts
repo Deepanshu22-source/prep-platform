@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
-import { checkAiQuota, resolveAiActor } from "@/lib/ai/usageGuard";
+import {
+  checkAiQuota,
+  ensureActorUserRow,
+  resolveAiActor,
+} from "@/lib/ai/usageGuard";
 
 export async function POST(req: Request) {
   try {
     const isProduction = process.env.NODE_ENV === "production";
     const authHeader = req.headers.get("authorization");
-    const secret = process.env.ADMIN_SECRET || process.env.CRON_SECRET || (!isProduction ? "dev-test-token" : undefined);
+    const secret =
+      process.env.ADMIN_SECRET ||
+      process.env.CRON_SECRET ||
+      (!isProduction ? "dev-test-token" : undefined);
     const isTestAuth = Boolean(secret && authHeader === `Bearer ${secret}`);
 
     const body = await req.json().catch(() => ({}));
@@ -21,7 +28,7 @@ export async function POST(req: Request) {
 
     const actor = await resolveAiActor(req, guestId || null);
 
-    // Force regeneration checks daily rolling AI quota so users can heal broken solutions safely without unlimited API drain
+    // Force regeneration checks daily rolling AI quota so both guests & users can heal broken solutions safely
     if (Boolean(force) && !isTestAuth) {
       const quota = await checkAiQuota(actor);
       if (!quota.allowed) {
@@ -35,7 +42,13 @@ export async function POST(req: Request) {
       }
     }
 
-    const res = await getOrGenerateQuestionExplanation(questionId, Boolean(force), actor.userId, true);
+    const dbUserId = await ensureActorUserRow(actor);
+    const res = await getOrGenerateQuestionExplanation(
+      String(questionId),
+      Boolean(force),
+      dbUserId,
+      true
+    );
     if (res.success && res.explanation) {
       return NextResponse.json({
         success: true,
@@ -51,7 +64,10 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("AI Explanation API Error:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to generate explanation" },
+      {
+        success: false,
+        error: error.message || "Failed to generate explanation",
+      },
       { status: 500 }
     );
   }

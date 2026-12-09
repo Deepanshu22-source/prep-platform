@@ -1566,13 +1566,13 @@ export default function ResultsPage() {
                                 </span>
                               </div>
                               <Link
-                                href={`/tutor?questionId=${encodeURIComponent(q.id)}${
+                                href={`/tutor?questionId=${encodeURIComponent(q.id)}&autoExplain=1${
                                   t.studentAnswer ? `&studentAnswer=${encodeURIComponent(String(t.studentAnswer))}` : ""
                                 }`}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-2xs transition-colors shrink-0"
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
-                                <span>Ask a Doubt on This Q →</span>
+                                <span>Ask Tutor on This Q →</span>
                               </Link>
                             </div>
 

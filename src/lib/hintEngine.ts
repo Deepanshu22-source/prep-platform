@@ -13,6 +13,8 @@ export interface QuestionHint {
   formula?: string;
   clues?: string[];
   trap?: string;
+  spokenSummary?: string;
+  language?: string;
   icon: string;
 }
 
@@ -93,8 +95,21 @@ export function isPlaceholderHint(hint: any): boolean {
   if (/D\s*1\s*\)\s*\/\s*100\s*×\s*\(\s*100\s*[-−]\s*D\s*2/i.test(full)) return true;
   if (/\b(?:MP|SP|CP)\s*×\s*\(100\s*[-−]\s*D/i.test(full)) return true;
 
-  // Reject legacy un-structured formula scraps without LaTeX equations ($ or $$)
-  if (typeof hint === "object" && !hint.strategy && !hint.concept && !content.includes("$")) {
+  // Reject legacy un-structured formula scraps ONLY when there are no structured clues/formula/trap
+  const hasStructuredClues =
+    typeof hint === "object" &&
+    ((Array.isArray(hint.clues) && hint.clues.some((c: any) => String(c || "").trim().length >= 8)) ||
+      Boolean(hint.formula && String(hint.formula).trim().length >= 3) ||
+      Boolean(hint.trap && String(hint.trap).trim().length >= 8));
+
+  if (
+    typeof hint === "object" &&
+    !hasStructuredClues &&
+    !hint.strategy &&
+    !hint.concept &&
+    !content.includes("$") &&
+    content.length < 40
+  ) {
     return true;
   }
 

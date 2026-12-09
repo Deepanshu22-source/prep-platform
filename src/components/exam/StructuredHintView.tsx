@@ -1,44 +1,181 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QuestionHint, parseHintBlocks } from "@/lib/hintEngine";
 import MathText from "@/components/MathText";
-import { Compass, Lightbulb, AlertTriangle, ChevronRight, Zap } from "lucide-react";
+import {
+  Compass,
+  Lightbulb,
+  AlertTriangle,
+  ChevronRight,
+  Zap,
+  Globe,
+  Volume2,
+  Square,
+} from "lucide-react";
+import {
+  INDIC_LANGUAGES,
+  getLanguageConfig,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  speakVernacularText,
+  stopActiveSpeech,
+  type SpeechProviderType,
+} from "@/lib/ai/speechClient";
 
 interface StructuredHintViewProps {
   hint: QuestionHint | any;
   revealedStrategy?: boolean;
   onRevealStrategy?: () => void;
+  language?: TutorLanguage;
+  onLanguageChange?: (lang: TutorLanguage) => void;
   className?: string;
 }
 
 /**
- * Structured Pedagogical Hint View (Testbook & MARKS App standard).
- * Replaces dense paragraph walls of text with:
+ * Structured Pedagogical Hint View (Testbook & MARKS App standard, 15-Language Vernacular Capable).
+ * Renders:
+ *  0. Active Language Selector + 1-Tap Neural Audio Listen Pill
  *  1. Clean KaTeX Formula Callout Card
- *  2. Bite-sized Numbered Setup Clues (①, ②, ③)
+ *  2. Bite-sized Numbered Setup Clues (1, 2, 3)
  *  3. Exam Hall Pitfall / Trap Warning Callout
  */
 export function StructuredHintView({
   hint,
   revealedStrategy = false,
   onRevealStrategy,
+  language = "English",
+  onLanguageChange,
   className = "",
 }: StructuredHintViewProps) {
   const [internalRevealed, setInternalRevealed] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechProvider, setSpeechProvider] =
+    useState<SpeechProviderType | null>(null);
+
+  useEffect(() => {
+    stopActiveSpeech();
+    setIsSpeaking(false);
+    setSpeechProvider(null);
+  }, [hint, language]);
+
+  useEffect(() => {
+    return () => {
+      stopActiveSpeech();
+    };
+  }, []);
+
   const isRevealed = revealedStrategy || internalRevealed;
-
   const blocks = parseHintBlocks(hint);
-
-  // If there's only 1 clue and no formula/trap, show it as a clean prominent card
   const hasMultiple = blocks.clues.length > 1;
 
-  // Split clues for progressive disclosure if 2+ clues exist
-  const initialClues = hasMultiple && onRevealStrategy && !isRevealed ? blocks.clues.slice(0, 1) : blocks.clues;
-  const remainingClues = hasMultiple && onRevealStrategy && !isRevealed ? blocks.clues.slice(1) : [];
+  const initialClues =
+    hasMultiple && onRevealStrategy && !isRevealed
+      ? blocks.clues.slice(0, 1)
+      : blocks.clues;
+  const remainingClues =
+    hasMultiple && onRevealStrategy && !isRevealed
+      ? blocks.clues.slice(1)
+      : [];
+
+  const activeLangCfg = getLanguageConfig(language);
+
+  const handleToggleListen = async () => {
+    if (isSpeaking) {
+      stopActiveSpeech();
+      setIsSpeaking(false);
+      setSpeechProvider(null);
+      return;
+    }
+
+    const spokenSource =
+      (typeof hint?.spokenSummary === "string" && hint.spokenSummary.trim()) ||
+      [...blocks.clues, blocks.trap].filter(Boolean).join(". ");
+
+    if (!spokenSource) return;
+
+    const guestUid =
+      typeof window !== "undefined"
+        ? localStorage.getItem("pp_guest_uid")
+        : null;
+
+    setIsSpeaking(true);
+    await speakVernacularText({
+      text: spokenSource,
+      language,
+      guestId: guestUid,
+      onStart: (prov) => setSpeechProvider(prov),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setSpeechProvider(null);
+      },
+    });
+  };
 
   return (
     <div className={`space-y-3 font-sans ${className}`}>
+      {/* ── 0. Active Vernacular Language Switcher & Neural Listen Bar ── */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        {onLanguageChange ? (
+          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/[0.08] dark:bg-white/[0.06] border border-amber-500/25 dark:border-white/10 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+            <Globe className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+            <select
+              aria-label="Hint language"
+              value={language}
+              onChange={(e) =>
+                onLanguageChange(e.target.value as TutorLanguage)
+              }
+              className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold text-zinc-900 dark:text-zinc-100 pr-0.5"
+            >
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                >
+                  {l.id === "English" ? "English" : `${l.shortLabel} (${l.id})`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25">
+            <Globe className="w-3 h-3" />
+            <span>{activeLangCfg.nativeName}</span>
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={handleToggleListen}
+          title={`Listen to hint in ${activeLangCfg.fullLabel}`}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+            isSpeaking
+              ? "bg-amber-500/15 border-amber-500/40 text-amber-900 dark:text-amber-200"
+              : "bg-white dark:bg-white/[0.06] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:border-amber-500/40"
+          }`}
+        >
+          {isSpeaking ? (
+            <>
+              <Square className="w-2.5 h-2.5 fill-current" />
+              <span>Stop</span>
+              {(speechProvider === "sarvam" ||
+                speechProvider === "gemini_neural") && (
+                <span className="text-[9px] font-mono px-1 rounded bg-amber-500/20">
+                  HD
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <Volume2 className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+              <span>Listen</span>
+            </>
+          )}
+        </button>
+      </div>
+
       {/* ── 1. Governing Formula / Identity (High-contrast centered KaTeX) ── */}
       {blocks.formula && (
         <div className="p-3.5 rounded-xl bg-amber-500/[0.08] dark:bg-amber-500/15 border border-amber-500/30 text-amber-950 dark:text-amber-100 shadow-2xs space-y-1.5">
@@ -48,7 +185,11 @@ export function StructuredHintView({
           </div>
           <div className="text-center py-1 text-sm md:text-base font-mono overflow-x-auto text-amber-950 dark:text-amber-100">
             <MathText
-              content={blocks.formula.startsWith("$$") ? blocks.formula : `$$${blocks.formula}$$`}
+              content={
+                blocks.formula.startsWith("$$")
+                  ? blocks.formula
+                  : `$$${blocks.formula}$$`
+              }
             />
           </div>
         </div>
@@ -95,7 +236,9 @@ export function StructuredHintView({
             >
               <div className="flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>Still stuck? Reveal Next Solving Step ({remainingClues.length} more)</span>
+                <span>
+                  Still stuck? Reveal Next Solving Step ({remainingClues.length} more)
+                </span>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 transition-transform group-hover:translate-x-0.5" />
             </button>

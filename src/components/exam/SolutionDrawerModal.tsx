@@ -1,22 +1,30 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { 
-  X, 
-  Sparkles, 
-  Zap, 
-  CheckCircle2, 
-  AlertTriangle, 
-  BookOpen, 
-  Lightbulb, 
+import { useRouter } from "next/navigation";
+import {
+  X,
+  Sparkles,
+  CheckCircle2,
   ArrowRight,
   Loader2,
-  RefreshCw
+  Globe,
 } from "lucide-react";
 import MathText from "@/components/MathText";
 import UnifiedSolutionView from "./UnifiedSolutionView";
-import { getOrGenerateQuestionExplanation } from "@/actions/autoExplanation";
 import { parseExplanation, isPlaceholderExplanation } from "@/lib/hintEngine";
+import {
+  INDIC_LANGUAGES,
+  getSavedTutorLanguage,
+  setSavedTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
+import {
+  getCachedBilingualQuestion,
+  translateQuestionOnDemand,
+  type BilingualTranslatedQuestion,
+} from "@/lib/ai/useBilingualPaper";
+import { stopActiveSpeech } from "@/lib/ai/speechClient";
 
 interface SolutionDrawerModalProps {
   isOpen: boolean;
@@ -31,10 +39,80 @@ export default function SolutionDrawerModal({
   onClose,
   question,
   examName = "Competitive Exam",
-  onStartPractice
+  onStartPractice,
 }: SolutionDrawerModalProps) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [explanation, setExplanation] = useState<any>(null);
+  const [activeLang, setActiveLang] = useState<TutorLanguage>("English");
+  const [translatedQ, setTranslatedQ] =
+    useState<BilingualTranslatedQuestion | null>(null);
+  const [translatingQ, setTranslatingQ] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveLang(getSavedTutorLanguage());
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !question?.id) return;
+    if (activeLang === "English") {
+      setTranslatedQ(null);
+      setTranslatingQ(false);
+      return;
+    }
+
+    const immediate = getCachedBilingualQuestion(question, activeLang);
+    if (immediate) {
+      setTranslatedQ(immediate);
+      setTranslatingQ(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTranslatingQ(true);
+    translateQuestionOnDemand(question, activeLang)
+      .then((res) => {
+        if (!cancelled) setTranslatedQ(res);
+      })
+      .finally(() => {
+        if (!cancelled) setTranslatingQ(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, question, activeLang]);
+
+  const requestExplanation = async (qId: string, force = false) => {
+    setLoading(true);
+    try {
+      const guestUid =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pp_guest_uid")
+          : null;
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+        },
+        body: JSON.stringify({
+          questionId: qId,
+          force,
+          guestId: guestUid,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success && json.data) {
+        setExplanation(json.data);
+      }
+    } catch (err) {
+      console.warn("Failed to load solution explanation:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen || !question) return;
@@ -42,36 +120,41 @@ export default function SolutionDrawerModal({
     const parsed = parseExplanation(question.aiExplanation);
     const isPlaceholder = isPlaceholderExplanation(parsed);
 
-    if (parsed && !isPlaceholder && (parsed.stepByStep || parsed.solutionHtml || parsed.examTrick)) {
+    if (
+      parsed &&
+      !isPlaceholder &&
+      (parsed.stepByStep || parsed.solutionHtml || parsed.examTrick)
+    ) {
       setExplanation(parsed);
     } else {
-      // Automatic self-healing: fetch from Gemini if placeholder or missing
-      setLoading(true);
-      getOrGenerateQuestionExplanation(question.id)
-        .then((res) => {
-          if (res.success && res.explanation) {
-            setExplanation(res.explanation);
-          }
-        })
-        .finally(() => setLoading(false));
+      void requestExplanation(question.id, false);
     }
   }, [isOpen, question?.id]);
 
   if (!isOpen || !question) return null;
 
   const handleRegenerate = async () => {
-    setLoading(true);
-    try {
-      const res = await getOrGenerateQuestionExplanation(question.id, true);
-      if (res.success && res.explanation) {
-        setExplanation(res.explanation);
-      }
-    } finally {
-      setLoading(false);
-    }
+    await requestExplanation(question.id, true);
   };
 
-  const options = [
+  const handleAskTutor = () => {
+    stopActiveSpeech();
+    setSavedTutorLanguage(activeLang);
+    const qs = new URLSearchParams({
+      questionId: String(question.id),
+      lang: activeLang,
+      autoExplain: "1",
+    });
+    onClose();
+    router.push(`/tutor?${qs.toString()}`);
+  };
+
+  const handleLanguageChange = (nextLang: TutorLanguage) => {
+    setActiveLang(nextLang);
+    setSavedTutorLanguage(nextLang);
+  };
+
+  const rawOptions = [
     { label: "A", text: question.optA },
     { label: "B", text: question.optB },
     { label: "C", text: question.optC },
@@ -79,11 +162,26 @@ export default function SolutionDrawerModal({
     { label: "E", text: question.optE },
   ].filter((o) => Boolean(o.text));
 
+  const options = rawOptions.map((opt, idx) => {
+    const tOpt =
+      translatedQ?.options?.find((o) => o.label === opt.label) ||
+      translatedQ?.options?.[idx];
+    return {
+      label: opt.label,
+      text: activeLang !== "English" && tOpt?.text ? tOpt.text : opt.text,
+      rawText: opt.text,
+    };
+  });
+
   const correctLetter = (question.correctAnswer || "A").trim().toUpperCase();
+  const displayQuestionText =
+    activeLang !== "English" && translatedQ?.questionText
+      ? translatedQ.questionText
+      : question.text;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div 
+      <div
         className="w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-white dark:bg-[#12131A] sm:rounded-3xl rounded-t-3xl border border-zinc-200 dark:border-white/[0.08] shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-200 font-sans"
         onClick={(e) => e.stopPropagation()}
       >
@@ -93,31 +191,52 @@ export default function SolutionDrawerModal({
         </div>
 
         {/* Modal Header */}
-        <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
             <h3 className="text-sm font-bold text-zinc-900 dark:text-white truncate">
-              Speed Solution & Derivation
+              Speed Solution &amp; Derivation
             </h3>
-            <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-white/[0.06] px-2 py-0.5 rounded-md truncate">
+            <span className="hidden sm:inline text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-white/[0.06] px-2 py-0.5 rounded-md truncate">
               {examName}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
+              {translatingQ ? (
+                <Loader2 className="w-3 h-3 animate-spin text-emerald-500 shrink-0" />
+              ) : (
+                <Globe className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <select
+                aria-label="Solution drawer language"
+                value={activeLang}
+                onChange={(e) =>
+                  handleLanguageChange(e.target.value as TutorLanguage)
+                }
+                className="bg-transparent focus:outline-none cursor-pointer text-[11px] font-bold max-w-[68px] sm:max-w-none"
+              >
+                {INDIC_LANGUAGES.map((l) => (
+                  <option
+                    key={l.id}
+                    value={l.id}
+                    className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white"
+                  >
+                    {l.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <button
               type="button"
-              onClick={handleRegenerate}
-              disabled={loading}
-              title="Regenerate with Topper Speed Hack"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors disabled:opacity-50 cursor-pointer active:scale-95"
+              onClick={handleAskTutor}
+              title={`Ask AI Tutor about this PYQ in ${activeLang}`}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 transition-colors cursor-pointer active:scale-95"
             >
-              {loading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">Ask Tutor</span>
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span>Ask Tutor</span>
             </button>
 
             <button
@@ -138,7 +257,10 @@ export default function SolutionDrawerModal({
               Question Prompt
             </div>
             <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.06] text-zinc-900 dark:text-zinc-100 text-[15px] leading-relaxed">
-              <MathText content={question.text} imageUrls={question.imageUrls} />
+              <MathText
+                content={displayQuestionText}
+                imageUrls={question.imageUrls}
+              />
             </div>
           </div>
 
@@ -150,7 +272,9 @@ export default function SolutionDrawerModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {options.map((opt) => {
-                  const isCorrect = opt.label === correctLetter || opt.text === question.correctAnswer;
+                  const isCorrect =
+                    opt.label === correctLetter ||
+                    opt.rawText === question.correctAnswer;
                   return (
                     <div
                       key={opt.label}
@@ -186,10 +310,16 @@ export default function SolutionDrawerModal({
           <div className="pt-1">
             <UnifiedSolutionView
               explanation={explanation}
-              officialKey={{ label: `Option ${correctLetter}`, text: question.correctAnswer }}
+              officialKey={{
+                label: `Option ${correctLetter}`,
+                text: question.correctAnswer,
+              }}
               isCorrect={null}
               isHealing={loading}
               onRegenerate={handleRegenerate}
+              onAskTutor={handleAskTutor}
+              preferredLanguage={activeLang}
+              onLanguageChange={handleLanguageChange}
               showQuestionStatus={false}
             />
           </div>
@@ -198,7 +328,10 @@ export default function SolutionDrawerModal({
         {/* Modal Footer */}
         <div className="px-5 py-3 border-t border-zinc-100 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-[#15161E] flex items-center justify-between gap-3">
           <div className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
-            Ideal Pacing: <strong className="text-zinc-700 dark:text-zinc-300">{question.idealTime || 45}s</strong>
+            Ideal Pacing:{" "}
+            <strong className="text-zinc-700 dark:text-zinc-300">
+              {question.idealTime || 45}s
+            </strong>
           </div>
 
           <div className="flex items-center gap-2">

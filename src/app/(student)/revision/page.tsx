@@ -833,10 +833,12 @@ export default function RevisionHubPage() {
 
             <div className="flex items-center gap-2">
               <Link
-                href={`/tutor?questionId=${encodeURIComponent(q.id)}`}
+                href={`/tutor?questionId=${encodeURIComponent(
+                  q.id
+                )}&lang=${encodeURIComponent(revLang)}&autoExplain=1`}
                 className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline px-2 py-1"
               >
-                Ask a Doubt →
+                Ask Tutor →
               </Link>
               <AppleButton
                 variant={isExpanded ? "primary" : "secondary"}
@@ -893,6 +895,8 @@ export default function RevisionHubPage() {
               isCorrect={options.isMistakeCard ? false : null}
               isHealing={isCurrentlyExplaining}
               onRegenerate={() => handleExplain(q, true)}
+              preferredLanguage={revLang}
+              onLanguageChange={handleSetRevLang}
               showQuestionStatus={false}
             />
 
@@ -1178,6 +1182,8 @@ export default function RevisionHubPage() {
                       isCorrect={null}
                       isHealing={explainingId === q.id}
                       onRegenerate={() => handleExplain(q, true)}
+                      preferredLanguage={revLang}
+                      onLanguageChange={handleSetRevLang}
                       showQuestionStatus={false}
                     />
                     {activeTab === "mistakes" && (

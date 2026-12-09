@@ -34,9 +34,14 @@ import {
   Mic,
   Volume2,
   Square,
+  RefreshCw,
 } from "lucide-react";
 import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
-import { INDIC_LANGUAGES, type TutorLanguage } from "@/lib/ai/indicLanguages";
+import {
+  INDIC_LANGUAGES,
+  setSavedTutorLanguage,
+  type TutorLanguage,
+} from "@/lib/ai/indicLanguages";
 import { speakVernacularText, stopActiveSpeech } from "@/lib/ai/speechClient";
 import { useBilingualPaper } from "@/lib/ai/useBilingualPaper";
 import {
@@ -90,10 +95,6 @@ interface ApplePracticeWorkspaceProps {
 
 import { getQuestionHint, parseExplanation, QuestionHint, isPlaceholderExplanation, isPlaceholderHint } from "@/lib/hintEngine";
 import { StructuredHintView } from "@/components/exam/StructuredHintView";
-import {
-  getOrGenerateQuestionExplanation,
-  getOrGenerateQuestionHint,
-} from "@/actions/autoExplanation";
 import { Loader2, Zap, AlertTriangle } from "lucide-react";
 import { AppleButton, AppleCard, AppleModal } from "@/components/ui";
 import { triggerHaptic } from "@/lib/haptics";
@@ -173,7 +174,10 @@ const renderExplanationContent = (
   isHealing?: boolean,
   onGenerate?: (questionId: string, force?: boolean) => void,
   isCorrect?: boolean | null,
-  onToggleHide?: () => void
+  onToggleHide?: () => void,
+  preferredLanguage?: TutorLanguage,
+  onLanguageChange?: (lang: TutorLanguage) => void,
+  onAskTutor?: () => void
 ) => {
   const parsed = healed || parseExplanation(activeQuestion?.aiExplanation);
   const officialKey = getOfficialKeyDisplay(activeQuestion, options);
@@ -186,6 +190,9 @@ const renderExplanationContent = (
       isHealing={isHealing}
       onRegenerate={onGenerate ? () => onGenerate(activeQuestion.id, true) : undefined}
       onToggleHide={onToggleHide}
+      onAskTutor={onAskTutor}
+      preferredLanguage={preferredLanguage}
+      onLanguageChange={onLanguageChange}
       showQuestionStatus={isCorrect !== undefined && isCorrect !== null}
     />
   );
@@ -256,6 +263,12 @@ export default function ApplePracticeWorkspace({
     setLanguage(paperLang === "Hindi" ? "hi" : "en");
   }, [paperLang, setLanguage]);
   const [subjectiveRevealed, setSubjectiveRevealed] = useState<Record<string, boolean>>({});
+  const [subjectiveTranslations, setSubjectiveTranslations] = useState<
+    Record<string, { modelAnswer: string; valuePoints: string[] }>
+  >({});
+  const [subjectiveTranslating, setSubjectiveTranslating] = useState<
+    Record<string, boolean>
+  >({});
   const [mistakeTags, setMistakeTags] = useState<Record<string, string>>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -401,45 +414,112 @@ export default function ApplePracticeWorkspace({
     animate(dragX, 0, { type: "spring", stiffness: 420, damping: 34 });
   };
 
-  const loadAiHintIfNeeded = (qId: string, force = false) => {
-    if ((dynamicHints[qId] && !force) || hintLoading[qId]) return;
+  const loadAiHintIfNeeded = async (
+    qId: string,
+    targetLang: TutorLanguage = paperLang,
+    force = false
+  ) => {
+    const cacheKey = `${qId}:${targetLang}`;
+    if ((dynamicHints[cacheKey] && !force) || hintLoading[cacheKey]) return;
     const q = questions.find((item) => item.id === qId) || activeQuestion;
     if (!q) return;
 
-    const parsed = parseExplanation(q.aiExplanation);
-    if (!force && parsed?.hint && !isPlaceholderHint(parsed.hint)) {
-      setDynamicHints((prev) => ({ ...prev, [qId]: parsed.hint }));
-      return;
+    // 0ms local/DB shortcut ONLY when viewing in English
+    if (targetLang === "English" && !force) {
+      const parsed = parseExplanation(q.aiExplanation);
+      if (parsed?.hint && !isPlaceholderHint(parsed.hint)) {
+        setDynamicHints((prev) => ({
+          ...prev,
+          [cacheKey]: { ...parsed.hint, language: "English" },
+        }));
+        return;
+      }
+
+      const local = getQuestionHint(q);
+      if (local && !isPlaceholderHint(local)) {
+        setDynamicHints((prev) => ({
+          ...prev,
+          [cacheKey]: { ...local, language: "English" },
+        }));
+        return;
+      }
     }
 
-    const local = getQuestionHint(q);
-    if (!force && local && !isPlaceholderHint(local)) {
-      setDynamicHints((prev) => ({ ...prev, [qId]: local }));
-      return;
-    }
-
-    // Trigger Gemini self-healing on-demand
-    setHintLoading((prev) => ({ ...prev, [qId]: true }));
-    getOrGenerateQuestionHint(qId, force)
-      .then((res) => {
-        if (res.success && res.hint && !isPlaceholderHint(res.hint)) {
-          setDynamicHints((prev) => ({ ...prev, [qId]: res.hint! }));
-        }
-      })
-      .catch((err) => console.warn("Failed to generate AI hint:", err))
-      .finally(() => {
-        setHintLoading((prev) => ({ ...prev, [qId]: false }));
+    setHintLoading((prev) => ({ ...prev, [cacheKey]: true }));
+    try {
+      const guestUid =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pp_guest_uid")
+          : null;
+      const res = await fetch("/api/hint", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+        },
+        body: JSON.stringify({
+          questionId: qId,
+          language: targetLang,
+          force,
+          guestId: guestUid,
+        }),
       });
+      const json = await res.json();
+      if (json?.success && json.hint) {
+        setDynamicHints((prev) => ({ ...prev, [cacheKey]: json.hint }));
+      } else if (targetLang === "English") {
+        const fallbackLocal = getQuestionHint(q);
+        if (fallbackLocal) {
+          setDynamicHints((prev) => ({ ...prev, [cacheKey]: fallbackLocal }));
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to generate AI hint:", err);
+      if (targetLang === "English") {
+        const fallbackLocal = getQuestionHint(q);
+        if (fallbackLocal) {
+          setDynamicHints((prev) => ({ ...prev, [cacheKey]: fallbackLocal }));
+        }
+      }
+    } finally {
+      setHintLoading((prev) => ({ ...prev, [cacheKey]: false }));
+    }
   };
 
   const toggleHint = (qId: string) => {
-    setHintsOpen((prev) => {
-      const nextVal = !prev[qId];
-      if (nextVal) {
-        loadAiHintIfNeeded(qId);
-      }
-      return { ...prev, [qId]: nextVal };
+    const willOpen = !hintsOpen[qId];
+    setHintsOpen((prev) => ({ ...prev, [qId]: willOpen }));
+    if (willOpen) {
+      void loadAiHintIfNeeded(qId, paperLang, false);
+    }
+  };
+
+  const handlePracticeLanguageChange = (nextLang: TutorLanguage) => {
+    setPaperLang(nextLang);
+    setLanguage(nextLang === "Hindi" ? "hi" : "en");
+  };
+
+  const handleOpenAskTutor = async (qId: string) => {
+    triggerHaptic("light");
+    stopActiveSpeech();
+    setSavedTutorLanguage(paperLang);
+    setHintsOpen((prev) => ({ ...prev, [qId]: false }));
+    if (drillExplanations[qId]) {
+      toggleDrillExplanation(qId);
+    }
+    try {
+      await onFlushProgress?.();
+    } catch {}
+    const stat = telemetry[qId];
+    const qs = new URLSearchParams({
+      questionId: qId,
+      lang: paperLang,
+      autoExplain: "1",
     });
+    if (stat?.selectedOption !== null && stat?.selectedOption !== undefined && stat?.selectedOption !== "") {
+      qs.set("studentAnswer", String(stat.selectedOption));
+    }
+    router.push(`/tutor?${qs.toString()}`);
   };
 
   const handleRevealSolution = (qId: string) => {
@@ -521,17 +601,112 @@ export default function ApplePracticeWorkspace({
     mistakeTags,
   ]);
 
+  // Auto-sync open Hint sheet whenever student switches the active question language (`paperLang`)
+  useEffect(() => {
+    if (!activeQuestion?.id) return;
+    if (hintsOpen[activeQuestion.id]) {
+      void loadAiHintIfNeeded(activeQuestion.id, paperLang, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQuestion?.id, paperLang, hintsOpen]);
+
+  // Auto-adapt inline Subjective Official Answer & Marking Key when revealed in a non-English language
+  useEffect(() => {
+    if (!activeQuestion?.id || paperLang === "English") return;
+    if (!subjectiveRevealed[activeQuestion.id]) return;
+    const subKey = `${activeQuestion.id}:${paperLang}`;
+    if (subjectiveTranslations[subKey] || subjectiveTranslating[subKey]) return;
+
+    const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
+    const baseModelAns = subj.isStructured
+      ? subj.modelAnswer
+      : String(activeQuestion.correctAnswer || "");
+    const basePoints = subj.isStructured ? subj.valuePoints.join("\n") : "";
+    if (!baseModelAns && !basePoints) return;
+
+    let cancelled = false;
+    setSubjectiveTranslating((prev) => ({ ...prev, [subKey]: true }));
+    const guestUid =
+      typeof window !== "undefined"
+        ? localStorage.getItem("pp_guest_uid")
+        : null;
+
+    fetch("/api/ai/vernacular", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+      },
+      body: JSON.stringify({
+        kind: "SOLUTION",
+        language: paperLang,
+        stepByStep: baseModelAns,
+        examTrick: basePoints,
+        guestId: guestUid,
+      }),
+    })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled && json?.success && json.data) {
+          const pts = String(json.data.examTrick || "")
+            .split(/\n+/)
+            .map((s) => s.replace(/^[-*•\d.)\s]+/, "").trim())
+            .filter(Boolean);
+          setSubjectiveTranslations((prev) => ({
+            ...prev,
+            [subKey]: {
+              modelAnswer: String(json.data.stepByStep || baseModelAns),
+              valuePoints: pts.length > 0 ? pts : subj.valuePoints,
+            },
+          }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setSubjectiveTranslating((prev) => ({ ...prev, [subKey]: false }));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeQuestion?.id,
+    activeQuestion?.correctAnswer,
+    paperLang,
+    subjectiveRevealed,
+    subjectiveTranslations,
+    subjectiveTranslating,
+  ]);
+
   const handleGenerateGeminiSolution = async (questionId: string, force = false) => {
     if (!questionId || healingLoading[questionId]) return;
     if (!force && healingAttemptedRef.current[questionId]) return;
     healingAttemptedRef.current[questionId] = true;
     setHealingLoading((prev) => ({ ...prev, [questionId]: true }));
     try {
-      const res = await getOrGenerateQuestionExplanation(questionId, force);
-      if (res.success && res.explanation) {
+      const guestUid =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pp_guest_uid")
+          : null;
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+        },
+        body: JSON.stringify({
+          questionId,
+          force,
+          guestId: guestUid,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success && json.data) {
         setHealedExplanations((prev) => ({
           ...prev,
-          [questionId]: res.explanation,
+          [questionId]: json.data,
         }));
       }
     } catch (err) {
@@ -1308,6 +1483,18 @@ export default function ApplePracticeWorkspace({
                   >
                     Step-by-Step Solution →
                   </AppleButton>
+
+                  <AppleButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    icon={<Sparkles className="w-3.5 h-3.5 text-amber-500" />}
+                    onClick={() => {
+                      void handleOpenAskTutor(activeQuestion.id);
+                    }}
+                  >
+                    Ask Tutor
+                  </AppleButton>
                 </div>
 
                 {subjectiveRevealed[activeQuestion.id] && (
@@ -1328,27 +1515,60 @@ export default function ApplePracticeWorkspace({
                     </div>
                     <div className="text-[15px] leading-relaxed text-zinc-900 dark:text-zinc-100 space-y-3">
                       {(() => {
-                        const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
-                        if (!subj.isStructured) {
-                          return <MathText content={activeQuestion.correctAnswer || "Refer to step-by-step solution."} />;
+                        const subKey = `${activeQuestion.id}:${paperLang}`;
+                        if (
+                          paperLang !== "English" &&
+                          subjectiveTranslating[subKey] &&
+                          !subjectiveTranslations[subKey]
+                        ) {
+                          return (
+                            <div className="py-3 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>
+                                Preparing official answer in {paperLang}...
+                              </span>
+                            </div>
+                          );
                         }
+                        const subj = parseSubjectiveAnswer(activeQuestion.correctAnswer);
+                        const adapted =
+                          paperLang !== "English"
+                            ? subjectiveTranslations[subKey]
+                            : null;
+                        if (!subj.isStructured) {
+                          return (
+                            <MathText
+                              content={
+                                adapted?.modelAnswer ||
+                                activeQuestion.correctAnswer ||
+                                "Refer to step-by-step solution."
+                              }
+                            />
+                          );
+                        }
+                        const displayModelAnswer =
+                          adapted?.modelAnswer || subj.modelAnswer;
+                        const displayValuePoints =
+                          adapted?.valuePoints?.length
+                            ? adapted.valuePoints
+                            : subj.valuePoints;
                         return (
                           <>
-                            {subj.modelAnswer && (
+                            {displayModelAnswer && (
                               <div className="space-y-1">
                                 <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
                                   Topper Model Answer
                                 </div>
-                                <MathText content={subj.modelAnswer} />
+                                <MathText content={displayModelAnswer} />
                               </div>
                             )}
-                            {subj.valuePoints.length > 0 && (
+                            {displayValuePoints.length > 0 && (
                               <div className="space-y-1.5 pt-2 border-t border-emerald-500/15">
                                 <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400">
                                   Marking Scheme Value Points
                                 </div>
                                 <ul className="space-y-1.5 list-disc pl-5 text-[14px]">
-                                  {subj.valuePoints.map((pt, idx) => (
+                                  {displayValuePoints.map((pt, idx) => (
                                     <li key={idx}>
                                       <MathText content={pt} />
                                     </li>
@@ -1564,7 +1784,17 @@ export default function ApplePracticeWorkspace({
                     );
                   })()}
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleOpenAskTutor(activeQuestion.id);
+                    }}
+                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition-all cursor-pointer active:scale-95 flex items-center gap-1 shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Ask Tutor</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -2130,8 +2360,8 @@ export default function ApplePracticeWorkspace({
         isOpen={Boolean(hintsOpen[activeQuestion.id])}
         onClose={() => toggleHint(activeQuestion.id)}
         title={
-          dynamicHints[activeQuestion.id]?.title
-            ? `Hint: ${dynamicHints[activeQuestion.id].title}`
+          dynamicHints[`${activeQuestion.id}:${paperLang}`]?.title
+            ? `Hint: ${dynamicHints[`${activeQuestion.id}:${paperLang}`].title}`
             : "Strategic Clue & Method"
         }
         subtitle="Step-by-step guidance without spoiling the final answer"
@@ -2140,21 +2370,34 @@ export default function ApplePracticeWorkspace({
       >
         <div className="space-y-4">
           {(() => {
-            const isLoading = hintLoading[activeQuestion.id];
-            const rawHint =
-              dynamicHints[activeQuestion.id] ||
-              parseExplanation(activeQuestion.aiExplanation)?.hint ||
-              (!isLoading ? getQuestionHint(activeQuestion) : null);
+            const hintKey = `${activeQuestion.id}:${paperLang}`;
+            const isLoading = Boolean(hintLoading[hintKey]);
+            const cachedDynamic = dynamicHints[hintKey];
+            const englishParsedHint =
+              paperLang === "English"
+                ? parseExplanation(activeQuestion.aiExplanation)?.hint
+                : null;
+            const englishLocalHint =
+              paperLang === "English" && !isLoading
+                ? getQuestionHint(activeQuestion)
+                : null;
 
-            const isJunk = isPlaceholderHint(rawHint);
-            const currentHint = !isJunk ? rawHint : null;
+            const resolvedHint =
+              cachedDynamic ||
+              (englishParsedHint && !isPlaceholderHint(englishParsedHint)
+                ? englishParsedHint
+                : null) ||
+              englishLocalHint;
 
-            if (isLoading || isJunk) {
+            if (isLoading || (!resolvedHint && paperLang !== "English")) {
               return (
                 <div className="py-6 text-center space-y-3 font-sans">
                   <div className="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
                     <Sparkles className="w-4 h-4 animate-spin text-amber-500" />
-                    <span>Unlocking strategic clue & governing formula...</span>
+                    <span>
+                      Unlocking strategic clue in{" "}
+                      <strong>{paperLang}</strong>...
+                    </span>
                   </div>
                   <div className="h-3.5 bg-amber-200/50 dark:bg-amber-800/30 rounded-md w-3/4 mx-auto animate-pulse" />
                   <div className="h-3.5 bg-amber-200/30 dark:bg-amber-800/20 rounded-md w-1/2 mx-auto animate-pulse" />
@@ -2162,10 +2405,12 @@ export default function ApplePracticeWorkspace({
               );
             }
 
-            if (currentHint) {
+            if (resolvedHint) {
               return (
                 <StructuredHintView
-                  hint={currentHint}
+                  hint={resolvedHint}
+                  language={paperLang}
+                  onLanguageChange={handlePracticeLanguageChange}
                   revealedStrategy={revealedStrategy[activeQuestion.id]}
                   onRevealStrategy={() =>
                     setRevealedStrategy((prev) => ({
@@ -2186,15 +2431,37 @@ export default function ApplePracticeWorkspace({
           })()}
 
           <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => loadAiHintIfNeeded(activeQuestion.id, true)}
-              disabled={hintLoading[activeQuestion.id]}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Ask Tutor</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleOpenAskTutor(activeQuestion.id);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-500/12 hover:bg-amber-500/22 border border-amber-500/30 active:scale-95 transition-all cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>Ask Tutor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void loadAiHintIfNeeded(activeQuestion.id, paperLang, true);
+                }}
+                disabled={Boolean(hintLoading[`${activeQuestion.id}:${paperLang}`])}
+                title="Refresh hint"
+                aria-label="Refresh hint"
+                className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    hintLoading[`${activeQuestion.id}:${paperLang}`]
+                      ? "animate-spin"
+                      : ""
+                  }`}
+                />
+              </button>
+            </div>
 
             <button
               type="button"
@@ -2225,7 +2492,12 @@ export default function ApplePracticeWorkspace({
             healingLoading[activeQuestion.id],
             handleGenerateGeminiSolution,
             activeStats.isCorrect,
-            () => toggleDrillExplanation(activeQuestion.id)
+            () => toggleDrillExplanation(activeQuestion.id),
+            paperLang,
+            handlePracticeLanguageChange,
+            () => {
+              void handleOpenAskTutor(activeQuestion.id);
+            }
           )}
 
           {/* Quick Action Footer in Sheet: Move to next question seamlessly */}
@@ -2290,9 +2562,15 @@ export default function ApplePracticeWorkspace({
         domain="PRACTICE_DOUBT"
         title={`2-Way Voice Doubt • Q${currentIndex + 1 + currentOffset}`}
         subtitle={`${examTitle || targetExam} • 15 Bharat Languages`}
+        language={paperLang}
+        onLanguageChange={handlePracticeLanguageChange}
+        questionId={activeQuestion.id}
+        targetExam={examTitle || targetExam}
         contextData={`Exam: ${examTitle || targetExam}\nChapter: ${
           activeQuestion.chapter?.name || activeQuestion.chapter || "Topic"
-        }\nQuestion: ${activeQuestion.text}\nOptions: ${options
+        }\nActive Language: ${paperLang}\nQuestion: ${
+          activeTranslation?.questionText || activeQuestion.text
+        }\nOriginal Reference: ${activeQuestion.text}\nOptions: ${options
           .filter(Boolean)
           .map((o, idx) => `${["A", "B", "C", "D", "E"][idx]}: ${o}`)
           .join(" | ")}\nOfficial Verified Key: ${

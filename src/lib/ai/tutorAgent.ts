@@ -6,6 +6,7 @@ import { callModelText, ModelTurnMessage } from "./modelGateway";
 import {
   buildLanguageRule,
   detectTargetLanguageFromUtterance,
+  getLanguageConfig,
   type TutorLanguage,
 } from "./indicLanguages";
 import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
@@ -908,59 +909,61 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           .join("\n\n---\n\n")
       : `RETRIEVED OFFICIAL PYQs: None matched directly. Teach using verified standard fundamentals without inventing fake shift years.`;
 
-  const modeGuidance =
-    (params.mode === "EXPLAIN_PYQ" || params.questionId) && params.mode !== "PRACTICE"
-      ? `State the Official Correct Answer first, ${
-          params.studentAnswer
-            ? `diagnose why the student's choice "${params.studentAnswer}" trapped them (or confirm if right), `
+      const effectiveLanguage = detectTargetLanguageFromUtterance({
+        text: params.rawMessage,
+        currentLanguage: params.language,
+      }).language;
+      const langCfg = getLanguageConfig(effectiveLanguage);
+
+      const modeGuidance =
+        (params.mode === "EXPLAIN_PYQ" || params.questionId) && params.mode !== "PRACTICE"
+          ? `State the Official Correct Answer first, ${
+              params.studentAnswer
+                ? `diagnose why the student's choice "${params.studentAnswer}" trapped them (or confirm if right), `
+                : ""
+            }answer the student's exact doubt directly, show a ⚡ 30-Second Topper Shortcut, and give a clean step-by-step LaTeX derivation.`
+          : quizSummaryBlock
+          ? `Briefly summarize what the quiz tests (and any telemetry insight if inspected) in 2-4 encouraging lines, and invite the student to solve the interactive PYQ quiz card rendered right below! NEVER reveal the quiz answers upfront.`
+          : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) end with a crisp 1-line mini mental-math check question in ${effectiveLanguage} so the student actively verifies understanding.`;
+
+      const profile = params.learnerProfile;
+      const profileStyle = profile?.teachingStyle || "AUTO";
+      const avgMastery =
+        typeof profile?.avgMasteryPct === "number" ? profile.avgMasteryPct : null;
+      const learnerDepthRule =
+        !quizSummaryBlock && !workflowSummaryBlock && profile
+          ? profileStyle === "BASICS_FIRST" ||
+            (profileStyle === "AUTO" && avgMastery !== null && avgMastery < 45)
+            ? `\nADAPTIVE TEACHING DEPTH (Basics-First Mode${
+                avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
+              }): Build intuition from zero using a simple base-100 or unitary analogy before introducing any algebraic formula, and include a 1-line exam trap warning in ${effectiveLanguage}.`
+            : profileStyle === "FAST_SHORTCUT" ||
+              (profileStyle === "AUTO" && avgMastery !== null && avgMastery >= 65)
+            ? `\nADAPTIVE TEACHING DEPTH (Fast-Shortcut Mode${
+                avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
+              }): Skip elementary textbook definitions and lead straight with the ⚡ 20-Second Exam-Hall Elimination / Ratio Trick before showing the compact verification.`
             : ""
-        }answer the student's exact doubt directly, show a ⚡ 30-Second Topper Shortcut, and give a clean step-by-step LaTeX derivation.`
-      : quizSummaryBlock
-      ? `Briefly summarize what the quiz tests (and any telemetry insight if inspected) in 2-4 encouraging lines, and invite the student to solve the interactive PYQ quiz card rendered right below! NEVER reveal the quiz answers upfront.`
-      : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) end with a crisp 1-line "Quick Check for You:" mini mental-math check question so the student actively verifies understanding.`;
+          : "";
 
-  const profile = params.learnerProfile;
-  const profileStyle = profile?.teachingStyle || "AUTO";
-  const avgMastery =
-    typeof profile?.avgMasteryPct === "number" ? profile.avgMasteryPct : null;
-  const learnerDepthRule =
-    !quizSummaryBlock && !workflowSummaryBlock && profile
-      ? profileStyle === "BASICS_FIRST" ||
-        (profileStyle === "AUTO" && avgMastery !== null && avgMastery < 45)
-        ? `\nADAPTIVE TEACHING DEPTH (Basics-First Mode${
-            avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
-          }): Build intuition from zero using a simple base-100 or unitary analogy before introducing any algebraic formula, and include a 1-line "Common Exam Trap Warning".`
-        : profileStyle === "FAST_SHORTCUT" ||
-          (profileStyle === "AUTO" && avgMastery !== null && avgMastery >= 65)
-        ? `\nADAPTIVE TEACHING DEPTH (Fast-Shortcut Mode${
-            avgMastery !== null ? ` • Student Mastery ${avgMastery}%` : ""
-          }): Skip elementary textbook definitions and lead straight with the ⚡ 20-Second Exam-Hall Elimination / Ratio Trick before showing the compact verification.`
-        : ""
-      : "";
+      const learnerContextBlock =
+        profile &&
+        (avgMastery !== null ||
+          (Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0))
+          ? `STUDENT LEARNING PROFILE (${resolvedExamName}):${
+              avgMastery !== null ? ` Overall Tracked Mastery: ${avgMastery}%.` : ""
+            }${
+              Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0
+                ? ` Priority Weak Chapters: ${profile.weakestTopics
+                    .slice(0, 3)
+                    .map((t) => `${t.chapterName} (${t.masteryPct}%)`)
+                    .join(", ")}.`
+                : ""
+            }`
+          : "";
 
-  const learnerContextBlock =
-    profile &&
-    (avgMastery !== null ||
-      (Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0))
-      ? `STUDENT LEARNING PROFILE (${resolvedExamName}):${
-          avgMastery !== null ? ` Overall Tracked Mastery: ${avgMastery}%.` : ""
-        }${
-          Array.isArray(profile.weakestTopics) && profile.weakestTopics.length > 0
-            ? ` Priority Weak Chapters: ${profile.weakestTopics
-                .slice(0, 3)
-                .map((t) => `${t.chapterName} (${t.masteryPct}%)`)
-                .join(", ")}.`
-            : ""
-        }`
-      : "";
-
-  const effectiveLanguage = detectTargetLanguageFromUtterance({
-    text: params.rawMessage,
-    currentLanguage: params.language,
-  }).language;
-
-  const systemInstruction = `You are PrepPlatform Agentic AI Tutor — a dedicated PYQ-grounded doubt solver and concept coach for Indian competitive & board exams (${resolvedExamName}).
+      const systemInstruction = `You are PrepPlatform Agentic AI Tutor — a dedicated PYQ-grounded doubt solver and concept coach for Indian competitive & board exams (${resolvedExamName}).
 ${buildLanguageRule(effectiveLanguage)}
+CRITICAL LANGUAGE LOCK: Even if the retrieved PYQ database text, options, or student button prompt below is in English, your ENTIRE response — including every section heading, intuition, shortcut, step-by-step explanation, and check question — MUST be written strictly in ${effectiveLanguage} (${langCfg.nativeName}). Keep only option letters (A/B/C/D), Western numerals (0-9), and $...$ / $$...$$ LaTeX math notation in standard form.
 ${modeGuidance}${learnerDepthRule}
 
 FORMATTING & GROUNDING RULES:

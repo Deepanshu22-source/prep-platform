@@ -66,6 +66,11 @@ import {
   type VoiceEngineMode,
 } from "@/lib/ai/speechClient";
 import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
+import {
+  getCachedBilingualQuestion,
+  translateQuestionOnDemand,
+  type BilingualTranslatedQuestion,
+} from "@/lib/ai/useBilingualPaper";
 import type { AgentTraceStep, AgentWidgetPayload } from "@/lib/ai/tutorAgent";
 
 type TutorMode = "TEACH" | "EXPLAIN_PYQ" | "PRACTICE";
@@ -252,6 +257,8 @@ function TutorWorkspaceInner() {
   const initialModeParam = (searchParams.get("mode") || "").toUpperCase();
   const initialQuestionId = searchParams.get("questionId") || "";
   const initialStudentAnswer = searchParams.get("studentAnswer") || "";
+  const initialLangParam = searchParams.get("lang") || "";
+  const initialAutoExplain = searchParams.get("autoExplain") === "1";
   const initialTopic = searchParams.get("topic") || "";
   const initialDirectQuery = searchParams.get("q") || "";
   const initialPlanTaskId = searchParams.get("planTaskId") || "";
@@ -261,8 +268,11 @@ function TutorWorkspaceInner() {
   const [mode, setMode] = useState<"TEACH" | "PRACTICE">(
     initialModeParam === "PRACTICE" ? "PRACTICE" : "TEACH"
   );
-  const [language, setLanguage] = useState<TutorLanguage>("English");
-  const languageRef = useRef<TutorLanguage>("English");
+  const resolvedInitialLang: TutorLanguage = initialLangParam
+    ? normalizeTutorLanguage(initialLangParam)
+    : "English";
+  const [language, setLanguage] = useState<TutorLanguage>(resolvedInitialLang);
+  const languageRef = useRef<TutorLanguage>(resolvedInitialLang);
   const [autoSwitchBadge, setAutoSwitchBadge] = useState<string | null>(null);
 
   const [dialectMenuOpen, setDialectMenuOpen] = useState(false);
@@ -288,6 +298,8 @@ function TutorWorkspaceInner() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [pinnedQuestion, setPinnedQuestion] =
     useState<PinnedQuestionContext | null>(null);
+  const [translatedPinned, setTranslatedPinned] =
+    useState<BilingualTranslatedQuestion | null>(null);
   const [loadingPinnedQuestion, setLoadingPinnedQuestion] = useState(
     Boolean(initialQuestionId)
   );
@@ -351,11 +363,18 @@ function TutorWorkspaceInner() {
   useEffect(() => {
     setMounted(true);
     try {
-      const savedLang = localStorage.getItem("pp_ai_lang");
-      if (savedLang) {
-        const norm = normalizeTutorLanguage(savedLang);
+      if (initialLangParam) {
+        const norm = normalizeTutorLanguage(initialLangParam);
         languageRef.current = norm;
         setLanguage(norm);
+        localStorage.setItem("pp_ai_lang", norm);
+      } else {
+        const savedLang = localStorage.getItem("pp_ai_lang");
+        if (savedLang) {
+          const norm = normalizeTutorLanguage(savedLang);
+          languageRef.current = norm;
+          setLanguage(norm);
+        }
       }
       const savedLoop = localStorage.getItem("pp_ai_autospeak");
       if (savedLoop === "0") {
@@ -534,6 +553,34 @@ function TutorWorkspaceInner() {
       cancelled = true;
     };
   }, [activeUserId, initialQuestionId]);
+
+  useEffect(() => {
+    if (!pinnedQuestion?.id || language === "English") {
+      setTranslatedPinned(null);
+      return;
+    }
+    const qShape = {
+      id: pinnedQuestion.id,
+      text: pinnedQuestion.text,
+      optA: pinnedQuestion.options?.[0]?.text,
+      optB: pinnedQuestion.options?.[1]?.text,
+      optC: pinnedQuestion.options?.[2]?.text,
+      optD: pinnedQuestion.options?.[3]?.text,
+      optE: pinnedQuestion.options?.[4]?.text,
+    };
+    const immediate = getCachedBilingualQuestion(qShape, language);
+    if (immediate) {
+      setTranslatedPinned(immediate);
+      return;
+    }
+    let cancelled = false;
+    translateQuestionOnDemand(qShape, language, activeUserId).then((res) => {
+      if (!cancelled) setTranslatedPinned(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pinnedQuestion, language, activeUserId]);
 
   useEffect(() => {
     if (messages.length > 0 || sending) {
@@ -731,9 +778,33 @@ function TutorWorkspaceInner() {
       (effectiveImage
         ? "📸 Audit my rough-sheet steps and pinpoint any mistake."
         : effectiveQuestionId
-        ? `Explain this official PYQ step-by-step${
-            effectiveStudentAnswer ? ` (my choice: ${effectiveStudentAnswer})` : ""
-          }.`
+        ? effectiveLanguage === "Hindi"
+          ? `इस आधिकारिक PYQ को स्टेप-बाय-स्टेप और 30-सेकंड शॉर्टकट के साथ समझाएं${
+              effectiveStudentAnswer ? ` (मेरा विकल्प: ${effectiveStudentAnswer})` : ""
+            }।`
+          : effectiveLanguage === "Awadhi"
+          ? `एह PYQ सवाल का स्टेप-बाय-स्टेप अउर 30-सेकंड शॉर्टकट ट्रिक से समुझाईं${
+              effectiveStudentAnswer ? ` (हमर विकल्प: ${effectiveStudentAnswer})` : ""
+            }।`
+          : effectiveLanguage === "Bhojpuri"
+          ? `ई PYQ सवाल के स्टेप-बाय-स्टेप अउर 30-सेकंड शॉर्टकट ट्रिक से बुझाईं${
+              effectiveStudentAnswer ? ` (हमार विकल्प: ${effectiveStudentAnswer})` : ""
+            }।`
+          : effectiveLanguage === "Urdu"
+          ? `اس سرکاری PYQ سوال کو قدم بہ قدم اور 30 سیکنڈ شارٹ کٹ کے ساتھ سمجھائیں${
+              effectiveStudentAnswer ? ` (میرا انتخاب: ${effectiveStudentAnswer})` : ""
+            }۔`
+          : effectiveLanguage === "Hinglish"
+          ? `Is official PYQ ko step-by-step aur 30-sec shortcut ke saath samjhao${
+              effectiveStudentAnswer ? ` (mera choice: ${effectiveStudentAnswer})` : ""
+            }.`
+          : effectiveLanguage !== "English"
+          ? `${getLanguageConfig(effectiveLanguage).nativeName} • Explain this official PYQ step-by-step${
+              effectiveStudentAnswer ? ` (my choice: ${effectiveStudentAnswer})` : ""
+            }.`
+          : `Explain this official PYQ step-by-step${
+              effectiveStudentAnswer ? ` (my choice: ${effectiveStudentAnswer})` : ""
+            }.`
         : "");
 
     const tempUserId = `temp-user-${Date.now()}`;
@@ -1357,9 +1428,29 @@ function TutorWorkspaceInner() {
     setVoiceState("idle");
   };
 
-  // Auto-trigger ONLY for explicit topic lessons or Exam Guide academic handoffs (?q=...)
+  // Auto-trigger for Practice Mode "Ask Tutor" handoffs (?questionId=...&autoExplain=1&lang=...), explicit topic lessons, or Exam Guide handoffs (?q=...)
   useEffect(() => {
-    if (!activeUserId || initialQuestionId) return;
+    if (!activeUserId) return;
+    if (initialQuestionId) {
+      if (!initialAutoExplain) return;
+      const lockedLang = initialLangParam
+        ? normalizeTutorLanguage(initialLangParam)
+        : languageRef.current;
+      const pqKey = `pq::${initialQuestionId}::${lockedLang}`;
+      if (autoTriggeredKeyRef.current === pqKey) return;
+      autoTriggeredKeyRef.current = pqKey;
+      if (lockedLang !== languageRef.current) {
+        syncLanguageState(lockedLang, false);
+      }
+      void sendTutorQuery({
+        text: "",
+        overrideMode: "EXPLAIN_PYQ",
+        overrideLanguage: lockedLang,
+        questionId: initialQuestionId,
+        studentAnswer: initialStudentAnswer || undefined,
+      });
+      return;
+    }
     if (initialDirectQuery) {
       const qKey = `q::${initialDirectQuery}`;
       if (autoTriggeredKeyRef.current === qKey) return;
@@ -1382,7 +1473,15 @@ function TutorWorkspaceInner() {
       overrideMode: nextMode,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeUserId, initialQuestionId, initialTopic, initialDirectQuery]);
+  }, [
+    activeUserId,
+    initialQuestionId,
+    initialAutoExplain,
+    initialLangParam,
+    initialStudentAnswer,
+    initialTopic,
+    initialDirectQuery,
+  ]);
 
   const handleLoadConversation = async (convId: string) => {
     if (!activeUserId) return;
@@ -1745,13 +1844,27 @@ function TutorWorkspaceInner() {
                     </div>
                   </div>
                   <div className="text-xs sm:text-[13.5px] text-zinc-800 dark:text-zinc-200 leading-relaxed line-clamp-5">
-                    <MathText content={pinnedQuestion.text} />
+                    <MathText
+                      content={
+                        language !== "English" && translatedPinned?.questionText
+                          ? translatedPinned.questionText
+                          : pinnedQuestion.text
+                      }
+                    />
                   </div>
                 </div>
 
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
-                  Which step or option confused you?
-                </h2>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                    Which step or option confused you?
+                  </h2>
+                  {language !== "English" && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                      <Globe className="w-3 h-3" />
+                      <span>Replying in {activeLangConfig.nativeName}</span>
+                    </span>
+                  )}
+                </div>
 
                 <div className="p-3 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/25 flex items-center justify-between gap-2.5 flex-wrap">
                   <button
@@ -1776,6 +1889,7 @@ function TutorWorkspaceInner() {
                         sendTutorQuery({
                           text: chip.prompt,
                           overrideMode: chip.overrideMode,
+                          overrideLanguage: languageRef.current,
                           questionId: (chip as any).unpinForQuiz
                             ? undefined
                             : pinnedQuestion.id,
