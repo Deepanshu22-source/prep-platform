@@ -37,6 +37,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
+import InlineAskTutorSheet from "@/components/ai/InlineAskTutorSheet";
 import {
   INDIC_LANGUAGES,
   setSavedTutorLanguage,
@@ -248,6 +249,7 @@ export default function ApplePracticeWorkspace({
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [voiceDoubtOpen, setVoiceDoubtOpen] = useState(false);
+  const [askTutorOpen, setAskTutorOpen] = useState(false);
   const [readingQuestionId, setReadingQuestionId] = useState<string | null>(null);
   const {
     paperLang,
@@ -499,7 +501,7 @@ export default function ApplePracticeWorkspace({
     setLanguage(nextLang === "Hindi" ? "hi" : "en");
   };
 
-  const handleOpenAskTutor = async (qId: string) => {
+  const handleOpenAskTutor = (qId: string) => {
     triggerHaptic("light");
     stopActiveSpeech();
     setSavedTutorLanguage(paperLang);
@@ -507,19 +509,7 @@ export default function ApplePracticeWorkspace({
     if (drillExplanations[qId]) {
       toggleDrillExplanation(qId);
     }
-    try {
-      await onFlushProgress?.();
-    } catch {}
-    const stat = telemetry[qId];
-    const qs = new URLSearchParams({
-      questionId: qId,
-      lang: paperLang,
-      autoExplain: "1",
-    });
-    if (stat?.selectedOption !== null && stat?.selectedOption !== undefined && stat?.selectedOption !== "") {
-      qs.set("studentAnswer", String(stat.selectedOption));
-    }
-    router.push(`/tutor?${qs.toString()}`);
+    setAskTutorOpen(true);
   };
 
   const handleRevealSolution = (qId: string) => {
@@ -2587,6 +2577,27 @@ export default function ApplePracticeWorkspace({
           "Explain the concept from zero",
           "Where is the exam trap here?",
         ]}
+      />
+
+      <InlineAskTutorSheet
+        isOpen={askTutorOpen}
+        onClose={() => setAskTutorOpen(false)}
+        question={
+          activeQuestion
+            ? {
+                id: activeQuestion.id,
+                text: activeQuestion.text,
+                chapter: activeChapterLabel,
+                year: activeQuestion.year,
+              }
+            : null
+        }
+        displayQuestionText={activeTranslation?.questionText}
+        studentAnswer={activeStats.selectedOption}
+        targetExam={examTitle || targetExam}
+        language={paperLang}
+        onLanguageChange={handlePracticeLanguageChange}
+        onBeforeFullTutorNavigate={onFlushProgress}
       />
     </div>
   );

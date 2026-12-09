@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import {
   X,
   Sparkles,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import MathText from "@/components/MathText";
 import UnifiedSolutionView from "./UnifiedSolutionView";
+import InlineAskTutorSheet from "@/components/ai/InlineAskTutorSheet";
 import { parseExplanation, isPlaceholderExplanation } from "@/lib/hintEngine";
 import {
   INDIC_LANGUAGES,
@@ -41,9 +41,9 @@ export default function SolutionDrawerModal({
   examName = "Competitive Exam",
   onStartPractice,
 }: SolutionDrawerModalProps) {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [explanation, setExplanation] = useState<any>(null);
+  const [askTutorOpen, setAskTutorOpen] = useState(false);
   const [activeLang, setActiveLang] = useState<TutorLanguage>("English");
   const [translatedQ, setTranslatedQ] =
     useState<BilingualTranslatedQuestion | null>(null);
@@ -140,13 +140,7 @@ export default function SolutionDrawerModal({
   const handleAskTutor = () => {
     stopActiveSpeech();
     setSavedTutorLanguage(activeLang);
-    const qs = new URLSearchParams({
-      questionId: String(question.id),
-      lang: activeLang,
-      autoExplain: "1",
-    });
-    onClose();
-    router.push(`/tutor?${qs.toString()}`);
+    setAskTutorOpen(true);
   };
 
   const handleLanguageChange = (nextLang: TutorLanguage) => {
@@ -359,6 +353,25 @@ export default function SolutionDrawerModal({
           </div>
         </div>
       </div>
+
+      <InlineAskTutorSheet
+        isOpen={askTutorOpen}
+        onClose={() => setAskTutorOpen(false)}
+        question={
+          question
+            ? {
+                id: String(question.id),
+                text: question.text,
+                chapter: question.chapter?.name || examName,
+                year: question.year,
+              }
+            : null
+        }
+        displayQuestionText={displayQuestionText}
+        targetExam={examName}
+        language={activeLang}
+        onLanguageChange={handleLanguageChange}
+      />
     </div>
   );
 }
