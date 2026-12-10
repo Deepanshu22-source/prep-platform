@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
@@ -96,6 +96,7 @@ function SidebarNavRow({
   return (
     <Link
       href={item.href}
+      prefetch={true}
       onClick={onSelect}
       title={compact ? item.name : undefined}
       aria-current={active ? "page" : undefined}
@@ -225,11 +226,25 @@ export default function StudentSidebar({
   onToggleCollapse,
 }: StudentSidebarProps) {
   const pathname = usePathname() || "/dashboard";
+  const router = useRouter();
   const { targetExam } = useUser();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const timer = setTimeout(() => {
+      for (const group of NAV_GROUPS) {
+        for (const item of group.items) {
+          if (item.href !== pathname) {
+            try {
+              router.prefetch(item.href);
+            } catch {}
+          }
+        }
+      }
+    }, 650);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Automatically close mobile drawer whenever route changes
@@ -265,7 +280,7 @@ export default function StudentSidebar({
         <SidebarBody
           pathname={pathname}
           compact={collapsed}
-          targetExam={mounted ? targetExam : "CBSE Class 12th Board (Science)"}
+          targetExam={mounted ? targetExam : "SSC CGL (Tier 1)"}
           headerAction={
             <button
               type="button"
@@ -320,7 +335,7 @@ export default function StudentSidebar({
               <SidebarBody
                 pathname={pathname}
                 compact={false}
-                targetExam={mounted ? targetExam : "CBSE Class 12th Board (Science)"}
+                targetExam={mounted ? targetExam : "SSC CGL (Tier 1)"}
                 onSelect={onMobileClose}
                 headerAction={
                   <button

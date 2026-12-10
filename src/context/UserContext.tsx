@@ -34,37 +34,24 @@ function getOrCreateGuestUuid(): string {
   }
 }
 
-export function UserProvider({ children }: { children: React.ReactNode }) {
-  const [targetExam, setTargetExamState] = useState<string>("CBSE Class 12th Board (Science)");
-  const [guestId, setGuestId] = useState<string>("");
-
-  useEffect(() => {
-    setGuestId(getOrCreateGuestUuid());
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlExam = urlParams.get("exam");
-      if (urlExam) {
-        const decoded = decodeURIComponent(urlExam).replace(/_/g, " ").trim();
-        if (decoded && decoded !== targetExam) {
-          setTargetExamState(decoded);
-          localStorage.setItem("targetExam", decoded);
-          return;
-        }
+function hasStoredSupabaseAuthToken(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.endsWith("-auth-token")) {
+        return true;
       }
-      const saved = localStorage.getItem("targetExam");
-      if (saved && saved !== targetExam) {
-        setTargetExamState(saved);
-      }
-    } catch {}
-  }, []);
-
-  const setTargetExam = (exam: string) => {
-    setTargetExamState(exam);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("targetExam", exam);
     }
-  };
+    return /\bsb-[a-z0-9_-]+-auth-token/i.test(document.cookie || "");
+  } catch {
+    return true;
+  }
+}
 
+export function UserProvider({ children }: { children: React.ReactNode }) {
+  const [targetExam, setTargetExamState] = useState<string>("SSC CGL (Tier 1)");
+  const [guestId, setGuestId] = useState<string>("");
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -73,48 +60,88 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    const timer = setTimeout(() => {
-      if (mounted) {
-        setLoading(false);
-      }
-    }, 600);
-
-    const getSession = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (mounted) {
-          setUser(session?.user ?? null);
+    // Batch guestId + targetExam + 0ms guest auth resolution in a single synchronous pass (eliminates double-fetch waterfall!)
+    const resolvedGuest = getOrCreateGuestUuid();
+    let resolvedExam = "SSC CGL (Tier 1)";
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlExam = urlParams.get("exam");
+      if (urlExam) {
+        const decoded = decodeURIComponent(urlExam).replace(/_/g, " ").trim();
+        if (decoded) {
+          resolvedExam = decoded;
+          localStorage.setItem("targetExam", decoded);
         }
-      } catch (e) {
-        console.warn("Auth session fetch error:", e);
-      } finally {
-        if (mounted) {
-          clearTimeout(timer);
-          setLoading(false);
-        }
+      } else {
+        const saved = localStorage.getItem("targetExam");
+        if (saved) resolvedExam = saved;
       }
-    };
-    getSession();
+    } catch {}
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const mayHaveSession = hasStoredSupabaseAuthToken();
+    setGuestId(resolvedGuest);
+    setTargetExamState(resolvedExam);
+
+    if (!mayHaveSession) {
+      // Guest user: 0ms auth resolution — do not block Dashboard/Library for 600ms!
+      setLoading(false);
+    }
+
+    const timer = mayHaveSession
+      ? setTimeout(() => {
+          if (mounted) setLoading(false);
+        }, 450)
+      : null;
+
+    if (mayHaveSession) {
+      supabase.auth
+        .getSession()
+        .then(({ data: { session } }) => {
+          if (mounted) {
+            setUser(session?.user ?? null);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (mounted) {
+            if (timer) clearTimeout(timer);
+            setLoading(false);
+          }
+        });
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
         setUser(session?.user ?? null);
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         setLoading(false);
       }
     });
 
     return () => {
       mounted = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, [supabase]);
 
+  const setTargetExam = (exam: string) => {
+    setTargetExamState(exam);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("targetExam", exam);
+      } catch {}
+    }
+  };
+
   const activeUserId = user?.id || guestId;
 
   return (
-    <UserContext.Provider value={{ targetExam, setTargetExam, user, activeUserId, loading }}>
+    <UserContext.Provider
+      value={{ targetExam, setTargetExam, user, activeUserId, loading }}
+    >
       {children}
     </UserContext.Provider>
   );

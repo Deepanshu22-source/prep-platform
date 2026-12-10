@@ -68,6 +68,19 @@ export const EXAM_ALIAS_MAP: Record<string, string> = {
   "RRB NTPC 12th Pass": "RRB NTPC Undergraduate (CBT 1)",
 };
 
+type ResolvedPhaseItem = { id: string; name: string; category: string };
+
+const globalForExamResolver = globalThis as unknown as {
+  examPhaseCache?: Map<string, { item: ResolvedPhaseItem; expiresAt: number }>;
+};
+
+const examPhaseCache =
+  globalForExamResolver.examPhaseCache ||
+  new Map<string, { item: ResolvedPhaseItem; expiresAt: number }>();
+globalForExamResolver.examPhaseCache = examPhaseCache;
+
+const PHASE_RESOLVE_TTL_MS = 60 * 60 * 1000; // 1 hour RAM cache for static ExamPhase records
+
 export async function resolveExamPhaseRecord(targetExam?: string | null) {
   const rawExam = (targetExam || "SSC CGL (Tier 1)").trim();
   const normalizedTarget = decodeURIComponent(rawExam).replace(/_/g, " ").trim();
@@ -75,6 +88,11 @@ export async function resolveExamPhaseRecord(targetExam?: string | null) {
     EXAM_ALIAS_MAP[normalizedTarget] ||
     EXAM_ALIAS_MAP[rawExam] ||
     normalizedTarget;
+
+  const hit = examPhaseCache.get(searchTarget);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.item;
+  }
 
   const phase = await prisma.examPhase.findFirst({
     where: {
@@ -94,10 +112,23 @@ export async function resolveExamPhaseRecord(targetExam?: string | null) {
     },
   });
 
-  if (phase) return phase;
+  if (phase) {
+    examPhaseCache.set(searchTarget, {
+      item: phase,
+      expiresAt: Date.now() + PHASE_RESOLVE_TTL_MS,
+    });
+    return phase;
+  }
 
-  return prisma.examPhase.findFirst({
+  const fallback = await prisma.examPhase.findFirst({
     where: { name: "SSC CGL (Tier 1)" },
     select: { id: true, name: true, category: true },
   });
+  if (fallback) {
+    examPhaseCache.set(searchTarget, {
+      item: fallback,
+      expiresAt: Date.now() + PHASE_RESOLVE_TTL_MS,
+    });
+  }
+  return fallback;
 }

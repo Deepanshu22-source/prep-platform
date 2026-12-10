@@ -215,23 +215,54 @@ function toPyqSource(rawQ: any): PyqSource | null {
  * 2. Gemini-Lite Semantic Chapter & English Keyword Expansion (supports Hindi, Hinglish, & informal phrasing)
  * 3. Indexed PostgreSQL lookup (`@@index([chapterId])`, `@@index([examPhaseId])`) + relevance scoring
  */
+// Warm-instance RAM caches to skip repeated DB lookups & COUNT(*) chapter scans during multi-turn tutoring
+const questionByIdLru = new Map<string, { row: any; expiresAt: number }>();
+const chaptersByPhaseLru = new Map<string, { rows: any[]; expiresAt: number }>();
+const PYQ_CACHE_TTL_MS = 30 * 60 * 1000;
+
 export async function searchRelevantPyqs(
   params: SearchRelevantPyqsParams
 ): Promise<PyqSearchResult> {
   const limit = Math.min(Math.max(params.limit || 5, 1), 8);
 
-  // 1. Direct Question ID path (Explain a specific PYQ + sibling PYQs from the same chapter)
+  // 1. Direct Question ID path (0ms RAM cache hit on follow-up doubts; skips sibling query when limit === 1)
   if (params.questionId) {
-    const exact = await prisma.question.findUnique({
-      where: { id: params.questionId },
-      include: {
-        examPhase: { select: { id: true, name: true } },
-        subject: { select: { name: true } },
-        chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
-      },
-    });
+    const cachedQ = questionByIdLru.get(params.questionId);
+    let exact =
+      cachedQ && cachedQ.expiresAt > Date.now() ? cachedQ.row : null;
+
+    if (!exact) {
+      exact = await prisma.question.findUnique({
+        where: { id: params.questionId },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+      });
+      if (exact) {
+        if (questionByIdLru.size >= 200) {
+          const oldest = questionByIdLru.keys().next().value;
+          if (oldest) questionByIdLru.delete(oldest);
+        }
+        questionByIdLru.set(params.questionId, {
+          row: exact,
+          expiresAt: Date.now() + PYQ_CACHE_TTL_MS,
+        });
+      }
+    }
 
     if (exact) {
+      const primarySource = toPyqSource(exact);
+      if (limit <= 1 && primarySource) {
+        return {
+          sources: [primarySource],
+          contextSufficient: true,
+          resolvedExamName: exact.examPhase?.name || params.targetExam || "Official Exam",
+          matchedChapters: exact.chapter?.name ? [exact.chapter.name] : [],
+        };
+      }
+
       const siblingRows = await prisma.question.findMany({
         where: {
           chapterId: exact.chapterId,
@@ -244,10 +275,9 @@ export async function searchRelevantPyqs(
           chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
         },
         orderBy: { year: "desc" },
-        take: limit + 3,
+        take: limit + 2,
       });
 
-      const primarySource = toPyqSource(exact);
       const siblings = siblingRows
         .map(toPyqSource)
         .filter((s): s is PyqSource => Boolean(s))
@@ -263,7 +293,7 @@ export async function searchRelevantPyqs(
     }
   }
 
-  // 2. Resolve target exam phase & its chapter catalog (reuses preResolvedPhase when passed by tutorAgent)
+  // 2. Resolve target exam phase & its chapter catalog (cached in RAM for 30m to avoid repeated COUNT(*) subqueries)
   const phase = params.preResolvedPhase || (await resolveExamPhaseRecord(params.targetExam));
   if (!phase) {
     return {
@@ -274,18 +304,27 @@ export async function searchRelevantPyqs(
     };
   }
 
-  const chapters = await prisma.chapter.findMany({
-    where: {
-      subject: { examPhaseId: phase.id },
-      OR: [{ status: null }, { status: { not: "REMOVED" } }],
-    },
-    select: {
-      id: true,
-      name: true,
-      subject: { select: { id: true, name: true } },
-      _count: { select: { questions: true } },
-    },
-  });
+  const cachedCh = chaptersByPhaseLru.get(phase.id);
+  let chapters =
+    cachedCh && cachedCh.expiresAt > Date.now() ? cachedCh.rows : null;
+  if (!chapters) {
+    chapters = await prisma.chapter.findMany({
+      where: {
+        subject: { examPhaseId: phase.id },
+        OR: [{ status: null }, { status: { not: "REMOVED" } }],
+      },
+      select: {
+        id: true,
+        name: true,
+        subject: { select: { id: true, name: true } },
+        _count: { select: { questions: true } },
+      },
+    });
+    chaptersByPhaseLru.set(phase.id, {
+      rows: chapters,
+      expiresAt: Date.now() + PYQ_CACHE_TTL_MS,
+    });
+  }
 
   const populatedChapters = chapters.filter((c) => c._count.questions > 0);
   const rawQuery = (params.query || params.chapterName || "").trim();

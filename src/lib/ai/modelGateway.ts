@@ -46,12 +46,19 @@ export interface ModelJsonResult<T> {
   latencyMs: number;
 }
 
+let cachedAiClient: GoogleGenAI | null = null;
+let cachedAiKey: string | null = null;
+
 function getProviderClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("AI model API key is not configured on the server.");
   }
-  return new GoogleGenAI({ apiKey });
+  if (!cachedAiClient || cachedAiKey !== apiKey) {
+    cachedAiClient = new GoogleGenAI({ apiKey });
+    cachedAiKey = apiKey;
+  }
+  return cachedAiClient;
 }
 
 /**
@@ -302,8 +309,10 @@ export async function callModelJson<T = any>(
           responseMimeType: "application/json",
           temperature: opts.temperature ?? 0.15,
           maxOutputTokens: opts.maxOutputTokens ?? 2048,
-          ...(!modelName.includes("lite")
+          ...(opts.enableThinking && !modelName.includes("lite")
             ? { thinkingConfig: { thinkingBudget: 128 } }
+            : !modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 0 } }
             : {}),
         },
       });

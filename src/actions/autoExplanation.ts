@@ -250,7 +250,7 @@ CRITICAL FORMATTING & PEDAGOGICAL RULES (Testbook / MARKS App Standard):
       prompt,
       tier: "standard",
       temperature: 0.1,
-      maxOutputTokens: 1600,
+      maxOutputTokens: 1100,
     });
     const generated: any = modelRes.data || {};
 
@@ -497,9 +497,9 @@ Return strict JSON:
 
     const modelRes = await callModelJson<any>({
       prompt,
-      tier: isEnglish ? "standard" : "fast",
+      tier: "fast",
       temperature: 0.15,
-      maxOutputTokens: 1100,
+      maxOutputTokens: 750,
     });
 
     const parsedJson = modelRes.data || {};

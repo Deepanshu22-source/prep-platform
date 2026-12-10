@@ -15,13 +15,14 @@ const globalForLibrary = globalThis as unknown as {
 };
 
 const libraryCache = globalForLibrary.libraryCache || new Map<string, { timestamp: number; data: any }>();
-if (process.env.NODE_ENV !== "production") {
-  globalForLibrary.libraryCache = libraryCache;
-}
+globalForLibrary.libraryCache = libraryCache;
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CACHE_VERSION = "v10";
-const DISK_CACHE_DIR = path.join(process.cwd(), ".next", "cache", "prep_taxonomy");
+const DISK_CACHE_DIR =
+  process.env.NODE_ENV === "production"
+    ? path.join("/tmp", "prep_taxonomy")
+    : path.join(process.cwd(), ".next", "cache", "prep_taxonomy");
 
 function getDiskCache(cacheKey: string) {
   try {

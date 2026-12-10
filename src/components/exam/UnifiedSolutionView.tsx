@@ -74,6 +74,74 @@ function getSolutionCacheKey(
   )}::${(concept || "").slice(0, 60)}`;
 }
 
+/**
+ * Silent background pre-warmer so when the student answers and taps `Solution →`,
+ * the vernacular solution in `lang` is already in `globalSolutionLru` and opens in 0.00ms!
+ */
+export function prewarmSolutionTranslation(
+  explanation: any,
+  lang: TutorLanguage
+): void {
+  if (!explanation || lang === "English" || typeof window === "undefined") {
+    return;
+  }
+  if (isPlaceholderExplanation(explanation)) return;
+
+  const baseTrick = cleanSectionPrefix(explanation?.examTrick, "trick");
+  const baseSteps = cleanSectionPrefix(
+    explanation?.stepByStep || explanation?.solutionHtml || explanation?.text,
+    "step"
+  );
+  const baseConcept = cleanSectionPrefix(explanation?.concept, "concept");
+  const baseFormula = cleanSectionPrefix(explanation?.formula, "formula");
+  const baseTrap = cleanSectionPrefix(explanation?.commonTrap, "trap");
+
+  if (!baseTrick && !baseSteps && !baseConcept) return;
+
+  const cacheKey = getSolutionCacheKey(lang, baseTrick, baseSteps, baseConcept);
+  if (globalSolutionLru.has(cacheKey) || inflightSolutionMap.has(cacheKey)) {
+    return;
+  }
+
+  const guestUid = localStorage.getItem("pp_guest_uid");
+  const pending = fetch("/api/ai/vernacular", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+    },
+    body: JSON.stringify({
+      kind: "SOLUTION",
+      language: lang,
+      examTrick: baseTrick,
+      stepByStep: baseSteps,
+      concept: baseConcept,
+      formula: baseFormula,
+      commonTrap: baseTrap,
+      guestId: guestUid,
+    }),
+  })
+    .then(async (res) => {
+      const json = await res.json();
+      if (!res.ok || !json?.success || !json.data) {
+        throw new Error(json?.error || "Prewarm skipped");
+      }
+      const payload = json.data as VernacularSolutionPayload;
+      if (globalSolutionLru.size >= 120) {
+        const oldest = globalSolutionLru.keys().next().value;
+        if (oldest) globalSolutionLru.delete(oldest);
+      }
+      globalSolutionLru.set(cacheKey, payload);
+      return payload;
+    })
+    .finally(() => {
+      inflightSolutionMap.delete(cacheKey);
+    });
+
+  inflightSolutionMap.set(cacheKey, pending);
+  pending.catch(() => {});
+}
+
 export default function UnifiedSolutionView({
   explanation,
   officialKey,

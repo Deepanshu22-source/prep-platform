@@ -240,9 +240,23 @@ export async function POST(req: Request) {
     }
 
     const actor = await resolveAiActor(req, guestId);
-    const [quota, dbUserId] = await Promise.all([
+    let activeConvId = conversationId;
+    const historyTurns: ModelTurnMessage[] = [];
+
+    const [quota, dbUserId, existingConv] = await Promise.all([
       checkAiQuota(actor),
       ensureActorUserRow(actor, targetExam),
+      activeConvId
+        ? prisma.aiConversation.findFirst({
+            where: { id: activeConvId, userId: actor.userId },
+            include: {
+              messages: {
+                orderBy: { createdAt: "desc" },
+                take: 6,
+              },
+            },
+          })
+        : Promise.resolve(null),
     ]);
 
     if (!quota.allowed) {
@@ -264,20 +278,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // Load prior conversation turns if continuing an existing thread
-    let activeConvId = conversationId;
-    const historyTurns: ModelTurnMessage[] = [];
-
     if (activeConvId) {
-      const existingConv = await prisma.aiConversation.findFirst({
-        where: { id: activeConvId, userId: dbUserId },
-        include: {
-          messages: {
-            orderBy: { createdAt: "desc" },
-            take: 6,
-          },
-        },
-      });
       if (existingConv) {
         const ordered = [...existingConv.messages].reverse();
         for (const msg of ordered) {
@@ -306,29 +307,6 @@ export async function POST(req: Request) {
       historyTurns,
     });
 
-    if (!activeConvId) {
-      const titleBase =
-        questionId && agentRes.sources[0]
-          ? `${agentRes.sources[0].chapter} (${agentRes.sources[0].year} PYQ)`
-          : agentRes.userPrompt.replace(/\s+/g, " ").slice(0, 60);
-
-      const createdConv = await prisma.aiConversation.create({
-        data: {
-          userId: dbUserId,
-          targetExam: agentRes.resolvedExamName,
-          mode,
-          language,
-          title: titleBase || "AI Agent Session",
-        },
-      });
-      activeConvId = createdConv.id;
-    } else {
-      await prisma.aiConversation.update({
-        where: { id: activeConvId },
-        data: { mode, language, updatedAt: new Date() },
-      });
-    }
-
     const compactSources = agentRes.sources.map((s) => ({
       id: s.id,
       exam: s.exam,
@@ -342,38 +320,102 @@ export async function POST(req: Request) {
       correctAnswer: s.correctAnswer,
     }));
 
-    const [, assistantMsg] = await Promise.all([
-      prisma.aiMessage.create({
-        data: {
-          conversationId: activeConvId,
-          role: "user",
-          content: agentRes.userPrompt,
-          contextSufficient: agentRes.contextSufficient,
-        },
-      }),
-      prisma.aiMessage.create({
-        data: {
-          conversationId: activeConvId,
-          role: "assistant",
-          content: agentRes.answer,
-          sources: {
-            pyqs: compactSources,
-            agentTrace: agentRes.agentTrace,
-            widgets: agentRes.widgets,
-          } as any,
-          contextSufficient: agentRes.contextSufficient,
-        },
-      }),
-      recordAiUsage({
-        userId: actor.userId,
-        endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
-        model: agentRes.modelUsed,
-        inputTokens: agentRes.inputTokens,
-        outputTokens: agentRes.outputTokens,
-        latencyMs: agentRes.latencyMs,
-        status: "SUCCESS",
-      }),
-    ]);
+    let assistantMessageId = "";
+
+    if (!activeConvId) {
+      const titleBase =
+        questionId && agentRes.sources[0]
+          ? `${agentRes.sources[0].chapter} (${agentRes.sources[0].year} PYQ)`
+          : agentRes.userPrompt.replace(/\s+/g, " ").slice(0, 60);
+
+      // Single nested DB transaction + parallel usage log instead of 2 sequential DB round-trips
+      const [createdConv] = await Promise.all([
+        prisma.aiConversation.create({
+          data: {
+            userId: dbUserId,
+            targetExam: agentRes.resolvedExamName,
+            mode,
+            language,
+            title: titleBase || "AI Agent Session",
+            messages: {
+              create: [
+                {
+                  role: "user",
+                  content: agentRes.userPrompt,
+                  contextSufficient: agentRes.contextSufficient,
+                },
+                {
+                  role: "assistant",
+                  content: agentRes.answer,
+                  sources: {
+                    pyqs: compactSources,
+                    agentTrace: agentRes.agentTrace,
+                    widgets: agentRes.widgets,
+                  } as any,
+                  contextSufficient: agentRes.contextSufficient,
+                },
+              ],
+            },
+          },
+          include: {
+            messages: {
+              where: { role: "assistant" },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        }),
+        recordAiUsage({
+          userId: actor.userId,
+          endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
+          model: agentRes.modelUsed,
+          inputTokens: agentRes.inputTokens,
+          outputTokens: agentRes.outputTokens,
+          latencyMs: agentRes.latencyMs,
+          status: "SUCCESS",
+        }),
+      ]);
+      activeConvId = createdConv.id;
+      assistantMessageId = createdConv.messages[0]?.id || `msg-${Date.now()}`;
+    } else {
+      const [, , assistantMsg] = await Promise.all([
+        prisma.aiConversation.update({
+          where: { id: activeConvId },
+          data: { mode, language, updatedAt: new Date() },
+        }),
+        prisma.aiMessage.create({
+          data: {
+            conversationId: activeConvId,
+            role: "user",
+            content: agentRes.userPrompt,
+            contextSufficient: agentRes.contextSufficient,
+          },
+        }),
+        prisma.aiMessage.create({
+          data: {
+            conversationId: activeConvId,
+            role: "assistant",
+            content: agentRes.answer,
+            sources: {
+              pyqs: compactSources,
+              agentTrace: agentRes.agentTrace,
+              widgets: agentRes.widgets,
+            } as any,
+            contextSufficient: agentRes.contextSufficient,
+          },
+        }),
+        recordAiUsage({
+          userId: actor.userId,
+          endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
+          model: agentRes.modelUsed,
+          inputTokens: agentRes.inputTokens,
+          outputTokens: agentRes.outputTokens,
+          latencyMs: agentRes.latencyMs,
+          status: "SUCCESS",
+        }),
+      ]);
+      assistantMessageId = assistantMsg.id;
+    }
 
     const updatedQuota = {
       ...quota,
@@ -384,7 +426,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       conversationId: activeConvId,
-      messageId: assistantMsg.id,
+      messageId: assistantMessageId,
       userPrompt: agentRes.userPrompt,
       answer: agentRes.answer,
       sources: compactSources,

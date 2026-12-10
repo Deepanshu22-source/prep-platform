@@ -52,18 +52,31 @@ const VALID_MUTATION_ACTIONS = new Set<Exclude<MentorPlanActionType, "NONE">>([
   "CONVERT_HARD_TO_LEARN",
 ]);
 
+const studyPlanExamMetaCache = new Map<
+  string,
+  { examSubjects: string[]; latestNoticeTitle: string | null; expiresAt: number }
+>();
+const STUDY_PLAN_META_TTL_MS = 15 * 60 * 1000;
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const targetExam = searchParams.get("targetExam") || "SSC CGL (Tier 1)";
     const guestId = searchParams.get("guestId");
 
-    const actor = await resolveAiActor(req, guestId);
-    const phase = await resolveExamPhaseRecord(targetExam);
+    const [actor, phase] = await Promise.all([
+      resolveAiActor(req, guestId),
+      resolveExamPhaseRecord(targetExam),
+    ]);
     const examName = phase?.name || targetExam;
+    const metaKey = phase?.id || examName;
+    const cachedMeta = studyPlanExamMetaCache.get(metaKey);
+    const hasFreshMeta = Boolean(
+      cachedMeta && cachedMeta.expiresAt > Date.now()
+    );
 
     const [subjects, existingUser, latestCircular] = await Promise.all([
-      phase
+      !hasFreshMeta && phase
         ? prisma.subject.findMany({
             where: { examPhaseId: phase.id },
             select: { name: true, _count: { select: { questions: true } } },
@@ -73,22 +86,37 @@ export async function GET(req: Request) {
         where: { id: actor.userId },
         select: { id: true },
       }),
-      prisma.examUpdate.findFirst({
-        where: {
-          status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
-          examName: {
-            contains: examName.split("(")[0].trim(),
-            mode: "insensitive",
-          },
-        },
-        orderBy: { publishedAt: "desc" },
-        select: { title: true, updateType: true },
-      }),
+      !hasFreshMeta
+        ? prisma.examUpdate.findFirst({
+            where: {
+              status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+              examName: {
+                contains: examName.split("(")[0].trim(),
+                mode: "insensitive",
+              },
+            },
+            orderBy: { publishedAt: "desc" },
+            select: { title: true, updateType: true },
+          })
+        : Promise.resolve(null),
     ]);
 
-    const examSubjects = subjects
-      .filter((s) => s._count.questions > 0)
-      .map((s) => s.name);
+    let examSubjects: string[];
+    let latestNoticeTitle: string | null;
+    if (hasFreshMeta && cachedMeta) {
+      examSubjects = cachedMeta.examSubjects;
+      latestNoticeTitle = cachedMeta.latestNoticeTitle;
+    } else {
+      examSubjects = subjects
+        .filter((s) => s._count.questions > 0)
+        .map((s) => s.name);
+      latestNoticeTitle = latestCircular?.title || null;
+      studyPlanExamMetaCache.set(metaKey, {
+        examSubjects,
+        latestNoticeTitle,
+        expiresAt: Date.now() + STUDY_PLAN_META_TTL_MS,
+      });
+    }
 
     const emptyPulse: MentorPulsePayload = {
       latestAttempt: null,
@@ -112,7 +140,7 @@ export async function GET(req: Request) {
           attemptCount: 0,
           avgAccuracy: null,
           weakChapters: [],
-          latestNoticeTitle: latestCircular?.title || null,
+          latestNoticeTitle,
         },
         mentorPulse: emptyPulse,
       });

@@ -8,7 +8,9 @@ import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
 import ReportQuestionModal from "@/components/ReportQuestionModal";
 import BoardSubjectiveWorkspace from "@/components/exam/BoardSubjectiveWorkspace";
-import UnifiedSolutionView from "@/components/exam/UnifiedSolutionView";
+import UnifiedSolutionView, {
+  prewarmSolutionTranslation,
+} from "@/components/exam/UnifiedSolutionView";
 import { cleanShiftLabel, normalizeOfficialKey, evaluateAnswerCorrectness } from "@/lib/examUtils";
 import {
   ChevronLeft,
@@ -241,6 +243,7 @@ export default function ApplePracticeWorkspace({
   const [healedExplanations, setHealedExplanations] = useState<Record<string, any>>({});
   const [healingLoading, setHealingLoading] = useState<Record<string, boolean>>({});
   const healingAttemptedRef = useRef<Record<string, boolean>>({});
+  const hintInflightRef = useRef<Record<string, boolean>>({});
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [voiceDoubtOpen, setVoiceDoubtOpen] = useState(false);
@@ -377,10 +380,17 @@ export default function ApplePracticeWorkspace({
   const loadAiHintIfNeeded = async (
     qId: string,
     targetLang: TutorLanguage = paperLang,
-    force = false
+    force = false,
+    silent = false
   ) => {
     const cacheKey = `${qId}:${targetLang}`;
-    if ((dynamicHints[cacheKey] && !force) || hintLoading[cacheKey]) return;
+    if (
+      (dynamicHints[cacheKey] && !force) ||
+      hintLoading[cacheKey] ||
+      (hintInflightRef.current[cacheKey] && !force)
+    ) {
+      return;
+    }
     const q = questions.find((item) => item.id === qId) || activeQuestion;
     if (!q) return;
 
@@ -405,7 +415,10 @@ export default function ApplePracticeWorkspace({
       }
     }
 
-    setHintLoading((prev) => ({ ...prev, [cacheKey]: true }));
+    hintInflightRef.current[cacheKey] = true;
+    if (!silent) {
+      setHintLoading((prev) => ({ ...prev, [cacheKey]: true }));
+    }
     try {
       const guestUid =
         typeof window !== "undefined"
@@ -434,7 +447,7 @@ export default function ApplePracticeWorkspace({
         }
       }
     } catch (err) {
-      console.warn("Failed to generate AI hint:", err);
+      if (!silent) console.warn("Failed to generate AI hint:", err);
       if (targetLang === "English") {
         const fallbackLocal = getQuestionHint(q);
         if (fallbackLocal) {
@@ -442,7 +455,10 @@ export default function ApplePracticeWorkspace({
         }
       }
     } finally {
-      setHintLoading((prev) => ({ ...prev, [cacheKey]: false }));
+      hintInflightRef.current[cacheKey] = false;
+      setHintLoading((prev) =>
+        prev[cacheKey] ? { ...prev, [cacheKey]: false } : prev
+      );
     }
   };
 
@@ -660,38 +676,38 @@ export default function ApplePracticeWorkspace({
     }
   };
 
-  // Auto-heal solution once if absent or a generic answer-key placeholder when revealed/expanded
-  // (Hints generate strictly on-demand when student clicks Hint button via `toggleHint`)
+  // Silent background pre-warmer: while the student reads the active question, pre-warm its Hint & Solution in `paperLang` so tapping `Hint` or `Solution →` opens in 0.00ms!
   useEffect(() => {
     if (!activeQuestion?.id) return;
+    const qId = activeQuestion.id;
+    const timer = setTimeout(() => {
+      // 1. Pre-warm Hint for active question in active language
+      void loadAiHintIfNeeded(qId, paperLang, false, true);
 
-    const isExpanded =
-      (activeStats.isCorrect || revealedSolutions[activeQuestion.id]) &&
-      drillExplanations[activeQuestion.id];
-    if (!isExpanded) return;
+      // 2. Pre-warm Verified Solution (self-heal if missing/placeholder, and pre-translate if non-English)
+      const parsed =
+        healedExplanations[qId] || parseExplanation(activeQuestion.aiExplanation);
+      const isPlaceholder = isPlaceholderExplanation(parsed);
+      const hasValidSolution =
+        parsed &&
+        !isPlaceholder &&
+        (parsed.solutionHtml ||
+          parsed.stepByStep ||
+          parsed.examTrick ||
+          (parsed.text && parsed.text.length > 30));
 
-    const parsed =
-      healedExplanations[activeQuestion.id] ||
-      parseExplanation(activeQuestion.aiExplanation);
-    const isPlaceholder = isPlaceholderExplanation(parsed);
-    const hasValidSolution =
-      parsed &&
-      !isPlaceholder &&
-      (parsed.solutionHtml ||
-        parsed.stepByStep ||
-        parsed.examTrick ||
-        (parsed.text && parsed.text.length > 30));
+      if (!hasValidSolution) {
+        if (!healingLoading[qId] && !healingAttemptedRef.current[qId]) {
+          void handleGenerateGeminiSolution(qId);
+        }
+      } else if (paperLang !== "English") {
+        prewarmSolutionTranslation(parsed, paperLang);
+      }
+    }, 420);
 
-    if (!hasValidSolution && !healingLoading[activeQuestion.id] && !healingAttemptedRef.current[activeQuestion.id]) {
-      handleGenerateGeminiSolution(activeQuestion.id);
-    }
-  }, [
-    activeQuestion?.id,
-    drillExplanations,
-    revealedSolutions,
-    activeStats.isCorrect,
-    healedExplanations,
-  ]);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQuestion?.id, paperLang, healedExplanations]);
 
   const options = [
     activeQuestion?.optA,

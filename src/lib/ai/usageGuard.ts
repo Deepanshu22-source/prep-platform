@@ -34,6 +34,21 @@ const TRANSLATE_DAILY_LIMIT_AUTH = 800;
 const SPEECH_DAILY_LIMIT_GUEST = 45;
 const SPEECH_DAILY_LIMIT_AUTH = 90;
 
+// Warm-instance RAM caches to eliminate redundant Supabase Auth & Prisma round-trips (0 bytes DB overhead)
+const verifiedActorUserMap = new Map<string, string>();
+const rollingQuotaCache = new Map<
+  string,
+  { usedToday: number; expiresAt: number }
+>();
+const QUOTA_CACHE_TTL_MS = 20_000;
+
+function hasSupabaseSessionCookie(req?: Request): boolean {
+  if (!req) return true; // Conservative fallback when `req` is omitted (e.g. Server Actions)
+  const cookieHeader = req.headers.get("cookie") || "";
+  if (!cookieHeader) return false;
+  return /\bsb-[a-z0-9_-]+-auth-token/i.test(cookieHeader);
+}
+
 function deriveDeterministicUuidFromSeed(seed: string): string {
   const hash = crypto.createHash("sha256").update(seed).digest("hex");
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
@@ -49,26 +64,29 @@ export async function resolveAiActor(
   req?: Request,
   explicitGuestId?: string | null
 ): Promise<AiActor> {
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  // Fast-path: skip 350ms external Supabase Auth round-trip when request carries zero `sb-*-auth-token` cookies
+  if (hasSupabaseSessionCookie(req)) {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-    if (user?.id) {
-      return {
-        userId: user.id,
-        isGuest: false,
-        email: user.email || `user-${user.id}@prepplatform.local`,
-        name:
-          (user.user_metadata?.full_name as string) ||
-          (user.user_metadata?.name as string) ||
-          user.email?.split("@")[0] ||
-          "Student",
-      };
+      if (user?.id) {
+        return {
+          userId: user.id,
+          isGuest: false,
+          email: user.email || `user-${user.id}@prepplatform.local`,
+          name:
+            (user.user_metadata?.full_name as string) ||
+            (user.user_metadata?.name as string) ||
+            user.email?.split("@")[0] ||
+            "Student",
+        };
+      }
+    } catch {
+      // Proceed to guest resolution
     }
-  } catch {
-    // Proceed to guest resolution
   }
 
   const headerGuestId = req?.headers.get("x-guest-uid")?.trim() || "";
@@ -105,17 +123,29 @@ export async function ensureActorUserRow(
   actor: AiActor,
   targetExam?: string
 ): Promise<string> {
+  const cachedDbId = verifiedActorUserMap.get(actor.userId);
+  if (cachedDbId) return cachedDbId;
+
+  const remember = (resolvedId: string) => {
+    if (verifiedActorUserMap.size >= 600) {
+      const oldest = verifiedActorUserMap.keys().next().value;
+      if (oldest) verifiedActorUserMap.delete(oldest);
+    }
+    verifiedActorUserMap.set(actor.userId, resolvedId);
+    return resolvedId;
+  };
+
   const existingById = await prisma.user.findUnique({
     where: { id: actor.userId },
     select: { id: true },
   });
-  if (existingById) return existingById.id;
+  if (existingById) return remember(existingById.id);
 
   const existingByEmail = await prisma.user.findUnique({
     where: { email: actor.email },
     select: { id: true },
   });
-  if (existingByEmail) return existingByEmail.id;
+  if (existingByEmail) return remember(existingByEmail.id);
 
   const created = await prisma.user.create({
     data: {
@@ -127,16 +157,27 @@ export async function ensureActorUserRow(
     select: { id: true },
   });
 
-  return created.id;
+  return remember(created.id);
 }
 
 /**
- * Checks daily rolling 24-hour AI usage quota in `AiUsageLog`.
+ * Checks daily rolling 24-hour AI usage quota in `AiUsageLog` (with 20s warm RAM cache).
  */
 export async function checkAiQuota(actor: AiActor): Promise<AiQuotaStatus> {
   const dailyLimit = actor.isGuest ? GUEST_DAILY_LIMIT : AUTH_DAILY_LIMIT;
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const qKey = `core:${actor.userId}`;
+  const hit = rollingQuotaCache.get(qKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    const remaining = Math.max(0, dailyLimit - hit.usedToday);
+    return {
+      allowed: hit.usedToday < dailyLimit,
+      usedToday: hit.usedToday,
+      dailyLimit,
+      remaining,
+    };
+  }
 
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const usedToday = await prisma.aiUsageLog.count({
     where: {
       userId: actor.userId,
@@ -144,6 +185,11 @@ export async function checkAiQuota(actor: AiActor): Promise<AiQuotaStatus> {
       endpoint: { notIn: ["SARVAM_TTS", "SARVAM_STT", "PYQ_TRANSLATE"] },
       createdAt: { gte: since },
     },
+  });
+
+  rollingQuotaCache.set(qKey, {
+    usedToday,
+    expiresAt: Date.now() + QUOTA_CACHE_TTL_MS,
   });
 
   const remaining = Math.max(0, dailyLimit - usedToday);
@@ -165,8 +211,19 @@ export async function checkVernacularQuestionQuota(
   const dailyLimit = actor.isGuest
     ? TRANSLATE_DAILY_LIMIT_GUEST
     : TRANSLATE_DAILY_LIMIT_AUTH;
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const qKey = `trans:${actor.userId}`;
+  const hit = rollingQuotaCache.get(qKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    const remaining = Math.max(0, dailyLimit - hit.usedToday);
+    return {
+      allowed: hit.usedToday < dailyLimit,
+      usedToday: hit.usedToday,
+      dailyLimit,
+      remaining,
+    };
+  }
 
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const usedToday = await prisma.aiUsageLog.count({
     where: {
       userId: actor.userId,
@@ -174,6 +231,11 @@ export async function checkVernacularQuestionQuota(
       endpoint: "PYQ_TRANSLATE",
       createdAt: { gte: since },
     },
+  });
+
+  rollingQuotaCache.set(qKey, {
+    usedToday,
+    expiresAt: Date.now() + QUOTA_CACHE_TTL_MS,
   });
 
   const remaining = Math.max(0, dailyLimit - usedToday);
@@ -195,8 +257,19 @@ export async function checkSpeechQuota(
   const dailyLimit = actor.isGuest
     ? SPEECH_DAILY_LIMIT_GUEST
     : SPEECH_DAILY_LIMIT_AUTH;
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const qKey = `speech:${endpoint}:${actor.userId}`;
+  const hit = rollingQuotaCache.get(qKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    const remaining = Math.max(0, dailyLimit - hit.usedToday);
+    return {
+      allowed: hit.usedToday < dailyLimit,
+      usedToday: hit.usedToday,
+      dailyLimit,
+      remaining,
+    };
+  }
 
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const usedToday = await prisma.aiUsageLog.count({
     where: {
       userId: actor.userId,
@@ -204,6 +277,11 @@ export async function checkSpeechQuota(
       endpoint,
       createdAt: { gte: since },
     },
+  });
+
+  rollingQuotaCache.set(qKey, {
+    usedToday,
+    expiresAt: Date.now() + QUOTA_CACHE_TTL_MS,
   });
 
   const remaining = Math.max(0, dailyLimit - usedToday);
@@ -224,6 +302,19 @@ export async function recordAiUsage(params: {
   latencyMs?: number;
   status?: "SUCCESS" | "ERROR" | "RATE_LIMITED";
 }): Promise<void> {
+  if ((params.status || "SUCCESS") === "SUCCESS") {
+    const qKey =
+      params.endpoint === "PYQ_TRANSLATE"
+        ? `trans:${params.userId}`
+        : params.endpoint === "SARVAM_TTS" || params.endpoint === "SARVAM_STT"
+        ? `speech:${params.endpoint}:${params.userId}`
+        : `core:${params.userId}`;
+    const hit = rollingQuotaCache.get(qKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      hit.usedToday += 1;
+    }
+  }
+
   try {
     await prisma.aiUsageLog.create({
       data: {

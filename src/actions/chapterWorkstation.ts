@@ -95,6 +95,22 @@ function classifyQuestionFormat(q: {
  * Loads full chapter workstation data matching exact `getExamQuestions(..., count: "all")`
  * ordering & deduplication so clicking any row opens the identical question index in `/exam`.
  */
+const globalForChapterWs = globalThis as unknown as {
+  chapterWsStaticCache?: Map<
+    string,
+    {
+      questions: WorkstationQuestionItem[];
+      totalCount: number;
+      overview: ChapterWorkstationResult["overview"];
+      expiresAt: number;
+    }
+  >;
+};
+const chapterWsStaticCache =
+  globalForChapterWs.chapterWsStaticCache || new Map();
+globalForChapterWs.chapterWsStaticCache = chapterWsStaticCache;
+const CHAPTER_WS_TTL_MS = 30 * 60 * 1000;
+
 export async function getChapterWorkstationDataAction(options: {
   chapterId: string;
   userId?: string;
@@ -128,39 +144,36 @@ export async function getChapterWorkstationDataAction(options: {
       return { ...emptyResult, error: "chapterId is required" };
     }
 
-    const chapter = await prisma.chapter.findUnique({
-      where: { id: chapterId },
-      include: { subject: { select: { examPhaseId: true } } },
-    });
-
-    const whereClause: any = {
-      chapterId,
-      NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
-    };
-    if (chapter?.subject?.examPhaseId) {
-      whereClause.examPhaseId = chapter.subject.examPhaseId;
-    }
+    const staticHit = chapterWsStaticCache.get(chapterId);
+    const hasFreshStatic = Boolean(
+      staticHit && staticHit.expiresAt > Date.now()
+    );
 
     const [rawQuestions, bookmarks, telemetryRows] = await Promise.all([
-      prisma.question.findMany({
-        where: whereClause,
-        orderBy: [
-          { year: "desc" },
-          { id: "asc" }
-        ],
-        select: {
-          id: true,
-          type: true,
-          passage: true,
-          text: true,
-          imageUrls: true,
-          difficulty: true,
-          year: true,
-          shift: true,
-          idealTime: true,
-          aiExplanation: true,
-        },
-      }),
+      hasFreshStatic
+        ? Promise.resolve([])
+        : prisma.question.findMany({
+            where: {
+              chapterId,
+              NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+            },
+            orderBy: [
+              { year: "desc" },
+              { id: "asc" }
+            ],
+            select: {
+              id: true,
+              type: true,
+              passage: true,
+              text: true,
+              imageUrls: true,
+              difficulty: true,
+              year: true,
+              shift: true,
+              idealTime: true,
+              aiExplanation: true,
+            },
+          }),
       userId
         ? prisma.bookmark.findMany({
             where: {
@@ -196,91 +209,123 @@ export async function getChapterWorkstationDataAction(options: {
         : Promise.resolve([]),
     ]);
 
-    // 1. Filter & sort: Year Descending (2026, 2025, 2024...) then qNum ascending
-    const valid = rawQuestions.filter((rawQ) => !isPseudoQuestion(rawQ.text));
-    const sorted = valid.sort((a, b) => {
-      const yearA = a.year ?? 0;
-      const yearB = b.year ?? 0;
-      if (yearA !== yearB) return yearB - yearA; // descending
+    let displayOrdered: WorkstationQuestionItem[];
+    let totalCountVal: number;
+    let overviewPayload: ChapterWorkstationResult["overview"];
 
-      const qNumA =
-        (a.aiExplanation as any)?.qNum ??
-        (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
-      const qNumB =
-        (b.aiExplanation as any)?.qNum ??
-        (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
-      if (qNumA !== qNumB) return qNumA - qNumB;
-      return a.id.localeCompare(b.id);
-    });
+    if (hasFreshStatic && staticHit) {
+      displayOrdered = staticHit.questions;
+      totalCountVal = staticHit.totalCount;
+      overviewPayload = staticHit.overview;
+    } else {
+      // 1. Filter & sort: Year Descending (2026, 2025, 2024...) then qNum ascending
+      const valid = rawQuestions.filter((rawQ) => !isPseudoQuestion(rawQ.text));
+      const sorted = valid.sort((a, b) => {
+        const yearA = a.year ?? 0;
+        const yearB = b.year ?? 0;
+        if (yearA !== yearB) return yearB - yearA; // descending
 
-    // 2. Identify unique questions vs set duplicates across the paper bank
-    const seen = new Set<string>();
-    const uniqueIds = new Set<string>();
-    for (const q of sorted) {
-      const cleanText = cleanTrailingPaperCodes(cleanBarcodeNoise(q.text || ""));
-      const firstBranch = cleanText.split(/(?:^|\n)\s*(?:\*\*OR\*\*|\bOR\b)\s*(?:\n|$)/)[0] || cleanText;
-      const normKey = `${q.year ?? ""}_${firstBranch.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 80)}`;
-      if (normKey && !seen.has(normKey)) {
-        seen.add(normKey);
-        uniqueIds.add(q.id);
-      }
-    }
+        const qNumA =
+          (a.aiExplanation as any)?.qNum ??
+          (a.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
+        const qNumB =
+          (b.aiExplanation as any)?.qNum ??
+          (b.id.match(/_q(\d+)/i)?.[1] ? parseInt(RegExp.$1, 10) : 9999);
+        if (qNumA !== qNumB) return qNumA - qNumB;
+        return a.id.localeCompare(b.id);
+      });
 
-    const yearMap = new Map<number, number>();
-    const difficultyBreakdown = { EASY: 0, MEDIUM: 0, HARD: 0 };
-    const formatCounts: Record<QuestionFormatTag | "ALL", number> = {
-      ALL: sorted.length,
-      STATEMENT: 0,
-      DIAGRAM: 0,
-      NUMERICAL: 0,
-      MATCH_TABLE: 0,
-      PASSAGE: 0,
-      MCQ: 0,
-    };
-    let recentCount = 0;
-
-    // Build all questions for full website exploration without artificial truncation
-    const workstationItems: WorkstationQuestionItem[] = sorted.map((rawQ, idx) => {
-      const sanitized = sanitizeQuestionRecord(rawQ);
-      const formatTag = classifyQuestionFormat(sanitized);
-
-      formatCounts[formatTag] += 1;
-      difficultyBreakdown[sanitized.difficulty] =
-        (difficultyBreakdown[sanitized.difficulty] || 0) + 1;
-      if (sanitized.year) {
-        yearMap.set(sanitized.year, (yearMap.get(sanitized.year) || 0) + 1);
-        if (sanitized.year >= 2024) recentCount += 1;
+      // 2. Identify unique questions vs set duplicates across the paper bank
+      const seen = new Set<string>();
+      const uniqueIds = new Set<string>();
+      for (const q of sorted) {
+        const cleanText = cleanTrailingPaperCodes(cleanBarcodeNoise(q.text || ""));
+        const firstBranch = cleanText.split(/(?:^|\n)\s*(?:\*\*OR\*\*|\bOR\b)\s*(?:\n|$)/)[0] || cleanText;
+        const normKey = `${q.year ?? ""}_${firstBranch.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 80)}`;
+        if (normKey && !seen.has(normKey)) {
+          seen.add(normKey);
+          uniqueIds.add(q.id);
+        }
       }
 
-      const expObj = rawQ.aiExplanation as Record<string, any> | null;
-      const hasSolution = Boolean(
-        expObj &&
-          (expObj.stepByStep || expObj.solutionHtml || expObj.text || expObj.concept)
-      );
-
-      return {
-        id: sanitized.id,
-        practiceIndex: idx,
-        type: sanitized.type,
-        formatTag,
-        difficulty: sanitized.difficulty,
-        text: sanitized.text,
-        passage: sanitized.passage || null,
-        imageUrls: sanitized.imageUrls || [],
-        year: sanitized.year,
-        shift: sanitized.shift || null,
-        idealTime: sanitized.idealTime || 60,
-        hasSolution,
-        isUnique: uniqueIds.has(sanitized.id),
-        isDuplicate: !uniqueIds.has(sanitized.id),
+      const yearMap = new Map<number, number>();
+      const difficultyBreakdown = { EASY: 0, MEDIUM: 0, HARD: 0 };
+      const formatCounts: Record<QuestionFormatTag | "ALL", number> = {
+        ALL: sorted.length,
+        STATEMENT: 0,
+        DIAGRAM: 0,
+        NUMERICAL: 0,
+        MATCH_TABLE: 0,
+        PASSAGE: 0,
+        MCQ: 0,
       };
-    });
+      let recentCount = 0;
 
-    // Order display by newest year first while keeping `practiceIndex` locked to exam sequence
-    const displayOrdered = [...workstationItems].sort((a, b) => {
-      if (b.year !== a.year) return (b.year || 0) - (a.year || 0);
-      return a.practiceIndex - b.practiceIndex;
-    });
+      const workstationItems: WorkstationQuestionItem[] = sorted.map((rawQ, idx) => {
+        const sanitized = sanitizeQuestionRecord(rawQ);
+        const formatTag = classifyQuestionFormat(sanitized);
+
+        formatCounts[formatTag] += 1;
+        difficultyBreakdown[sanitized.difficulty] =
+          (difficultyBreakdown[sanitized.difficulty] || 0) + 1;
+        if (sanitized.year) {
+          yearMap.set(sanitized.year, (yearMap.get(sanitized.year) || 0) + 1);
+          if (sanitized.year >= 2024) recentCount += 1;
+        }
+
+        const expObj = rawQ.aiExplanation as Record<string, any> | null;
+        const hasSolution = Boolean(
+          expObj &&
+            (expObj.stepByStep || expObj.solutionHtml || expObj.text || expObj.concept)
+        );
+
+        return {
+          id: sanitized.id,
+          practiceIndex: idx,
+          type: sanitized.type,
+          formatTag,
+          difficulty: sanitized.difficulty,
+          text: sanitized.text,
+          passage: sanitized.passage || null,
+          imageUrls: sanitized.imageUrls || [],
+          year: sanitized.year,
+          shift: sanitized.shift || null,
+          idealTime: sanitized.idealTime || 60,
+          hasSolution,
+          isUnique: uniqueIds.has(sanitized.id),
+          isDuplicate: !uniqueIds.has(sanitized.id),
+        };
+      });
+
+      displayOrdered = [...workstationItems].sort((a, b) => {
+        if (b.year !== a.year) return (b.year || 0) - (a.year || 0);
+        return a.practiceIndex - b.practiceIndex;
+      });
+      totalCountVal = workstationItems.length;
+
+      const yearBreakdown = Array.from(yearMap.entries())
+        .map(([year, count]) => ({ year, count }))
+        .sort((a, b) => b.year - a.year);
+
+      overviewPayload = {
+        yearBreakdown,
+        difficultyBreakdown,
+        formatCounts,
+        recentCount,
+        uniqueCount: uniqueIds.size,
+      };
+
+      if (chapterWsStaticCache.size >= 80) {
+        const oldest = chapterWsStaticCache.keys().next().value;
+        if (oldest) chapterWsStaticCache.delete(oldest);
+      }
+      chapterWsStaticCache.set(chapterId, {
+        questions: displayOrdered,
+        totalCount: totalCountVal,
+        overview: overviewPayload,
+        expiresAt: Date.now() + CHAPTER_WS_TTL_MS,
+      });
+    }
 
     const dbQuestionStatus: ChapterWorkstationResult["dbQuestionStatus"] = {};
     const attemptBuckets = new Map<
@@ -331,24 +376,14 @@ export async function getChapterWorkstationDataAction(options: {
         createdAt: a.createdAt.toISOString(),
       }));
 
-    const yearBreakdown = Array.from(yearMap.entries())
-      .map(([year, count]) => ({ year, count }))
-      .sort((a, b) => b.year - a.year);
-
     return {
       success: true,
       questions: displayOrdered,
-      totalCount: workstationItems.length,
+      totalCount: totalCountVal,
       bookmarkedIds: bookmarks.map((b) => b.questionId),
       dbQuestionStatus,
       testHistory,
-      overview: {
-        yearBreakdown,
-        difficultyBreakdown,
-        formatCounts,
-        recentCount,
-        uniqueCount: uniqueIds.size,
-      },
+      overview: overviewPayload,
     };
   } catch (err: any) {
     console.error("getChapterWorkstationDataAction Error:", err);

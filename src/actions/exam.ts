@@ -105,14 +105,14 @@ async function fetchQuestionsFromDB(
         { name: { contains: searchTarget, mode: "insensitive" } }
       ]
     },
-    include: { subjects: { include: { chapters: true } } }
+    include: { subjects: { select: { id: true, name: true } } }
   });
 
   // Fallback: If phase not matched by name, but chapterId or subjectId is provided, resolve from chapter or subject!
   if (!phase && chapterId) {
     const ch = await prisma.chapter.findUnique({
       where: { id: chapterId },
-      include: { subject: { include: { examPhase: { include: { subjects: { include: { chapters: true } } } } } } }
+      include: { subject: { include: { examPhase: { include: { subjects: { select: { id: true, name: true } } } } } } }
     });
     if (ch?.subject?.examPhase) {
       phase = ch.subject.examPhase;
@@ -120,7 +120,7 @@ async function fetchQuestionsFromDB(
   } else if (!phase && subjectId) {
     const sub = await prisma.subject.findUnique({
       where: { id: subjectId },
-      include: { examPhase: { include: { subjects: { include: { chapters: true } } } } }
+      include: { examPhase: { include: { subjects: { select: { id: true, name: true } } } } }
     });
     if (sub?.examPhase) {
       phase = sub.examPhase;
@@ -247,9 +247,6 @@ async function fetchQuestionsFromDB(
     }
   }
 
-  // Count total questions available in this chapter/module for mastery tracking
-  const totalCount = await prisma.question.count({ where: whereClause });
-
   const takeCount = count === "all"
     ? undefined
     : (typeof count === "number" && count > 0 
@@ -261,36 +258,39 @@ async function fetchQuestionsFromDB(
   const skipCount = count === "all" ? 0 : (offset && offset > 0 ? offset : 0);
 
   const isChapterOrSubject = type === "chapter" || type === "subject";
-  const fetchLimit = isChapterOrSubject && takeCount ? Math.min(takeCount * 2, totalCount || takeCount * 2) : takeCount;
+  const fetchLimit = isChapterOrSubject && takeCount ? takeCount * 2 : takeCount;
 
-  const questions = await prisma.question.findMany({
-    where: whereClause,
-    take: fetchLimit,
-    skip: skipCount,
-    orderBy: isChapterOrSubject
-      ? [
-          { year: "desc" },
-          { id: "asc" }
-        ]
-      : undefined,
-    include: {
-      chapter: {
-        include: {
-          subject: {
-            include: {
-              examPhase: true,
+  const [totalCount, questions] = await Promise.all([
+    prisma.question.count({ where: whereClause }),
+    prisma.question.findMany({
+      where: whereClause,
+      take: fetchLimit,
+      skip: skipCount,
+      orderBy: isChapterOrSubject
+        ? [
+            { year: "desc" },
+            { id: "asc" }
+          ]
+        : undefined,
+      include: {
+        chapter: {
+          include: {
+            subject: {
+              include: {
+                examPhase: true,
+              },
             },
           },
         },
-      },
-      subject: {
-        include: {
-          examPhase: true,
+        subject: {
+          include: {
+            examPhase: true,
+          },
         },
+        section: true,
       },
-      section: true,
-    },
-  });
+    }),
+  ]);
 
   // 1. Filter out pseudo questions and cover page remnants
   const validQuestions = questions.filter(rawQ => !isPseudoQuestion(rawQ.text));
@@ -357,11 +357,20 @@ async function fetchQuestionsFromDB(
   };
 }
 
-// Wrap in unstable_cache for production Next.js runtime scaling
+// Warm-instance RAM LRU + Next.js incremental cache for sub-50ms practice & mock loads
+const globalForExamPacks = globalThis as unknown as {
+  examPackLru?: Map<string, { res: any; expiresAt: number }>;
+};
+const examPackLru =
+  globalForExamPacks.examPackLru ||
+  new Map<string, { res: any; expiresAt: number }>();
+globalForExamPacks.examPackLru = examPackLru;
+const EXAM_PACK_TTL_MS = 30 * 60 * 1000;
+
 const getCachedQuestions = unstable_cache(
   fetchQuestionsFromDB,
-  ['exam-questions-cache'],
-  { revalidate: 3600 } // Cache for 1 hour
+  ["exam-questions-cache-v2"],
+  { revalidate: 3600 }
 );
 
 // This action fetches questions for the exam engine.
@@ -379,15 +388,77 @@ export async function getExamQuestions(
   userId?: string
 ) {
   try {
-    const res = await fetchQuestionsFromDB(targetExam, type, chapterId, subjectId, sectionId, year, shift, count, offset, filter, userId);
+    const isUserSpecificFilter = filter === "unattempted" && Boolean(userId);
+    const packKey = JSON.stringify([
+      targetExam || "",
+      type || "chapter",
+      chapterId || "",
+      subjectId || "",
+      sectionId || "",
+      year ?? "",
+      shift ?? "",
+      count ?? "",
+      offset ?? 0,
+      filter ?? "",
+    ]);
+
+    if (!isUserSpecificFilter) {
+      const memHit = examPackLru.get(packKey);
+      if (memHit && memHit.expiresAt > Date.now()) {
+        return memHit.res;
+      }
+    }
+
+    const res = isUserSpecificFilter
+      ? await fetchQuestionsFromDB(
+          targetExam,
+          type,
+          chapterId,
+          subjectId,
+          sectionId,
+          year,
+          shift,
+          count,
+          offset,
+          filter,
+          userId
+        )
+      : await getCachedQuestions(
+          targetExam,
+          type,
+          chapterId,
+          subjectId,
+          sectionId,
+          year,
+          shift,
+          count,
+          offset,
+          filter,
+          undefined
+        );
 
     if (!res || !res.questions || res.questions.length === 0) {
-      console.log("No questions found in cache/DB.");
       return { questions: [], totalCount: 0 };
     }
 
-    return { questions: res.questions, totalCount: res.totalCount, rawTotalCount: res.rawTotalCount };
+    const payload = {
+      questions: res.questions,
+      totalCount: res.totalCount,
+      rawTotalCount: res.rawTotalCount,
+    };
 
+    if (!isUserSpecificFilter) {
+      if (examPackLru.size >= 50) {
+        const oldest = examPackLru.keys().next().value;
+        if (oldest) examPackLru.delete(oldest);
+      }
+      examPackLru.set(packKey, {
+        res: payload,
+        expiresAt: Date.now() + EXAM_PACK_TTL_MS,
+      });
+    }
+
+    return payload;
   } catch (error) {
     console.error("Exam Fetch Error:", error);
     return { error: "Failed to fetch exam questions.", questions: [], totalCount: 0 };

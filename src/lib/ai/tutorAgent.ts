@@ -363,24 +363,22 @@ export async function runBoundedTutorAgent(params: {
     };
   }
 
-  // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens!) — skipped when user explicitly requested PRACTICE quiz! ──
+  // ── PATH A: Direct PYQ Doubt Shortcut (0 extra planner tokens, 1 exact DB row!) — skipped when user explicitly requested PRACTICE quiz! ──
   if (params.questionId && params.mode !== "PRACTICE") {
     const t0 = Date.now();
     const rag = await searchRelevantPyqs({
       questionId: params.questionId,
       targetExam: resolvedExamName,
       preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
-      limit: 4,
+      limit: 1,
     });
     collectedPyqs = rag.sources;
     agentTrace.push({
       step: 1,
       tool: "search_pyq_archive",
-      label: "Loaded Exact Official PYQ & Siblings",
+      label: "Loaded Official PYQ & Verified Key",
       argsSummary: `questionId=${params.questionId.slice(0, 8)}...`,
-      resultSummary: `${rag.sources.length} verified PYQs (${
-        rag.sources[0]?.chapter || "Topic"
-      })`,
+      resultSummary: `Verified PYQ (${rag.sources[0]?.chapter || "Topic"})`,
       durationMs: Date.now() - t0,
     });
   } else {
@@ -915,14 +913,17 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
       }).language;
       const langCfg = getLanguageConfig(effectiveLanguage);
 
-      const modeGuidance =
-        (params.mode === "EXPLAIN_PYQ" || params.questionId) && params.mode !== "PRACTICE"
-          ? `State the Official Correct Answer first, ${
-              params.studentAnswer
-                ? `diagnose why the student's choice "${params.studentAnswer}" trapped them (or confirm if right), `
-                : ""
-            }answer the student's exact doubt directly, show a ⚡ 30-Second Topper Shortcut, and give a clean step-by-step LaTeX derivation.`
-          : quizSummaryBlock
+      const isDirectPyqDoubt =
+        (params.mode === "EXPLAIN_PYQ" || Boolean(params.questionId)) &&
+        params.mode !== "PRACTICE";
+
+      const modeGuidance = isDirectPyqDoubt
+        ? `Be crisp, punchy, and exam-focused (keep under 220 words so students grasp it in seconds): (1) State the Official Correct Answer${
+            params.studentAnswer
+              ? ` + 1-line diagnosis of why "${params.studentAnswer}" trapped them (or confirm if right)`
+              : ""
+          }, (2) answer the student's specific doubt directly, (3) show a ⚡ 30-Second Topper Shortcut, and (4) give a compact 3-to-4 step LaTeX derivation.`
+        : quizSummaryBlock
           ? `Briefly summarize what the quiz tests (and any telemetry insight if inspected) in 2-4 encouraging lines, and invite the student to solve the interactive PYQ quiz card rendered right below! NEVER reveal the quiz answers upfront.`
           : `Teach clearly: (1) Simple Intuition, (2) Key Formula in $$...$$, (3) 1 Solved Official PYQ Walkthrough with shortcut (unless an interactive quiz widget was already rendered), and (4) end with a crisp 1-line mini mental-math check question in ${effectiveLanguage} so the student actively verifies understanding.`;
 
@@ -991,8 +992,8 @@ ${effectiveUserPrompt}`;
     systemInstruction,
     prompt: synthesisPrompt,
     history: params.historyTurns,
-    temperature: 0.25,
-    maxOutputTokens: 1600,
+    temperature: 0.2,
+    maxOutputTokens: isDirectPyqDoubt ? 950 : 1350,
     enableThinking: false,
   });
 

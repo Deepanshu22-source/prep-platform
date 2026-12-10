@@ -256,12 +256,14 @@ export function useBilingualPaper(params: {
 
     void ensureQuestionLoaded(activeQ, paperLang, false);
 
-    // Prefetch next question (`currentIndex + 1`) silently after 300ms
-    const nextQ = questions[currentIndex + 1];
-    if (nextQ) {
+    // Prefetch next 2 questions (`currentIndex + 1` and `currentIndex + 2`) silently after 180ms for 0ms Next-button transitions
+    const nextQ1 = questions[currentIndex + 1];
+    const nextQ2 = questions[currentIndex + 2];
+    if (nextQ1 || nextQ2) {
       const timer = setTimeout(() => {
-        void ensureQuestionLoaded(nextQ, paperLang, true);
-      }, 300);
+        if (nextQ1) void ensureQuestionLoaded(nextQ1, paperLang, true);
+        if (nextQ2) void ensureQuestionLoaded(nextQ2, paperLang, true);
+      }, 180);
       return () => clearTimeout(timer);
     }
   }, [paperLang, currentIndex, questions, ensureQuestionLoaded]);
