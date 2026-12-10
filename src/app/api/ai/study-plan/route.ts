@@ -78,8 +78,8 @@ export async function GET(req: Request) {
     const [subjects, existingUser, latestCircular] = await Promise.all([
       !hasFreshMeta && phase
         ? prisma.subject.findMany({
-            where: { examPhaseId: phase.id },
-            select: { name: true, _count: { select: { questions: true } } },
+            where: { examPhaseId: phase.id, questions: { some: {} } },
+            select: { name: true },
           })
         : Promise.resolve([]),
       prisma.user.findUnique({
@@ -107,9 +107,7 @@ export async function GET(req: Request) {
       examSubjects = cachedMeta.examSubjects;
       latestNoticeTitle = cachedMeta.latestNoticeTitle;
     } else {
-      examSubjects = subjects
-        .filter((s) => s._count.questions > 0)
-        .map((s) => s.name);
+      examSubjects = subjects.map((s) => s.name);
       latestNoticeTitle = latestCircular?.title || null;
       studyPlanExamMetaCache.set(metaKey, {
         examSubjects,

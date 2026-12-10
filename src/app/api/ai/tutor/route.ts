@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { ModelTurnMessage } from "@/lib/ai/modelGateway";
@@ -193,6 +194,7 @@ export async function POST(req: Request) {
         ? body.imageDataUrl.trim()
         : undefined;
     const guestId = body.guestId ? String(body.guestId).trim() : undefined;
+    const wantsStream = body.stream === true && !imageDataUrl;
 
     let learnerProfile: TutorLearnerProfile | undefined;
     if (body.learnerProfile && typeof body.learnerProfile === "object") {
@@ -290,6 +292,179 @@ export async function POST(req: Request) {
       } else {
         activeConvId = null;
       }
+    }
+
+    // Fast Streaming Path (`stream: true`): emits first token in ~0.7s and delivers `done` before DB write completes
+    if (wantsStream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const sendLine = (obj: Record<string, unknown>) => {
+            controller.enqueue(encoder.encode(`${JSON.stringify(obj)}\n`));
+          };
+
+          try {
+            const agentRes = await runBoundedTutorAgent({
+              rawMessage,
+              mode,
+              language,
+              targetExam,
+              actorUserId: actor.userId,
+              dbUserId,
+              questionId,
+              studentAnswer,
+              imageDataUrl: undefined,
+              learnerProfile,
+              historyTurns,
+              onStreamDelta: (delta) => {
+                sendLine({ type: "delta", text: delta });
+              },
+            });
+
+            const compactSources = agentRes.sources.map((s) => ({
+              id: s.id,
+              exam: s.exam,
+              year: s.year,
+              shift: s.shift,
+              subject: s.subject,
+              chapterId: s.chapterId,
+              chapter: s.chapter,
+              difficulty: s.difficulty,
+              text: s.text.slice(0, 260),
+              correctAnswer: s.correctAnswer,
+            }));
+
+            const isNewConv = !activeConvId;
+            const finalConvId = activeConvId || crypto.randomUUID();
+            const finalAssistantMsgId = crypto.randomUUID();
+            const updatedQuota = {
+              ...quota,
+              usedToday: quota.usedToday + 1,
+              remaining: Math.max(0, quota.remaining - 1),
+            };
+
+            // Deliver final payload to client immediately (0ms wait on DB persistence!)
+            sendLine({
+              type: "done",
+              success: true,
+              conversationId: finalConvId,
+              messageId: finalAssistantMsgId,
+              userPrompt: agentRes.userPrompt,
+              answer: agentRes.answer,
+              sources: compactSources,
+              agentTrace: agentRes.agentTrace,
+              widgets: agentRes.widgets,
+              contextSufficient: agentRes.contextSufficient,
+              resolvedExamName: agentRes.resolvedExamName,
+              quota: updatedQuota,
+            });
+
+            const titleBase =
+              questionId && agentRes.sources[0]
+                ? `${agentRes.sources[0].chapter} (${agentRes.sources[0].year} PYQ)`
+                : agentRes.userPrompt.replace(/\s+/g, " ").slice(0, 60);
+
+            if (isNewConv) {
+              await Promise.all([
+                prisma.aiConversation.create({
+                  data: {
+                    id: finalConvId,
+                    userId: dbUserId,
+                    targetExam: agentRes.resolvedExamName,
+                    mode,
+                    language,
+                    title: titleBase || "AI Agent Session",
+                    messages: {
+                      create: [
+                        {
+                          role: "user",
+                          content: agentRes.userPrompt,
+                          contextSufficient: agentRes.contextSufficient,
+                        },
+                        {
+                          id: finalAssistantMsgId,
+                          role: "assistant",
+                          content: agentRes.answer,
+                          sources: {
+                            pyqs: compactSources,
+                            agentTrace: agentRes.agentTrace,
+                            widgets: agentRes.widgets,
+                          } as any,
+                          contextSufficient: agentRes.contextSufficient,
+                        },
+                      ],
+                    },
+                  },
+                }),
+                recordAiUsage({
+                  userId: actor.userId,
+                  endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
+                  model: agentRes.modelUsed,
+                  inputTokens: agentRes.inputTokens,
+                  outputTokens: agentRes.outputTokens,
+                  latencyMs: agentRes.latencyMs,
+                  status: "SUCCESS",
+                }),
+              ]);
+            } else {
+              await Promise.all([
+                prisma.aiConversation.update({
+                  where: { id: finalConvId },
+                  data: { mode, language, updatedAt: new Date() },
+                }),
+                prisma.aiMessage.create({
+                  data: {
+                    conversationId: finalConvId,
+                    role: "user",
+                    content: agentRes.userPrompt,
+                    contextSufficient: agentRes.contextSufficient,
+                  },
+                }),
+                prisma.aiMessage.create({
+                  data: {
+                    id: finalAssistantMsgId,
+                    conversationId: finalConvId,
+                    role: "assistant",
+                    content: agentRes.answer,
+                    sources: {
+                      pyqs: compactSources,
+                      agentTrace: agentRes.agentTrace,
+                      widgets: agentRes.widgets,
+                    } as any,
+                    contextSufficient: agentRes.contextSufficient,
+                  },
+                }),
+                recordAiUsage({
+                  userId: actor.userId,
+                  endpoint: mode === "EXPLAIN_PYQ" ? "EXPLAIN_PYQ" : "TUTOR",
+                  model: agentRes.modelUsed,
+                  inputTokens: agentRes.inputTokens,
+                  outputTokens: agentRes.outputTokens,
+                  latencyMs: agentRes.latencyMs,
+                  status: "SUCCESS",
+                }),
+              ]);
+            }
+          } catch (streamErr: any) {
+            sendLine({
+              type: "error",
+              error:
+                streamErr?.message ||
+                "AI Agent encountered a temporary issue. Please try again.",
+            });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
     }
 
     // Run Bounded Multi-Tool Agent (Stage 1: Lite Planner + Parallel Tools + Self-Correction -> Stage 3: Flash Synthesis)

@@ -128,6 +128,7 @@ export default function InlineAskTutorSheet({
           : "Explain this PYQ step-by-step with a 30s shortcut.");
 
       const tempUserId = `u-${Date.now()}`;
+      const streamAssistantId = `a-stream-${Date.now()}`;
       setThreads((prev) => ({
         ...prev,
         [keySnapshot]: [
@@ -161,31 +162,121 @@ export default function InlineAskTutorSheet({
               teachingStyle: opts.teachingStyle || "AUTO",
             },
             guestId,
+            stream: true,
           }),
         });
 
-        const data = await res.json();
-        if (!res.ok || !data?.success || !data.answer) {
-          throw new Error(
-            data?.error || "Unable to get AI Tutor response right now."
-          );
-        }
+        const contentType = res.headers.get("content-type") || "";
+        if (
+          res.ok &&
+          res.body &&
+          contentType.includes("application/x-ndjson")
+        ) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let streamedText = "";
+          let receivedDone = false;
 
-        if (data.conversationId) {
-          setConvIds((prev) => ({
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+              const evt = JSON.parse(trimmed);
+              if (evt.type === "delta" && typeof evt.text === "string") {
+                streamedText += evt.text;
+                const snapshotText = streamedText;
+                setThreads((prev) => {
+                  const list = prev[keySnapshot] || [];
+                  const hasMsg = list.some((m) => m.id === streamAssistantId);
+                  return {
+                    ...prev,
+                    [keySnapshot]: hasMsg
+                      ? list.map((m) =>
+                          m.id === streamAssistantId
+                            ? { ...m, content: snapshotText }
+                            : m
+                        )
+                      : [
+                          ...list,
+                          {
+                            id: streamAssistantId,
+                            role: "assistant",
+                            content: snapshotText,
+                          },
+                        ],
+                  };
+                });
+              } else if (evt.type === "done") {
+                receivedDone = true;
+                if (evt.conversationId) {
+                  setConvIds((prev) => ({
+                    ...prev,
+                    [keySnapshot]: evt.conversationId,
+                  }));
+                }
+                const finalId = evt.messageId || streamAssistantId;
+                const finalAnswer = evt.answer || streamedText;
+                setThreads((prev) => {
+                  const list = prev[keySnapshot] || [];
+                  const hasMsg = list.some((m) => m.id === streamAssistantId);
+                  return {
+                    ...prev,
+                    [keySnapshot]: hasMsg
+                      ? list.map((m) =>
+                          m.id === streamAssistantId
+                            ? { ...m, id: finalId, content: finalAnswer }
+                            : m
+                        )
+                      : [
+                          ...list,
+                          {
+                            id: finalId,
+                            role: "assistant",
+                            content: finalAnswer,
+                          },
+                        ],
+                  };
+                });
+              } else if (evt.type === "error") {
+                throw new Error(evt.error || "Streaming interrupted.");
+              }
+            }
+          }
+
+          if (!receivedDone && !streamedText.trim()) {
+            throw new Error("Unable to get AI Tutor response right now.");
+          }
+        } else {
+          const data = await res.json();
+          if (!res.ok || !data?.success || !data.answer) {
+            throw new Error(
+              data?.error || "Unable to get AI Tutor response right now."
+            );
+          }
+
+          if (data.conversationId) {
+            setConvIds((prev) => ({
+              ...prev,
+              [keySnapshot]: data.conversationId,
+            }));
+          }
+
+          const assistantId = data.messageId || `a-${Date.now()}`;
+          setThreads((prev) => ({
             ...prev,
-            [keySnapshot]: data.conversationId,
+            [keySnapshot]: [
+              ...(prev[keySnapshot] || []),
+              { id: assistantId, role: "assistant", content: data.answer },
+            ],
           }));
         }
-
-        const assistantId = data.messageId || `a-${Date.now()}`;
-        setThreads((prev) => ({
-          ...prev,
-          [keySnapshot]: [
-            ...(prev[keySnapshot] || []),
-            { id: assistantId, role: "assistant", content: data.answer },
-          ],
-        }));
       } catch (err: any) {
         setErrorMsg(
           err?.message || "Could not reach AI Tutor. Please try again."
@@ -193,7 +284,7 @@ export default function InlineAskTutorSheet({
         setThreads((prev) => ({
           ...prev,
           [keySnapshot]: (prev[keySnapshot] || []).filter(
-            (m) => m.id !== tempUserId
+            (m) => m.id !== tempUserId && m.id !== streamAssistantId
           ),
         }));
       } finally {
@@ -357,7 +448,7 @@ export default function InlineAskTutorSheet({
             </div>
           ))}
 
-          {sending && (
+          {sending && messages[messages.length - 1]?.role !== "assistant" && (
             <div className="p-3.5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/20 flex items-center gap-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-500 shrink-0" />
               <span>

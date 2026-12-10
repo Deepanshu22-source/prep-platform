@@ -808,6 +808,7 @@ function TutorWorkspaceInner() {
         : "");
 
     const tempUserId = `temp-user-${Date.now()}`;
+    const streamPlaceholderId = `stream-assistant-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
       {
@@ -829,6 +830,8 @@ function TutorWorkspaceInner() {
         teachingStyle: opts.teachingStyle || "AUTO",
       };
 
+      const useStreaming = !effectiveImage;
+
       const res = await fetch("/api/ai/tutor", {
         method: "POST",
         headers: {
@@ -846,17 +849,89 @@ function TutorWorkspaceInner() {
           imageDataUrl: effectiveImage,
           learnerProfile: learnerProfilePayload,
           guestId: activeUserId,
+          stream: useStreaming,
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setErrorMsg(data.error || "Unable to get response from AI Tutor.");
-        if (data.quota) setQuota(data.quota);
+      let data: any = null;
+      const contentType = res.headers.get("content-type") || "";
+
+      if (
+        res.ok &&
+        useStreaming &&
+        res.body &&
+        contentType.includes("application/x-ndjson")
+      ) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let streamedText = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const evt = JSON.parse(trimmed);
+            if (evt.type === "delta" && typeof evt.text === "string") {
+              streamedText += evt.text;
+              const snap = streamedText;
+              setMessages((prev) => {
+                const exists = prev.some((m) => m.id === streamPlaceholderId);
+                return exists
+                  ? prev.map((m) =>
+                      m.id === streamPlaceholderId ? { ...m, content: snap } : m
+                    )
+                  : [
+                      ...prev,
+                      {
+                        id: streamPlaceholderId,
+                        role: "assistant",
+                        content: snap,
+                        sources: [],
+                        agentTrace: [],
+                        widgets: [],
+                        contextSufficient: true,
+                        feedback: null,
+                      },
+                    ];
+              });
+            } else if (evt.type === "done") {
+              data = evt;
+            } else if (evt.type === "error") {
+              data = { success: false, error: evt.error };
+            }
+          }
+        }
+        if (!data && streamedText.trim()) {
+          data = {
+            success: true,
+            answer: streamedText,
+            sources: [],
+            agentTrace: [],
+            widgets: [],
+          };
+        }
+      } else {
+        data = await res.json();
+      }
+
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || "Unable to get response from AI Tutor.");
+        if (data?.quota) setQuota(data.quota);
         if (effectiveImage && !opts.imageDataUrl) {
           setAttachedRoughImage(effectiveImage);
         }
-        setMessages((prev) => prev.filter((m) => m.id !== tempUserId));
+        setMessages((prev) =>
+          prev.filter(
+            (m) => m.id !== tempUserId && m.id !== streamPlaceholderId
+          )
+        );
         return;
       }
 
@@ -932,24 +1007,27 @@ function TutorWorkspaceInner() {
       }
 
       setMessages((prev) => {
-        const updated = prev.map((m) =>
-          m.id === tempUserId && data.userPrompt
-            ? { ...m, content: data.userPrompt }
-            : m
-        );
-        return [
-          ...updated,
-          {
-            id: assistantMsgId,
-            role: "assistant",
-            content: data.answer,
-            sources: Array.isArray(data.sources) ? data.sources : [],
-            agentTrace: Array.isArray(data.agentTrace) ? data.agentTrace : [],
-            widgets: displayWidgets,
-            contextSufficient: data.contextSufficient !== false,
-            feedback: null,
-          },
-        ];
+        const finalAssistantItem: ChatMessageItem = {
+          id: assistantMsgId,
+          role: "assistant",
+          content: data.answer,
+          sources: Array.isArray(data.sources) ? data.sources : [],
+          agentTrace: Array.isArray(data.agentTrace) ? data.agentTrace : [],
+          widgets: displayWidgets,
+          contextSufficient: data.contextSufficient !== false,
+          feedback: null,
+        };
+        const hadStreamMsg = prev.some((m) => m.id === streamPlaceholderId);
+        const updated = prev.map((m) => {
+          if (m.id === tempUserId && data.userPrompt) {
+            return { ...m, content: data.userPrompt };
+          }
+          if (m.id === streamPlaceholderId) {
+            return finalAssistantItem;
+          }
+          return m;
+        });
+        return hadStreamMsg ? updated : [...updated, finalAssistantItem];
       });
 
       // Every Voice Turn (or Live Loop turn) automatically speaks the answer in the detected language!
@@ -977,7 +1055,9 @@ function TutorWorkspaceInner() {
       if (effectiveImage && !opts.imageDataUrl) {
         setAttachedRoughImage(effectiveImage);
       }
-      setMessages((prev) => prev.filter((m) => m.id !== tempUserId));
+      setMessages((prev) =>
+        prev.filter((m) => m.id !== tempUserId && m.id !== streamPlaceholderId)
+      );
     } finally {
       setSending(false);
     }
@@ -2351,7 +2431,7 @@ function TutorWorkspaceInner() {
                 );
               })}
 
-              {sending && (
+              {sending && messages[messages.length - 1]?.role !== "assistant" && (
                 <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
                   <span>Retrieving {targetExam} PYQs &amp; solving...</span>

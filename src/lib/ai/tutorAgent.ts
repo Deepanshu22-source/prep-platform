@@ -2,7 +2,11 @@ import { GoogleGenAI, Type, type FunctionDeclaration } from "@google/genai";
 import { BookmarkTag } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveExamPhaseRecord } from "./examResolver";
-import { callModelText, ModelTurnMessage } from "./modelGateway";
+import {
+  callModelText,
+  callModelTextStream,
+  ModelTurnMessage,
+} from "./modelGateway";
 import {
   buildLanguageRule,
   detectTargetLanguageFromUtterance,
@@ -204,6 +208,7 @@ export async function runBoundedTutorAgent(params: {
   imageDataUrl?: string;
   learnerProfile?: TutorLearnerProfile;
   historyTurns: ModelTurnMessage[];
+  onStreamDelta?: (delta: string) => void;
 }): Promise<BoundedAgentResult> {
   const overallStart = Date.now();
   const apiKey = process.env.GEMINI_API_KEY;
@@ -987,15 +992,19 @@ STUDENT TARGET EXAM: ${resolvedExamName}
 STUDENT MESSAGE:
 ${effectiveUserPrompt}`;
 
-  const synthesis = await callModelText({
-    tier: "standard",
+  const synthesisOpts = {
+    tier: "standard" as const,
     systemInstruction,
     prompt: synthesisPrompt,
     history: params.historyTurns,
     temperature: 0.2,
     maxOutputTokens: isDirectPyqDoubt ? 950 : 1350,
     enableThinking: false,
-  });
+  };
+
+  const synthesis = params.onStreamDelta
+    ? await callModelTextStream(synthesisOpts, params.onStreamDelta)
+    : await callModelText(synthesisOpts);
 
   totalInputTokens += synthesis.inputTokens;
   totalOutputTokens += synthesis.outputTokens;

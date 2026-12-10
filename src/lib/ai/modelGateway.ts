@@ -142,6 +142,94 @@ export async function callModelText(
   throw lastError || new Error("All models in fallback chain failed.");
 }
 
+export async function callModelTextStream(
+  opts: ModelCallOptions,
+  onDelta: (chunkText: string) => void
+): Promise<ModelTextResult> {
+  const ai = getProviderClient();
+  const chain = MODEL_CHAINS[opts.tier || "standard"];
+  const startedAt = Date.now();
+
+  const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+  if (opts.history && opts.history.length > 0) {
+    for (const turn of opts.history.slice(-10)) {
+      if (!turn.text?.trim()) continue;
+      contents.push({
+        role: turn.role,
+        parts: [{ text: turn.text }],
+      });
+    }
+  }
+  contents.push({
+    role: "user",
+    parts: [{ text: opts.prompt }],
+  });
+
+  let lastError: unknown = null;
+
+  for (const modelName of chain) {
+    let accumulated = "";
+    try {
+      const stream = await ai.models.generateContentStream({
+        model: modelName,
+        contents,
+        config: {
+          systemInstruction: opts.systemInstruction || undefined,
+          temperature: opts.temperature ?? 0.2,
+          maxOutputTokens: opts.maxOutputTokens ?? 2048,
+          ...(opts.enableThinking && !modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 128 } }
+            : !modelName.includes("lite")
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {}),
+        },
+      });
+
+      let lastUsage: any = {};
+      for await (const chunk of stream) {
+        const piece = chunk.text || "";
+        if (piece) {
+          accumulated += piece;
+          onDelta(piece);
+        }
+        if ((chunk as any).usageMetadata) {
+          lastUsage = (chunk as any).usageMetadata;
+        }
+      }
+
+      const rawText = accumulated.trim();
+      if (!rawText) {
+        throw new Error(`Empty stream returned by ${modelName}`);
+      }
+
+      return {
+        text: sanitizeMathMarkdown(rawText),
+        modelUsed: modelName,
+        inputTokens: Number(lastUsage.promptTokenCount || 0),
+        outputTokens: Number(lastUsage.candidatesTokenCount || 0),
+        latencyMs: Date.now() - startedAt,
+      };
+    } catch (err: any) {
+      lastError = err;
+      console.warn(
+        `[ModelGateway Stream] Model ${modelName} failed:`,
+        err?.message || err
+      );
+      if (accumulated.trim().length > 40) {
+        return {
+          text: sanitizeMathMarkdown(accumulated.trim()),
+          modelUsed: modelName,
+          inputTokens: 0,
+          outputTokens: 0,
+          latencyMs: Date.now() - startedAt,
+        };
+      }
+    }
+  }
+
+  throw lastError || new Error("All streaming models in fallback chain failed.");
+}
+
 /**
  * Repairs unescaped LaTeX backslashes (`\%`, `\frac`, `\text`, `\mathrm`, `\sqrt`, `\times`, `\neq`, etc.)
  * and raw control characters inside LLM JSON string literals before calling `JSON.parse`.
