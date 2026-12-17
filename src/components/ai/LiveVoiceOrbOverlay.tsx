@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Mic, MicOff, X, Globe, Volume2 } from "lucide-react";
+import { GoogleGenAI, Type } from "@google/genai";
+import { Mic, MicOff, X, Globe, Volume2, Zap } from "lucide-react";
 import {
   INDIC_LANGUAGES,
   detectTargetLanguageFromUtterance,
@@ -27,11 +28,14 @@ export type LiveVoiceDomain =
   | "CITIZEN_NOTICE";
 
 type CallPhase =
+  | "connecting"
   | "listening"
   | "thinking"
   | "speaking"
   | "paused"
   | "standby";
+
+type VoiceEngineMode = "gemini_live" | "sarvam_turn";
 
 export interface LiveVoiceOrbOverlayProps {
   isOpen: boolean;
@@ -57,12 +61,76 @@ interface VoiceTurnRecord {
   text: string;
 }
 
+function downsampleToInt16Pcm(
+  input: Float32Array,
+  inputRate: number,
+  targetRate = 16000
+): Int16Array {
+  if (inputRate === targetRate) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+  const ratio = inputRate / targetRate;
+  const newLength = Math.max(1, Math.round(input.length / ratio));
+  const out = new Int16Array(newLength);
+  let offsetResult = 0;
+  let offsetBuffer = 0;
+  while (offsetResult < out.length) {
+    const nextOffsetBuffer = Math.min(
+      input.length,
+      Math.round((offsetResult + 1) * ratio)
+    );
+    let accum = 0;
+    let count = 0;
+    for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+      accum += input[i];
+      count++;
+    }
+    const sample = count > 0 ? accum / count : input[offsetBuffer] || 0;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    out[offsetResult] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+    offsetResult++;
+    offsetBuffer = nextOffsetBuffer;
+  }
+  return out;
+}
+
+function int16ToBase64(pcm16: Int16Array): string {
+  const bytes = new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToFloat32Pcm(b64: string): Float32Array {
+  const binary = atob(b64);
+  const byteLen = binary.length - (binary.length % 2);
+  const bytes = new Uint8Array(byteLen);
+  for (let i = 0; i < byteLen; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const view = new DataView(bytes.buffer);
+  const sampleCount = byteLen / 2;
+  const float32 = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i++) {
+    float32[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return float32;
+}
+
 /**
- * Full-Screen ChatGPT Voice / Gemini Live Orb Mode:
- * - Zero text walls on screen while talking — pure conversational voice call!
- * - Animated reactive orb (Listening -> Thinking -> Speaking).
- * - Tap orb OR speak loudly (echo-cancelled barge-in) to interrupt AI speech immediately.
- * - Auto-rests after 6s of complete silence so open tabs never waste API credits.
+ * Full-Screen 1-on-1 Real-Time Voice Call Mode:
+ * - Primary (`gemini_live`): True bidirectional `<500ms` WebSocket audio via `gemini-4-live`
+ *   using secure ephemeral tokens, 16kHz PCM mic stream, 24kHz PCM gapless playback,
+ *   instant native barge-in interruption, and live PostgreSQL PYQ/Exam tool calls!
+ * - Automatic Fallback (`sarvam_turn`): Turn-based Sarvam Bulbul v3 HD + Web Speech cascade.
  */
 export default function LiveVoiceOrbOverlay({
   isOpen,
@@ -81,18 +149,34 @@ export default function LiveVoiceOrbOverlay({
   const [language, setLanguage] = useState<TutorLanguage>(
     propLanguage || "English"
   );
+  const [engineMode, setEngineMode] = useState<VoiceEngineMode>("gemini_live");
   const [phase, setPhase] = useState<CallPhase>("standby");
   const [muted, setMuted] = useState(false);
   const [levels, setLevels] = useState<number[]>([0.25, 0.4, 0.6, 0.4, 0.25]);
   const [speechProvider, setSpeechProvider] =
     useState<SpeechProviderType | null>(null);
+  const [liveCaption, setLiveCaption] = useState<string>("");
   const [hintError, setHintError] = useState<string | null>(null);
 
   const langRef = useRef<TutorLanguage>(language);
+  const engineModeRef = useRef<VoiceEngineMode>("gemini_live");
   const mutedRef = useRef(false);
   const isOpenRef = useRef(isOpen);
   const historyRef = useRef<VoiceTurnRecord[]>([]);
 
+  // Gemini 4 Live WebSocket & PCM Audio Refs
+  const liveSessionRef = useRef<any>(null);
+  const liveMicStreamRef = useRef<MediaStream | null>(null);
+  const liveMicCtxRef = useRef<AudioContext | null>(null);
+  const liveProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const livePlayCtxRef = useRef<AudioContext | null>(null);
+  const scheduledSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const nextPlayTimeRef = useRef<number>(0);
+  const liveInputTranscriptRef = useRef<string>("");
+  const liveOutputTranscriptRef = useRef<string>("");
+  const idleSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Turn-based Sarvam Fallback Refs
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -117,6 +201,63 @@ export default function LiveVoiceOrbOverlay({
       langRef.current = saved;
     }
   }, [propLanguage, isOpen]);
+
+  const clearQueuedLiveAudio = useCallback(() => {
+    for (const src of scheduledSourcesRef.current) {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {}
+    }
+    scheduledSourcesRef.current.clear();
+    if (livePlayCtxRef.current) {
+      nextPlayTimeRef.current = livePlayCtxRef.current.currentTime;
+    } else {
+      nextPlayTimeRef.current = 0;
+    }
+  }, []);
+
+  const shutdownLiveWebSocket = useCallback(() => {
+    if (idleSafetyTimerRef.current) {
+      clearTimeout(idleSafetyTimerRef.current);
+      idleSafetyTimerRef.current = null;
+    }
+    clearQueuedLiveAudio();
+    if (liveProcessorRef.current) {
+      try {
+        liveProcessorRef.current.disconnect();
+        liveProcessorRef.current.onaudioprocess = null;
+      } catch {}
+      liveProcessorRef.current = null;
+    }
+    if (liveMicCtxRef.current) {
+      try {
+        liveMicCtxRef.current.close();
+      } catch {}
+      liveMicCtxRef.current = null;
+    }
+    if (liveMicStreamRef.current) {
+      for (const t of liveMicStreamRef.current.getTracks()) {
+        try {
+          t.stop();
+        } catch {}
+      }
+      liveMicStreamRef.current = null;
+    }
+    if (livePlayCtxRef.current) {
+      try {
+        livePlayCtxRef.current.close();
+      } catch {}
+      livePlayCtxRef.current = null;
+    }
+    if (liveSessionRef.current) {
+      const sess = liveSessionRef.current;
+      liveSessionRef.current = null;
+      try {
+        sess.close();
+      } catch {}
+    }
+  }, [clearQueuedLiveAudio]);
 
   const stopBargeInMonitor = useCallback(() => {
     if (bargeTimerRef.current) {
@@ -168,13 +309,15 @@ export default function LiveVoiceOrbOverlay({
 
   const shutdownAll = useCallback(() => {
     cancelCaptureRef.current = true;
+    shutdownLiveWebSocket();
     stopActiveSpeech();
     stopBargeInMonitor();
     stopCaptureHardware();
     setSpeechProvider(null);
-  }, [stopBargeInMonitor, stopCaptureHardware]);
+    setLiveCaption("");
+  }, [shutdownLiveWebSocket, stopBargeInMonitor, stopCaptureHardware]);
 
-  // Acoustic echo-cancelled barge-in monitor while AI is speaking
+  // ── FALLBACK ENGINE: Turn-Based Sarvam HD + Web Speech Cascade ──
   const startBargeInMonitor = useCallback(
     async (onUserInterrupted: () => void) => {
       if (mutedRef.current || !isOpenRef.current) return;
@@ -212,7 +355,6 @@ export default function LiveVoiceOrbOverlay({
             sq += v * v;
           }
           const rms = Math.sqrt(sq / buf.length);
-          // Require ~400ms of clear near-field human voice above echo-cancelled floor
           if (rms > 0.085) {
             loudFrames += 1;
             if (loudFrames >= 5) {
@@ -223,15 +365,14 @@ export default function LiveVoiceOrbOverlay({
             loudFrames = Math.max(0, loudFrames - 1);
           }
         }, 80);
-      } catch {
-        // Tap-to-interrupt on orb always works even if simultaneous mic is restricted
-      }
+      } catch {}
     },
     [stopBargeInMonitor]
   );
 
-  const startListeningTurn = useCallback(async () => {
+  const startSarvamListeningTurn = useCallback(async () => {
     if (!isOpenRef.current || mutedRef.current) return;
+    shutdownLiveWebSocket();
     stopActiveSpeech();
     stopBargeInMonitor();
     stopCaptureHardware();
@@ -310,7 +451,6 @@ export default function LiveVoiceOrbOverlay({
               ? localStorage.getItem("pp_guest_uid")
               : null);
 
-          // Step 1: Fast STT
           const fd = new FormData();
           fd.append(
             "audio",
@@ -337,6 +477,7 @@ export default function LiveVoiceOrbOverlay({
           }
 
           const userSpeech = String(sttData.transcript).trim();
+          setLiveCaption(userSpeech);
           const detectedLang = sttData.detectedLanguage
             ? normalizeTutorLanguage(sttData.detectedLanguage)
             : detectTargetLanguageFromUtterance({
@@ -351,7 +492,6 @@ export default function LiveVoiceOrbOverlay({
             onLanguageChange?.(detectedLang);
           }
 
-          // Step 2: Fast Grounded Spoken-Only Reply (2-3 crisp sentences, ZERO essay wall!)
           const turnRes = await fetch("/api/ai/voice-turn", {
             method: "POST",
             headers: {
@@ -390,6 +530,7 @@ export default function LiveVoiceOrbOverlay({
           }
 
           const spokenReply = String(turnData.replyMarkdown).trim();
+          setLiveCaption(spokenReply);
           historyRef.current = [
             ...historyRef.current.slice(-8),
             { role: "user", text: userSpeech },
@@ -402,7 +543,6 @@ export default function LiveVoiceOrbOverlay({
             language: replyLang,
           });
 
-          // Step 3: Speak aloud with Sarvam Bulbul v3 HD + Acoustic Barge-In Active!
           setPhase("speaking");
           let interrupted = false;
 
@@ -410,7 +550,7 @@ export default function LiveVoiceOrbOverlay({
             interrupted = true;
             stopActiveSpeech();
             setSpeechProvider(null);
-            startListeningTurn();
+            startSarvamListeningTurn();
           });
 
           await speakVernacularText({
@@ -424,7 +564,7 @@ export default function LiveVoiceOrbOverlay({
               if (!interrupted && isOpenRef.current && !mutedRef.current) {
                 setTimeout(() => {
                   if (isOpenRef.current && !mutedRef.current) {
-                    startListeningTurn();
+                    startSarvamListeningTurn();
                   }
                 }, 220);
               }
@@ -441,7 +581,6 @@ export default function LiveVoiceOrbOverlay({
       setPhase("listening");
       recorder.start();
 
-      // Web Audio VAD: 1.1s end-of-speech auto-send + 6.0s silent auto-standby
       try {
         const AudioCtx =
           window.AudioContext || (window as any).webkitAudioContext;
@@ -514,12 +653,402 @@ export default function LiveVoiceOrbOverlay({
     onLanguageChange,
     onTurnCompleted,
     questionId,
+    shutdownLiveWebSocket,
     startBargeInMonitor,
     stopBargeInMonitor,
     stopCaptureHardware,
     targetExam,
     title,
   ]);
+
+  // ── PRIMARY ENGINE: True 1-on-1 Gemini 4 Live Bidirectional WebSocket ──
+  const startGeminiLiveSession = useCallback(async () => {
+    if (!isOpenRef.current || mutedRef.current) return;
+    shutdownAll();
+    setHintError(null);
+    setPhase("connecting");
+
+    const AudioCtx =
+      typeof window !== "undefined"
+        ? window.AudioContext || (window as any).webkitAudioContext
+        : null;
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      !AudioCtx
+    ) {
+      engineModeRef.current = "sarvam_turn";
+      setEngineMode("sarvam_turn");
+      startSarvamListeningTurn();
+      return;
+    }
+
+    const resetIdleSafetyTimer = () => {
+      if (idleSafetyTimerRef.current) clearTimeout(idleSafetyTimerRef.current);
+      idleSafetyTimerRef.current = setTimeout(() => {
+        if (isOpenRef.current) {
+          shutdownLiveWebSocket();
+          setPhase("standby");
+          setHintError("Session paused after 90s silence — tap orb to continue.");
+        }
+      }, 90_000);
+    };
+
+    try {
+      const resolvedGuest =
+        guestId ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("pp_guest_uid")
+          : null);
+
+      // 1. Request microphone & ephemeral token concurrently for ultra-fast call connect
+      const [micStream, tokenHttpRes] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        }),
+        fetch("/api/ai/live-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(resolvedGuest ? { "x-guest-uid": resolvedGuest } : {}),
+          },
+          body: JSON.stringify({
+            domain,
+            targetExam,
+            questionId,
+            contextData,
+            language: langRef.current,
+            guestId: resolvedGuest,
+          }),
+        }),
+      ]);
+
+      if (!isOpenRef.current || mutedRef.current) {
+        micStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      const tokenJson = await tokenHttpRes.json().catch(() => null);
+      if (!tokenHttpRes.ok || !tokenJson?.success || !tokenJson.ephemeralToken) {
+        micStream.getTracks().forEach((t) => t.stop());
+        if (tokenHttpRes.status === 429) {
+          setHintError(tokenJson?.error || "Daily AI limit reached.");
+          setPhase("standby");
+          return;
+        }
+        // Seamless auto-failover to Sarvam HD turn mode
+        engineModeRef.current = "sarvam_turn";
+        setEngineMode("sarvam_turn");
+        startSarvamListeningTurn();
+        return;
+      }
+
+      liveMicStreamRef.current = micStream;
+      const playCtx = new AudioCtx({ sampleRate: 24000 });
+      livePlayCtxRef.current = playCtx;
+      nextPlayTimeRef.current = playCtx.currentTime;
+      if (playCtx.state === "suspended") {
+        await playCtx.resume().catch(() => {});
+      }
+
+      const enqueuePcm24k = (b64Data: string) => {
+        if (!livePlayCtxRef.current || !isOpenRef.current || mutedRef.current) {
+          return;
+        }
+        const ctx = livePlayCtxRef.current;
+        const floatSamples = base64ToFloat32Pcm(b64Data);
+        if (floatSamples.length === 0) return;
+
+        const audioBuf = ctx.createBuffer(1, floatSamples.length, 24000);
+        audioBuf.getChannelData(0).set(floatSamples);
+
+        const srcNode = ctx.createBufferSource();
+        srcNode.buffer = audioBuf;
+        srcNode.connect(ctx.destination);
+
+        const startAt = Math.max(ctx.currentTime + 0.015, nextPlayTimeRef.current);
+        nextPlayTimeRef.current = startAt + audioBuf.duration;
+        scheduledSourcesRef.current.add(srcNode);
+        setPhase("speaking");
+
+        srcNode.onended = () => {
+          scheduledSourcesRef.current.delete(srcNode);
+          if (
+            scheduledSourcesRef.current.size === 0 &&
+            isOpenRef.current &&
+            !mutedRef.current &&
+            liveSessionRef.current
+          ) {
+            setPhase("listening");
+          }
+        };
+        srcNode.start(startAt);
+      };
+
+      const clientAi = new GoogleGenAI({
+        apiKey: tokenJson.ephemeralToken,
+        httpOptions: { apiVersion: "v1alpha" },
+      });
+
+      liveInputTranscriptRef.current = "";
+      liveOutputTranscriptRef.current = "";
+
+      const session = await clientAi.live.connect({
+        model: tokenJson.model || "gemini-4-live",
+        config: {
+          responseModalities: ["AUDIO" as any],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          systemInstruction: {
+            parts: [{ text: tokenJson.systemInstruction }],
+          },
+          tools: [
+            {
+              functionDeclarations: [
+                {
+                  name: "lookup_verified_exam_or_pyq",
+                  description:
+                    "Lookup verified official PYQs with official answer keys, or check official admit cards, exam dates, eligibility, documents, and state-wise backup exam advice from PrepPlatform PostgreSQL.",
+                  parameters: {
+                    type: Type.OBJECT,
+                    properties: {
+                      query: {
+                        type: Type.STRING,
+                        description: "Topic, PYQ keywords, or exam notification/eligibility query.",
+                      },
+                      intent: {
+                        type: Type.STRING,
+                        description: "PYQ or EXAM_WORKFLOW or CAREER_ADVISOR",
+                      },
+                    },
+                    required: ["query"],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        callbacks: {
+          onopen: () => {
+            if (!isOpenRef.current) return;
+            setSpeechProvider("gemini_neural");
+            setPhase("listening");
+            resetIdleSafetyTimer();
+          },
+          onmessage: async (msg: any) => {
+            if (!isOpenRef.current) return;
+            resetIdleSafetyTimer();
+
+            // 1. Handle mid-call database grounding tool calls
+            if (msg?.toolCall?.functionCalls?.length) {
+              setPhase("thinking");
+              const responses: any[] = [];
+              for (const fc of msg.toolCall.functionCalls) {
+                try {
+                  const toolHttp = await fetch("/api/ai/live-tool", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(resolvedGuest ? { "x-guest-uid": resolvedGuest } : {}),
+                    },
+                    body: JSON.stringify({
+                      query: fc.args?.query || "",
+                      intent: fc.args?.intent || "",
+                      targetExam,
+                      domain,
+                      guestId: resolvedGuest,
+                    }),
+                  });
+                  const toolJson = await toolHttp.json().catch(() => ({}));
+                  responses.push({
+                    id: fc.id,
+                    name: fc.name,
+                    response: {
+                      result:
+                        toolJson?.result ||
+                        "No matching record found; answer conservatively.",
+                    },
+                  });
+                } catch {
+                  responses.push({
+                    id: fc.id,
+                    name: fc.name,
+                    response: { result: "Database check unavailable." },
+                  });
+                }
+              }
+              try {
+                liveSessionRef.current?.sendToolResponse({
+                  functionResponses: responses,
+                });
+              } catch {}
+            }
+
+            const sc = msg?.serverContent;
+            if (!sc) return;
+
+            // 2. Native Barge-In Interruption: clear queued speaker chunks in 0ms
+            if (sc.interrupted === true) {
+              clearQueuedLiveAudio();
+              liveOutputTranscriptRef.current = "";
+              setPhase("listening");
+            }
+
+            // 3. Process ALL parts in modelTurn (24kHz PCM audio chunks)
+            if (Array.isArray(sc.modelTurn?.parts)) {
+              for (const part of sc.modelTurn.parts) {
+                if (part?.inlineData?.data) {
+                  enqueuePcm24k(part.inlineData.data);
+                }
+              }
+            }
+
+            // 4. Live input & output transcriptions
+            if (sc.inputTranscription?.text) {
+              liveInputTranscriptRef.current += sc.inputTranscription.text;
+              setLiveCaption(liveInputTranscriptRef.current.trim().slice(-160));
+            }
+            if (sc.outputTranscription?.text) {
+              liveOutputTranscriptRef.current += sc.outputTranscription.text;
+              setLiveCaption(liveOutputTranscriptRef.current.trim().slice(-180));
+            }
+
+            // 5. Commit completed conversational turn back to chat history
+            if (sc.turnComplete) {
+              const finalUser = liveInputTranscriptRef.current.trim();
+              const finalAssistant = liveOutputTranscriptRef.current.trim();
+              if (finalUser || finalAssistant) {
+                if (finalUser) {
+                  const det = detectTargetLanguageFromUtterance({
+                    text: finalUser,
+                    currentLanguage: langRef.current,
+                  });
+                  if (det.autoSwitched && det.language !== langRef.current) {
+                    langRef.current = det.language;
+                    setLanguage(det.language);
+                    setSavedTutorLanguage(det.language);
+                    onLanguageChange?.(det.language);
+                  }
+                }
+                if (finalUser && finalAssistant) {
+                  historyRef.current = [
+                    ...historyRef.current.slice(-8),
+                    { role: "user", text: finalUser },
+                    { role: "model", text: finalAssistant },
+                  ];
+                  onTurnCompleted?.({
+                    userText: finalUser,
+                    assistantSpokenText: finalAssistant,
+                    language: langRef.current,
+                  });
+                }
+                liveInputTranscriptRef.current = "";
+                liveOutputTranscriptRef.current = "";
+              }
+            }
+          },
+          onerror: () => {
+            if (!isOpenRef.current) return;
+            // Graceful fallback to Sarvam HD turn engine if WebSocket drops
+            shutdownLiveWebSocket();
+            engineModeRef.current = "sarvam_turn";
+            setEngineMode("sarvam_turn");
+            startSarvamListeningTurn();
+          },
+          onclose: () => {
+            if (!isOpenRef.current || mutedRef.current) return;
+            if (liveSessionRef.current) {
+              liveSessionRef.current = null;
+              setPhase("standby");
+            }
+          },
+        },
+      });
+
+      liveSessionRef.current = session;
+
+      // 2. Start continuous 16kHz PCM microphone capture -> WebSocket
+      const micCtx = new AudioCtx({ sampleRate: 16000 });
+      liveMicCtxRef.current = micCtx;
+      if (micCtx.state === "suspended") {
+        await micCtx.resume().catch(() => {});
+      }
+      const source = micCtx.createMediaStreamSource(micStream);
+      const processor = micCtx.createScriptProcessor(2048, 1, 1);
+      liveProcessorRef.current = processor;
+
+      processor.onaudioprocess = (ev) => {
+        if (
+          !isOpenRef.current ||
+          mutedRef.current ||
+          !liveSessionRef.current
+        ) {
+          return;
+        }
+        const inputData = ev.inputBuffer.getChannelData(0);
+        let sq = 0;
+        for (let i = 0; i < inputData.length; i += 2) {
+          sq += inputData[i] * inputData[i];
+        }
+        const rms = Math.sqrt(sq / Math.max(1, inputData.length / 2));
+        setLevels([
+          Math.min(1, Math.max(0.22, rms * 6)),
+          Math.min(1, Math.max(0.28, rms * 9.5)),
+          Math.min(1, Math.max(0.35, rms * 13)),
+          Math.min(1, Math.max(0.28, rms * 9)),
+          Math.min(1, Math.max(0.22, rms * 5.5)),
+        ]);
+
+        const pcm16 = downsampleToInt16Pcm(inputData, micCtx.sampleRate, 16000);
+        const b64 = int16ToBase64(pcm16);
+        try {
+          liveSessionRef.current.sendRealtimeInput({
+            audio: {
+              data: b64,
+              mimeType: "audio/pcm;rate=16000",
+            },
+          });
+        } catch {}
+      };
+
+      const silentGain = micCtx.createGain();
+      silentGain.gain.value = 0;
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(micCtx.destination);
+    } catch {
+      if (!isOpenRef.current) return;
+      engineModeRef.current = "sarvam_turn";
+      setEngineMode("sarvam_turn");
+      startSarvamListeningTurn();
+    }
+  }, [
+    clearQueuedLiveAudio,
+    contextData,
+    domain,
+    guestId,
+    onLanguageChange,
+    onTurnCompleted,
+    questionId,
+    shutdownAll,
+    shutdownLiveWebSocket,
+    startSarvamListeningTurn,
+    targetExam,
+  ]);
+
+  const startActiveEngine = useCallback(() => {
+    if (engineModeRef.current === "gemini_live") {
+      startGeminiLiveSession();
+    } else {
+      startSarvamListeningTurn();
+    }
+  }, [startGeminiLiveSession, startSarvamListeningTurn]);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -530,7 +1059,7 @@ export default function LiveVoiceOrbOverlay({
     }
     mutedRef.current = false;
     setMuted(false);
-    startListeningTurn();
+    startActiveEngine();
 
     return () => {
       shutdownAll();
@@ -538,23 +1067,47 @@ export default function LiveVoiceOrbOverlay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const handleSwitchEngine = (nextMode: VoiceEngineMode) => {
+    if (nextMode === engineModeRef.current && phase !== "standby") return;
+    engineModeRef.current = nextMode;
+    setEngineMode(nextMode);
+    mutedRef.current = false;
+    setMuted(false);
+    if (nextMode === "gemini_live") {
+      startGeminiLiveSession();
+    } else {
+      startSarvamListeningTurn();
+    }
+  };
+
   const handleOrbTap = () => {
     if (muted) {
       mutedRef.current = false;
       setMuted(false);
-      startListeningTurn();
+      startActiveEngine();
       return;
     }
+    if (engineModeRef.current === "gemini_live") {
+      if (phase === "speaking") {
+        // Instant 1-tap barge-in on WebSocket stream
+        clearQueuedLiveAudio();
+        setPhase("listening");
+        return;
+      }
+      if (phase === "standby") {
+        startGeminiLiveSession();
+      }
+      return;
+    }
+
     if (phase === "speaking") {
-      // Instant 1-tap barge-in interruption
       stopActiveSpeech();
       stopBargeInMonitor();
       setSpeechProvider(null);
-      startListeningTurn();
+      startSarvamListeningTurn();
       return;
     }
     if (phase === "listening") {
-      // Finish speaking immediately
       if (recorderRef.current && recorderRef.current.state === "recording") {
         try {
           recorderRef.current.stop();
@@ -563,7 +1116,7 @@ export default function LiveVoiceOrbOverlay({
       return;
     }
     if (phase === "standby") {
-      startListeningTurn();
+      startSarvamListeningTurn();
     }
   };
 
@@ -572,10 +1125,25 @@ export default function LiveVoiceOrbOverlay({
     mutedRef.current = next;
     setMuted(next);
     if (next) {
-      shutdownAll();
-      setPhase("paused");
+      if (engineModeRef.current === "gemini_live") {
+        clearQueuedLiveAudio();
+        try {
+          liveSessionRef.current?.sendRealtimeInput({ audioStreamEnd: true });
+        } catch {}
+        setPhase("paused");
+      } else {
+        shutdownAll();
+        setPhase("paused");
+      }
     } else {
-      startListeningTurn();
+      if (
+        engineModeRef.current === "gemini_live" &&
+        liveSessionRef.current
+      ) {
+        setPhase("listening");
+      } else {
+        startActiveEngine();
+      }
     }
   };
 
@@ -598,71 +1166,111 @@ export default function LiveVoiceOrbOverlay({
 
   const statusLabel = muted
     ? "Mic muted — tap unmute to talk"
+    : phase === "connecting"
+    ? "Connecting 1-on-1 Live Voice..."
     : phase === "listening"
-    ? langCfg.listeningLabel
+    ? engineMode === "gemini_live"
+      ? `${langCfg.listeningLabel} • Real-time 1-on-1`
+      : langCfg.listeningLabel
     : phase === "thinking"
-    ? "Thinking..."
+    ? "Checking verified exam records..."
     : phase === "speaking"
-    ? "Tap orb or speak to interrupt"
-    : hintError || "Tap orb to speak";
+    ? "Speak anytime or tap orb to interrupt"
+    : hintError || "Tap orb to talk";
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`${title} Live Voice`}
-      className="fixed inset-0 z-[140] bg-[#05070F] text-white flex flex-col justify-between px-6 py-6 sm:py-8 select-none font-sans animate-in fade-in duration-200"
+      className="fixed inset-0 z-[140] bg-[#05070F] text-white flex flex-col justify-between px-5 sm:px-6 py-6 sm:py-8 select-none font-sans animate-in fade-in duration-200"
     >
-      {/* 1. Minimal Top Bar: Title + Language Pill */}
-      <div className="max-w-xl w-full mx-auto flex items-center justify-between gap-3">
+      {/* 1. Minimal Top Bar: Title + Live Mode Pill + Language Selector */}
+      <div className="max-w-xl w-full mx-auto flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
               phase === "listening" || phase === "speaking"
                 ? "bg-emerald-400 animate-pulse"
+                : phase === "connecting"
+                ? "bg-cyan-400 animate-ping"
                 : "bg-zinc-600"
             }`}
           />
           <span className="text-sm font-semibold text-zinc-200 truncate">
             {title}
           </span>
-          {(speechProvider === "sarvam" ||
-            speechProvider === "gemini_neural") && (
-            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              HD
-            </span>
-          )}
         </div>
 
-        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-zinc-200 cursor-pointer transition-colors">
-          <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <select
-            aria-label="Live voice language"
-            value={language}
-            onChange={(e) => {
-              const next = e.target.value as TutorLanguage;
-              langRef.current = next;
-              setLanguage(next);
-              setSavedTutorLanguage(next);
-              onLanguageChange?.(next);
-            }}
-            className="bg-transparent focus:outline-none cursor-pointer text-white font-semibold"
-          >
-            {INDIC_LANGUAGES.map((l) => (
-              <option
-                key={l.id}
-                value={l.id}
-                className="bg-zinc-900 text-white"
-              >
-                {l.shortLabel}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-center gap-2">
+          {/* 1-on-1 Gemini Live WebSocket vs Sarvam HD Mode Toggle */}
+          <div className="inline-flex items-center rounded-full bg-white/[0.06] border border-white/10 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => handleSwitchEngine("gemini_live")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                engineMode === "gemini_live"
+                  ? "bg-emerald-500 text-zinc-950 font-bold"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              <Zap className="w-3 h-3" />
+              <span>1-on-1 Live</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchEngine("sarvam_turn")}
+              className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                engineMode === "sarvam_turn"
+                  ? "bg-white text-zinc-950 font-bold"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              Sarvam HD
+            </button>
+          </div>
+
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-zinc-200 cursor-pointer transition-colors">
+            <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <select
+              aria-label="Live voice language"
+              value={language}
+              onChange={(e) => {
+                const next = e.target.value as TutorLanguage;
+                langRef.current = next;
+                setLanguage(next);
+                setSavedTutorLanguage(next);
+                onLanguageChange?.(next);
+                if (
+                  engineModeRef.current === "gemini_live" &&
+                  liveSessionRef.current
+                ) {
+                  try {
+                    const nextCfg = getLanguageConfig(next);
+                    liveSessionRef.current.sendRealtimeInput({
+                      text: `[System: Switch spoken language immediately to ${next} (${nextCfg.nativeName}) for all upcoming replies.]`,
+                    });
+                  } catch {}
+                }
+              }}
+              className="bg-transparent focus:outline-none cursor-pointer text-white font-semibold"
+            >
+              {INDIC_LANGUAGES.map((l) => (
+                <option
+                  key={l.id}
+                  value={l.id}
+                  className="bg-zinc-900 text-white"
+                >
+                  {l.shortLabel}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
-      {/* 2. Center Glowing Voice Orb (Zero Text Wall!) */}
-      <div className="flex-1 flex flex-col items-center justify-center gap-8">
+      {/* 2. Center Glowing Voice Orb + Subtle Live Caption */}
+      <div className="flex-1 flex flex-col items-center justify-center gap-7">
         <button
           type="button"
           onClick={handleOrbTap}
@@ -675,7 +1283,7 @@ export default function LiveVoiceOrbOverlay({
             className={`absolute inset-0 rounded-full blur-2xl transition-all duration-500 ${
               phase === "speaking"
                 ? "bg-gradient-to-tr from-emerald-400/55 via-cyan-400/45 to-violet-500/50 animate-pulse scale-115"
-                : phase === "thinking"
+                : phase === "thinking" || phase === "connecting"
                 ? "bg-gradient-to-tr from-cyan-400/45 to-emerald-500/45 animate-spin scale-105"
                 : phase === "listening"
                 ? "bg-gradient-to-tr from-emerald-500/50 to-teal-400/45 scale-110"
@@ -688,7 +1296,7 @@ export default function LiveVoiceOrbOverlay({
             className={`relative w-36 h-36 sm:w-44 sm:h-44 rounded-full shadow-2xl border flex items-center justify-center transition-all duration-300 ${
               phase === "speaking"
                 ? "bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 border-white/30"
-                : phase === "thinking"
+                : phase === "thinking" || phase === "connecting"
                 ? "bg-gradient-to-br from-cyan-500 via-teal-600 to-emerald-700 border-white/25 animate-pulse"
                 : phase === "listening"
                 ? "bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-800 border-emerald-300/40"
@@ -707,7 +1315,7 @@ export default function LiveVoiceOrbOverlay({
               </div>
             ) : phase === "speaking" ? (
               <Volume2 className="w-11 h-11 text-white animate-pulse" />
-            ) : phase === "thinking" ? (
+            ) : phase === "thinking" || phase === "connecting" ? (
               <div className="w-8 h-8 rounded-full border-2 border-white/30 border-t-white animate-spin" />
             ) : muted ? (
               <MicOff className="w-10 h-10 text-zinc-400" />
@@ -717,9 +1325,19 @@ export default function LiveVoiceOrbOverlay({
           </span>
         </button>
 
-        <p className="text-sm sm:text-base font-medium text-zinc-300 text-center max-w-xs min-h-[24px]">
-          {statusLabel}
-        </p>
+        <div className="text-center space-y-2 max-w-md px-2">
+          <p className="text-sm sm:text-base font-medium text-zinc-200 min-h-[24px]">
+            {statusLabel}
+          </p>
+          {liveCaption && (
+            <p
+              dir="auto"
+              className="text-xs sm:text-sm text-zinc-400 line-clamp-2 leading-relaxed"
+            >
+              {liveCaption}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* 3. Bottom Call Controls (Mute Mic | End Call) */}

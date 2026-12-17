@@ -832,9 +832,9 @@ export function detectAcademicSubjectDoubt(message: string): boolean {
   const m = (message || "").trim();
   if (!m) return false;
 
-  // If the message clearly asks about exam eligibility, age, documents, form, fee, pattern, syllabus, dates, admit card, result, cutoff -> NOT an academic doubt!
+  // If the message clearly asks about exam eligibility, age, documents, form, fee, pattern, syllabus, dates, admit card, result, cutoff, state domicile, or career exam choice -> NOT an academic doubt!
   if (
-    /\b(eligib|age\s*limit|relaxation|document|certificate|obc|ews|sc\/st|caste|photo|signature|thumb|fee|refund|form|apply|application|registration|otr|portal|notification|notice|admit\s*card|result|cutoff|cut-off|vacancy|vacancies|post|salary|medical|physical|pst|pet|pattern|negative\s*mark|syllabus|exam\s*date)\b|पात्रता|योग्यता|उम्र|आयु|डॉक्यूमेंट|दस्तावेज|प्रमाण\s*पत्र|जाति|ओबीसी|फोटो|हस्ताक्षर|सिग्नेचर|फीस|रिफंड|फॉर्म|आवेदन|रजिस्ट्रेशन|अप्लाई|नोटिफिकेशन|एडमिट\s*कार्ड|रिजल्ट|कटऑफ|वैकेंसी|पोस्ट|सैलरी|सिलेबस|पैटर्न/i.test(
+    /\b(eligib|age\s*limit|relaxation|document|certificate|obc|ews|sc\/st|caste|domicile|state\s*quota|other\s*state|delhi|uttar\s*pradesh|\bup\b|bihar|rajasthan|haryana|photo|signature|thumb|fee|refund|form|apply|application|registration|otr|portal|notification|notice|admit\s*card|result|cutoff|cut-off|vacancy|vacancies|selection\s*chance|success\s*rate|which\s*exam|best\s*exam|target\s*exam|post|salary|medical|physical|pst|pet|pattern|negative\s*mark|syllabus|exam\s*date)\b|पात्रता|योग्यता|उम्र|आयु|डॉक्यूमेंट|दस्तावेज|प्रमाण\s*पत्र|जाति|निवास|डोमिसाइल|दिल्ली|यूपी|बिहार|ओबीसी|फोटो|हस्ताक्षर|सिग्नेचर|फीस|रिफंड|फॉर्म|आवेदन|रजिस्ट्रेशन|अप्लाई|नोटिफिकेशन|एडमिट\s*कार्ड|रिजल्ट|कटऑफ|वैकेंसी|चांस|कौन\s*सा\s*एग्जाम|पोस्ट|सैलरी|सिलेबस|पैटर्न/i.test(
       m
     )
   ) {
@@ -853,4 +853,236 @@ export function detectAcademicSubjectDoubt(message: string): boolean {
     );
 
   return hasMathEquation || hasAcademicProblemKeywords;
+}
+
+// ============================================================================
+// PERSONALIZED STATE / DOMICILE, VACANCY BENCHMARK & SYLLABUS-OVERLAP ADVISOR
+// ============================================================================
+
+export const CAREER_ADVISOR_INTENT_REGEX =
+  /\b(which\s+exam\s+(?:should|can)\s+i|best\s+exam\s+for\s+me|other\s+exam|backup\s+exam|alternative\s+exam|state\s+quota|other\s+state|domicile|selection\s+(?:chance|ratio|percentage|rate)|success\s+(?:rate|percentage|ratio)|vacancy\s+(?:low|kam|less|ratio|comparison)|from\s+(?:delhi|up|uttar\s+pradesh|bihar|rajasthan|mp|madhya\s+pradesh|haryana|maharashtra|bengal|tamil\s+nadu|gujarat|punjab)|delhi\s+(?:se|ka|wale|candidate)|up\s+(?:se|ka|wale)|bihar\s+(?:se|ka|wale)|kaunsa\s+exam\s+target)\b|कौन[\s-]*सा\s+एग्जाम|किस\s+परीक्षा\s+की\s+तैयारी|दिल्ली\s+से|दिल्ली\s+वालों|यूपी\s+से|बिहार\s+से|दूसरे\s+राज्य|अन्य\s+राज्य|वैकेंसी\s+कम|सिलेक्शन\s+चांस|सक्सेस\s+परसेंटेज/i;
+
+export interface RecommendedOverlapExam {
+  examName: string;
+  syllabusOverlapPct: number;
+  typicalCycleVacancies: string;
+  seatToApplicantRatio: string;
+  whyFitForStudent: string;
+  libraryUrl: string;
+  examGuideUrl: string;
+}
+
+export interface StateCareerExamAdvice {
+  studentState: string;
+  targetExam: string;
+  domicileQuotaRule: string;
+  targetVacancyBenchmark: string;
+  competitionRatioNote: string;
+  recommendedExams: RecommendedOverlapExam[];
+}
+
+const STATE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: "Delhi (NCT)", regex: /\b(delhi|new\s*delhi|ncr|dilli)\b|दिल्ली/i },
+  {
+    label: "Uttar Pradesh",
+    regex: /\b(uttar\s*pradesh|\bu\.?p\.?\s*(?:se|ka|wale|state|domicile)|lucknow|prayagraj|kanpur|varanasi|gorakhpur|noida)\b|उत्तर\s*प्रदेश|यूपी/i,
+  },
+  { label: "Bihar", regex: /\b(bihar|patna|gaya|muzaffarpur)\b|बिहार/i },
+  { label: "Rajasthan", regex: /\b(rajasthan|jaipur|kota|jodhpur)\b|राजस्थान/i },
+  { label: "Haryana", regex: /\b(haryana|gurugram|rohtak|hisar)\b|हरियाणा/i },
+  {
+    label: "Madhya Pradesh",
+    regex: /\b(madhya\s*pradesh|bhopal|indore|gwalior)\b|मध्य\s*प्रदेश/i,
+  },
+  {
+    label: "Maharashtra",
+    regex: /\b(maharashtra|mumbai|pune|nagpur)\b|महाराष्ट्र/i,
+  },
+  {
+    label: "West Bengal",
+    regex: /\b(west\s*bengal|kolkata|bengal)\b|पश्चिम\s*बंगाल|বাংলা/i,
+  },
+  {
+    label: "Tamil Nadu",
+    regex: /\b(tamil\s*nadu|chennai)\b|तमिलनाडु|தமிழ்நாடு/i,
+  },
+];
+
+export function detectStudentStateFromText(
+  text: string,
+  fallbackState?: string | null
+): string {
+  const clean = (text || "").trim();
+  for (const s of STATE_PATTERNS) {
+    if (s.regex.test(clean)) return s.label;
+  }
+  if (fallbackState && fallbackState.trim()) {
+    for (const s of STATE_PATTERNS) {
+      if (s.regex.test(fallbackState)) return s.label;
+    }
+    return fallbackState.trim();
+  }
+  return "All-India (General / Central Pool)";
+}
+
+export function buildStateAndCareerExamAdvice(params: {
+  rawMessage: string;
+  targetExam: string;
+  savedUserState?: string | null;
+}): StateCareerExamAdvice {
+  const studentState = detectStudentStateFromText(
+    params.rawMessage,
+    params.savedUserState
+  );
+  const examLower = `${params.targetExam} ${params.rawMessage}`.toLowerCase();
+  const isDelhi = studentState.startsWith("Delhi");
+  const isUP = studentState === "Uttar Pradesh";
+  const isUpStateExam =
+    /\b(up\s*police|upprpb|upsssc|uppsc|lekhpal|ro\/aro)\b|यूपी\s*पुलिस/i.test(
+      examLower
+    );
+  const isSscGd = /\b(ssc\s*gd|gd\s*constable)\b/i.test(examLower);
+  const isRailway = /\b(rrb|railway|ntpc|group\s*d|alp)\b/i.test(examLower);
+  const isBanking = /\b(ibps|sbi|bank|rbi)\b/i.test(examLower);
+
+  let domicileQuotaRule =
+    "Central All-India Merit Rule: SSC (CGL/CHSL/CPO/MTS), RRB Railways, and UPSC allocate seats on All-India / Regional Zone merit — Central OBC-NCL, EWS, SC, and ST certificates are valid regardless of your home state.";
+  if (isUpStateExam && !isUP) {
+    domicileQuotaRule = `Cross-State Domicile Alert (${studentState} → UP State Exam): Non-UP domicile candidates ARE eligible for UP Police / UPPSC / UPSSSC, but compete strictly in Unreserved (General / UR) seats without UP category age or cutoff relaxation.`;
+  } else if (isUpStateExam && isUP) {
+    domicileQuotaRule =
+      "UP Domicile Advantage: With a valid UP Niwas Praman Patra + UP Caste/EWS certificate, you qualify for full Uttar Pradesh horizontal & vertical category reservation and +5 yr age relaxation.";
+  } else if (isSscGd && isDelhi) {
+    domicileQuotaRule =
+      "State/UT Vacancy Quota Alert (Delhi NCT in SSC GD): SSC GD allots vacancies State/UT-wise by domicile — Delhi UT typically has a much smaller state seat quota and higher cutoff than large states; pairing All-India merit exams dramatically improves seat volume.";
+  } else if (isDelhi) {
+    domicileQuotaRule =
+      "Delhi (NCT) Strategic Advantage: Prioritize All-India Open Merit & Delhi-cadre exams (SSC CGL/CHSL, SSC CPO Delhi Police SI, RRB Northern Railway Zone, DSSSB) where seats are not restricted by small UT population quotas.";
+  }
+
+  const targetVacancyBenchmark = isUpStateExam
+    ? "UP Police Constable: ~60,244 seats (~48L applicants) | UP SI: ~9,534 seats (~12–15L applicants)"
+    : isSscGd
+    ? "SSC GD Constable: ~26,000–46,000 seats (~45–50L applicants; allotted State/UT-wise)"
+    : isRailway
+    ? "RRB NTPC (Grad + UG): ~11,558 seats (~1.2 Cr applicants) | RRB Group D: ~32,438+ seats"
+    : isBanking
+    ? "IBPS + SBI Clerk & PO Combined: ~18,000–24,000 annual seats (~18–25L active test-takers)"
+    : "SSC CGL: ~14,582–17,727 seats (~30–34L applicants) | SSC CHSL: ~3,700+ seats";
+
+  const competitionRatioNote = isUpStateExam
+    ? "Historical Seat-to-Applicant Ratio: ~1.25% (Constable) / ~0.75% (SI) — high volume, rewards Hindi + Reasoning accuracy."
+    : isBanking
+    ? "Historical Seat-to-Applicant Ratio: ~1.0%–1.4% (among the best conversion ratios in India due to fast 6-month annual IBPS/SBI cycles!)."
+    : isRailway
+    ? "Historical Seat-to-Applicant Ratio: ~0.25%–0.5% overall (~40–55% actual CBT attendance; ₹400/₹250 fee refunded on appearing!)."
+    : "Historical Seat-to-Applicant Ratio: ~0.5%–0.8% raw (~1.1%–1.5% among actual Tier-1 attendees) — 85%+ syllabus overlaps across 4 parallel exams.";
+
+  const recommendedExams: RecommendedOverlapExam[] = isDelhi
+    ? [
+        {
+          examName: "SSC CPO (Paper 1)",
+          syllabusOverlapPct: 88,
+          typicalCycleVacancies: "~4,187 All-India & Delhi Police SI Posts",
+          seatToApplicantRatio: "~0.55% (~7.5L applicants — 4x fewer than CGL!)",
+          whyFitForStudent:
+            "Direct Delhi Police Sub-Inspector home-city posting on All-India open merit (no small Delhi UT quota cap) using your exact SSC Quant, Reasoning, GK & English prep.",
+          libraryUrl: "/library?exam=SSC%20CPO%20(Paper%201)",
+          examGuideUrl: "/exam-guide?q=SSC%20CPO%20Delhi%20Police%20SI%20eligibility%20and%20documents",
+        },
+        {
+          examName: "RRB NTPC Graduate (CBT 1)",
+          syllabusOverlapPct: 82,
+          typicalCycleVacancies: "~11,558 Posts (Northern Railway — Delhi Zone high seat share)",
+          seatToApplicantRatio: "~0.45% effective attendee ratio • ₹400 fee refunded",
+          whyFitForStudent:
+            "Northern Railway (New Delhi HQ) consistently carries one of the largest regional RRB vacancy pools, with ZERO English section — pure Maths, Reasoning & GA.",
+          libraryUrl: "/library?exam=RRB%20NTPC%20Graduate%20(CBT%201)",
+          examGuideUrl: "/exam-guide?q=RRB%20NTPC%20eligibility%20fee%20refund%20and%20documents",
+        },
+        {
+          examName: "SBI Clerk (Prelims)",
+          syllabusOverlapPct: 76,
+          typicalCycleVacancies: "~8,770–13,700 Bank Clerk Posts (+ IBPS Clerk ~6,000+)",
+          seatToApplicantRatio: "~1.1%–1.4% (Fastest 6-month selection cycle)",
+          whyFitForStudent:
+            "Delhi/NCR circle carries strong clerical vacancies with no interview round and 2x better applicant-to-seat ratio than mass 50-lakh exams.",
+          libraryUrl: "/library?exam=SBI%20Clerk%20(Prelims)",
+          examGuideUrl: "/exam-guide?q=SBI%20Clerk%20and%20IBPS%20eligibility%20and%20documents",
+        },
+      ]
+    : isUP
+    ? [
+        {
+          examName: "SSC GD Constable",
+          syllabusOverlapPct: 86,
+          typicalCycleVacancies: "~26,000–46,000 Posts (Uttar Pradesh gets #1 highest state quota)",
+          seatToApplicantRatio: "~0.9%–1.1% in UP Domicile Pool",
+          whyFitForStudent:
+            "Uttar Pradesh carries the single largest state-domicile vacancy allocation in SSC GD, matching UP Police Maths, Reasoning, GK & General Hindi.",
+          libraryUrl: "/library?exam=SSC%20GD%20Constable",
+          examGuideUrl: "/exam-guide?q=UP%20Police%20and%20SSC%20GD%20eligibility%20and%20documents",
+        },
+        {
+          examName: "RRB NTPC Undergraduate (CBT 1)",
+          syllabusOverlapPct: 84,
+          typicalCycleVacancies: "~11,558 Grad/UG Posts (RRB Prayagraj & Gorakhpur Zones)",
+          seatToApplicantRatio: "~0.5% effective attendee ratio • ₹400/₹250 refunded",
+          whyFitForStudent:
+            "Prayagraj & Gorakhpur RRBs offer major UP-region railway seats using the exact same Arithmetic, Reasoning & General Awareness syllabus.",
+          libraryUrl: "/library?exam=RRB%20NTPC%20Undergraduate%20(CBT%201)",
+          examGuideUrl: "/exam-guide?q=RRB%20NTPC%20eligibility%20and%20documents",
+        },
+        {
+          examName: "SSC CHSL (Tier 1)",
+          syllabusOverlapPct: 92,
+          typicalCycleVacancies: "~3,712 Central Secretariat & Postal Posts",
+          seatToApplicantRatio: "~0.45% • 92% identical to SSC CGL/MTS",
+          whyFitForStudent:
+            "Almost zero extra syllabus effort alongside SSC CGL/MTS or UP exams, doubling central ministry attempts every year.",
+          libraryUrl: "/library?exam=SSC%20CHSL%20(Tier%201)",
+          examGuideUrl: "/exam-guide?q=SSC%20CHSL%20eligibility%20and%20documents",
+        },
+      ]
+    : [
+        {
+          examName: "SSC CHSL (Tier 1)",
+          syllabusOverlapPct: 92,
+          typicalCycleVacancies: "~3,712 All-India Central Posts",
+          seatToApplicantRatio: "~0.5% • 92% shared syllabus with SSC CGL",
+          whyFitForStudent:
+            "All-India open merit with identical TCS iON Quant, Reasoning, English & GK pattern — zero extra subjects needed.",
+          libraryUrl: "/library?exam=SSC%20CHSL%20(Tier%201)",
+          examGuideUrl: "/exam-guide?q=SSC%20CHSL%20eligibility%20and%20documents",
+        },
+        {
+          examName: "RRB NTPC Graduate (CBT 1)",
+          syllabusOverlapPct: 82,
+          typicalCycleVacancies: "~11,558 Posts across 21 Regional RRBs",
+          seatToApplicantRatio: "~0.45% attendee ratio • ₹400/₹250 fee refunded",
+          whyFitForStudent:
+            "Lets you pick the highest-vacancy RRB zone nationwide regardless of home state, reusing 82% of your Maths, Reasoning & GK preparation.",
+          libraryUrl: "/library?exam=RRB%20NTPC%20Graduate%20(CBT%201)",
+          examGuideUrl: "/exam-guide?q=RRB%20NTPC%20eligibility%20and%20documents",
+        },
+        {
+          examName: "IBPS Clerk (Prelims)",
+          syllabusOverlapPct: 75,
+          typicalCycleVacancies: "~6,128–11,000+ Annual Bank Posts (+ SBI Clerk)",
+          seatToApplicantRatio: "~1.1%–1.4% (High conversion, fast annual result)",
+          whyFitForStudent:
+            "Predictable annual calendar and one of the healthiest seat-to-applicant ratios among graduate government jobs.",
+          libraryUrl: "/library?exam=IBPS%20Clerk%20(Prelims)",
+          examGuideUrl: "/exam-guide?q=IBPS%20Clerk%20eligibility%20and%20documents",
+        },
+      ];
+
+  return {
+    studentState,
+    targetExam: params.targetExam,
+    domicileQuotaRule,
+    targetVacancyBenchmark,
+    competitionRatioNote,
+    recommendedExams,
+  };
 }

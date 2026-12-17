@@ -32,6 +32,8 @@ export interface PyqSearchResult {
   matchedChapters: string[];
 }
 
+export type AdaptiveDifficultyTarget = "EASY" | "MEDIUM" | "HARD" | "PROGRESSIVE";
+
 export interface SearchRelevantPyqsParams {
   query?: string;
   targetExam?: string;
@@ -41,6 +43,7 @@ export interface SearchRelevantPyqsParams {
   limit?: number;
   skipSemanticExpansion?: boolean;
   preResolvedPhase?: { id: string; name: string } | null;
+  preferredDifficulty?: AdaptiveDifficultyTarget;
 }
 
 const STOP_WORDS = new Set([
@@ -163,6 +166,37 @@ function formatVerifiedSolution(aiExplanation: unknown): string | null {
   return parts.join("\n").slice(0, 900);
 }
 
+function inferEffectivePyqDifficulty(
+  rawText: string,
+  dbDifficulty?: string | null
+): "EASY" | "MEDIUM" | "HARD" {
+  const upper = String(dbDifficulty || "MEDIUM").toUpperCase();
+  if (upper === "EASY" || upper === "HARD") {
+    return upper;
+  }
+  // Over 80% of bulk-ingested PYQs carry the schema default "MEDIUM"; infer intrinsic
+  // 1-step vs. multi-step complexity so mastery-adaptive selection works across every exam.
+  const plain = rawText
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+  const hasHardMarkers =
+    /\b(statement\s*[i1]\b|assertion\b|successive\s+discounts?|dishonest|compounded\s+(?:half|quarterly|\d+-monthly)|remainder\s+when|three\s+items|respectively.*respectively|which\s+of\s+the\s+above\s+statements?)\b|\\sqrt|\\frac\{[^}]*\\frac/i.test(
+      plain
+    );
+  const numClusters = (plain.match(/\d+(?:[.,]\d+)?%?/g) || []).length;
+  const sentences = plain.split(/[.?!]+/).filter((s) => s.trim().length > 0).length;
+
+  if (hasHardMarkers || plain.length >= 235 || (plain.length >= 195 && numClusters >= 5)) {
+    return "HARD";
+  }
+  if (plain.length <= 155 && numClusters <= 4 && sentences <= 3) {
+    return "EASY";
+  }
+  return "MEDIUM";
+}
+
 function toPyqSource(rawQ: any): PyqSource | null {
   const sanitized = sanitizeQuestionRecord(rawQ);
   if (!sanitized?.text || isPseudoQuestion(sanitized.text)) {
@@ -200,7 +234,7 @@ function toPyqSource(rawQ: any): PyqSource | null {
     chapterId: sanitized.chapterId,
     chapter: sanitized.chapter?.name || "General Topic",
     type: sanitized.type || "MCQ",
-    difficulty: sanitized.difficulty || "MEDIUM",
+    difficulty: inferEffectivePyqDifficulty(sanitized.text, sanitized.difficulty),
     text: sanitized.text.slice(0, 900),
     options,
     correctAnswer: normalizedKey?.letter || sanitized.correctAnswer || "",
@@ -480,33 +514,22 @@ Return strict JSON:
     const keywordOr = expandedKeywords.map((kw) => ({
       text: { contains: kw, mode: "insensitive" as const },
     }));
+    const poolTake = params.preferredDifficulty
+      ? Math.max(limit * 7, 24)
+      : limit * 3;
+    const exactDiff =
+      params.preferredDifficulty &&
+      params.preferredDifficulty !== "PROGRESSIVE"
+        ? (params.preferredDifficulty as "EASY" | "MEDIUM" | "HARD")
+        : null;
 
-    // First try chapter-scoped + keyword match for high specificity
-    if (keywordOr.length > 0) {
-      candidateQuestions = await prisma.question.findMany({
+    // Pull explicitly tagged EASY/HARD DB rows first when available
+    if (exactDiff === "EASY" || exactDiff === "HARD") {
+      const explicitDiffRows = await prisma.question.findMany({
         where: {
           chapterId: { in: chapterIds },
+          difficulty: exactDiff,
           ...(requestedYear ? { year: requestedYear } : {}),
-          OR: keywordOr,
-          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
-        },
-        include: {
-          examPhase: { select: { id: true, name: true } },
-          subject: { select: { name: true } },
-          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
-        },
-        orderBy: { year: "desc" },
-        take: limit * 3,
-      });
-    }
-
-    // Backfill with recent verified PYQs from the matched chapters if keyword filter was too narrow
-    if (candidateQuestions.length < limit) {
-      const existingIds = candidateQuestions.map((q) => q.id);
-      const backfill = await prisma.question.findMany({
-        where: {
-          chapterId: { in: chapterIds },
-          ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
           NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
         },
         include: {
@@ -516,6 +539,48 @@ Return strict JSON:
         },
         orderBy: { year: "desc" },
         take: limit * 2,
+      });
+      candidateQuestions = [...explicitDiffRows];
+    }
+
+    // Chapter-scoped + keyword match for high specificity
+    if (keywordOr.length > 0) {
+      const existingIds = candidateQuestions.map((q) => q.id);
+      const kwMatched = await prisma.question.findMany({
+        where: {
+          chapterId: { in: chapterIds },
+          ...(requestedYear ? { year: requestedYear } : {}),
+          ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
+          OR: keywordOr,
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: poolTake,
+      });
+      candidateQuestions = [...candidateQuestions, ...kwMatched];
+    }
+
+    // Backfill with recent verified PYQs from the matched chapters if pool is still small
+    if (candidateQuestions.length < poolTake) {
+      const currentIds = candidateQuestions.map((q) => q.id);
+      const backfill = await prisma.question.findMany({
+        where: {
+          chapterId: { in: chapterIds },
+          ...(currentIds.length > 0 ? { id: { notIn: currentIds } } : {}),
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: poolTake - candidateQuestions.length,
       });
       candidateQuestions = [...candidateQuestions, ...backfill];
     }
@@ -552,12 +617,44 @@ Return strict JSON:
       }
       if (src.verifiedSolution) score += 2;
       if (src.year >= 2022) score += 1;
+      if (
+        params.preferredDifficulty &&
+        params.preferredDifficulty !== "PROGRESSIVE"
+      ) {
+        if (src.difficulty === params.preferredDifficulty) score += 12;
+        else if (src.difficulty === "MEDIUM") score += 3;
+      }
       return { src, score };
     })
     .filter((item): item is { src: PyqSource; score: number } => Boolean(item))
     .sort((a, b) => b.score - a.score || b.src.year - a.src.year);
 
-  const finalSources = scored.slice(0, limit).map((s) => s.src);
+  let finalSources: PyqSource[];
+  if (params.preferredDifficulty === "PROGRESSIVE" && scored.length > 1) {
+    const ladder: Array<"EASY" | "MEDIUM" | "HARD"> = ["EASY", "MEDIUM", "HARD"];
+    const picked: PyqSource[] = [];
+    const used = new Set<string>();
+    for (const tier of ladder) {
+      if (picked.length >= limit) break;
+      const found = scored.find(
+        (x) => !used.has(x.src.id) && x.src.difficulty === tier
+      );
+      if (found) {
+        picked.push(found.src);
+        used.add(found.src.id);
+      }
+    }
+    for (const item of scored) {
+      if (picked.length >= limit) break;
+      if (!used.has(item.src.id)) {
+        picked.push(item.src);
+        used.add(item.src.id);
+      }
+    }
+    finalSources = picked;
+  } else {
+    finalSources = scored.slice(0, limit).map((s) => s.src);
+  }
 
   return {
     sources: finalSources,

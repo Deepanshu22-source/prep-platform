@@ -36,6 +36,10 @@ import {
   type TutorLanguage,
 } from "@/lib/ai/indicLanguages";
 import { speakVernacularText, stopActiveSpeech } from "@/lib/ai/speechClient";
+import {
+  recordObservedTopicAttempt,
+  recordSpacedReviewOutcome,
+} from "@/lib/learningEngine";
 import type {
   AgentTraceStep,
   AgentWidgetPayload,
@@ -239,6 +243,26 @@ function InlinePyqQuizWidget({
   const handleSelectOption = (label: string) => {
     if (answers[currentQ.id]) return;
     setAnswers((prev) => ({ ...prev, [currentQ.id]: label }));
+    try {
+      const optObj = currentQ.options.find((o) => o.label === label);
+      const isRight = checkOptionRight(currentQ, label, optObj?.text || "");
+      const spent = Math.max(8, Math.min(120, Math.round((Date.now() - mountedAt) / 1000)));
+      recordObservedTopicAttempt({
+        examName: widget.examName,
+        chapterName: currentQ.chapter || widget.topic,
+        questionId: currentQ.id,
+        isCorrect: isRight,
+        timeSpentSec: spent,
+      });
+      recordSpacedReviewOutcome({
+        questionId: currentQ.id,
+        examName: widget.examName,
+        chapterName: currentQ.chapter || widget.topic,
+        isCorrect: isRight,
+        timeSpentSec: spent,
+        initialImmediateDue: !isRight,
+      });
+    } catch {}
   };
 
   const handleSaveToVault = async (qId: string) => {
@@ -306,11 +330,16 @@ function InlinePyqQuizWidget({
     <div className="rounded-2xl bg-zinc-50 dark:bg-[#111420] border border-emerald-500/30 p-3.5 sm:p-4 space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
           <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
             {widget.title}
           </span>
+          {widget.adaptiveLevelLabel && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25">
+              🎯 {widget.adaptiveLevelLabel}
+            </span>
+          )}
         </div>
         <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
           Score: {correctCount}/{questions.length}
@@ -418,9 +447,24 @@ function InlinePyqQuizWidget({
 
       {/* Question Stem (Bilingual-capable) */}
       <div className="space-y-1.5">
-        <span className="text-[10px] font-mono font-semibold text-zinc-400">
-          {widget.examName} ({currentQ.year}) • {currentQ.chapter}
-        </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-mono font-semibold text-zinc-400">
+            {widget.examName} ({currentQ.year}) • {currentQ.chapter}
+          </span>
+          {currentQ.difficulty && (
+            <span
+              className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                currentQ.difficulty === "EASY"
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                  : currentQ.difficulty === "HARD"
+                  ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+              }`}
+            >
+              {currentQ.difficulty}
+            </span>
+          )}
+        </div>
         {activeTranslation ? (
           <div className="space-y-1.5">
             <div className="text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed font-medium">
@@ -1073,6 +1117,83 @@ export function AgentWidgetsList({
         }
         if (w.type === "WORKFLOW_BRIEF") {
           return <WorkflowBriefWidget key={`wf-${idx}`} widget={w} />;
+        }
+        if (w.type === "CAREER_EXAM_ADVISOR") {
+          const adv = w.advice;
+          return (
+            <div
+              key={`career-${idx}`}
+              className="rounded-2xl bg-zinc-50 dark:bg-[#101420] border border-sky-500/30 p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                    State Quota &amp; Smart Exam Match ({adv.studentState})
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25">
+                  Verified Cycle Benchmarks
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.08] space-y-1 text-xs">
+                <p className="font-semibold text-zinc-800 dark:text-zinc-200 leading-snug">
+                  {adv.domicileQuotaRule}
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <strong>Vacancy Scale:</strong> {adv.targetVacancyBenchmark}
+                </p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">
+                  {adv.competitionRatioNote}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[10.5px] font-mono uppercase font-bold text-zinc-500 dark:text-zinc-400">
+                  High-Syllabus-Overlap Target Exams For You
+                </p>
+                {adv.recommendedExams.map((rec) => (
+                  <div
+                    key={rec.examName}
+                    className="p-2.5 rounded-xl bg-white dark:bg-white/[0.04] border border-zinc-200/80 dark:border-white/[0.08] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {rec.examName}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                        {rec.syllabusOverlapPct}% Shared Syllabus
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-snug">
+                      {rec.whyFitForStudent}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                      <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                        {rec.typicalCycleVacancies} • {rec.seatToApplicantRatio}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={rec.examGuideUrl}
+                          className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                        >
+                          Eligibility →
+                        </Link>
+                        <Link
+                          href={rec.libraryUrl}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                        >
+                          <span>Practice PYQs</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
         }
         if (w.type === "VAULT_SAVED") {
           return (

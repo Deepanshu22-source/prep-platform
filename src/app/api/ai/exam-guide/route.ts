@@ -9,6 +9,8 @@ import {
 } from "@/lib/ai/indicLanguages";
 import {
   OFFICIAL_EXAM_DOSSIERS,
+  CAREER_ADVISOR_INTENT_REGEX,
+  buildStateAndCareerExamAdvice,
   detectAcademicSubjectDoubt,
   resolveExamDossierFromText,
   type OfficialExamDossier,
@@ -296,6 +298,34 @@ export async function POST(req: Request) {
       : `EXAM(S) REQUESTED BY STUDENT: ${searchKeyword} (Do NOT switch to ${targetExam} — answer strictly for ${searchKeyword}!).
 Provide accurate official Indian commission/board eligibility rules (educational qualification, standard age limits & state/central category relaxations, required documents, official .gov.in / .nic.in portal URL, and application process) for ${searchKeyword}, grounded in LIVE RECENT EXAM NEWS below for current status.`;
 
+    let careerStrategyContext = "";
+    if (CAREER_ADVISOR_INTENT_REGEX.test(rawMessage)) {
+      let savedState: string | null = null;
+      try {
+        const uRow = await prisma.user.findUnique({
+          where: { id: dbUserId },
+          select: { state: true },
+        });
+        savedState = uRow?.state || null;
+      } catch {}
+      const advice = buildStateAndCareerExamAdvice({
+        rawMessage,
+        targetExam,
+        savedUserState: savedState,
+      });
+      careerStrategyContext = `\nVERIFIED STATE/DOMICILE, VACANCY SCALE & HIGH-OVERLAP EXAM ADVISORY (${advice.studentState}):
+- Domicile Rule: ${advice.domicileQuotaRule}
+- Official Cycle Vacancy Benchmark: ${advice.targetVacancyBenchmark}
+- Historical Seat-to-Applicant Competition Ratio (quote strictly as historical cycle ratios, never invent fake personal probability %): ${advice.competitionRatioNote}
+- Recommended High-Overlap Backup Exams:
+${advice.recommendedExams
+  .map(
+    (r, i) =>
+      `  ${i + 1}. ${r.examName} (${r.syllabusOverlapPct}% shared syllabus • ${r.typicalCycleVacancies} • ${r.seatToApplicantRatio}) — ${r.whyFitForStudent}`
+  )
+  .join("\n")}`;
+    }
+
     const systemInstruction = `You are PrepPlatform's "Exam Guide" — India's trusted Citizen Exam & Application Workflow Agent.
 TODAY'S REAL DATE (IST): ${todayStr}
 
@@ -315,7 +345,7 @@ Return STRICT JSON matching this exact shape:
   "followUpSuggestions": ["short follow-up 1", "short follow-up 2", "short follow-up 3"]
 }`;
 
-    const prompt = `${dossierContext}
+    const prompt = `${dossierContext}${careerStrategyContext}
 
 ${noticesContext}
 

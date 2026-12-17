@@ -13,9 +13,18 @@ import {
   getLanguageConfig,
   type TutorLanguage,
 } from "./indicLanguages";
-import { searchRelevantPyqs, PyqSource } from "./pyqSearch";
+import {
+  searchRelevantPyqs,
+  PyqSource,
+  type AdaptiveDifficultyTarget,
+} from "./pyqSearch";
 import { getStudentTelemetrySummary } from "./telemetrySummary";
-import { resolveExamDossierFromText } from "./examKnowledgeBase";
+import {
+  resolveExamDossierFromText,
+  CAREER_ADVISOR_INTENT_REGEX,
+  buildStateAndCareerExamAdvice,
+  type StateCareerExamAdvice,
+} from "./examKnowledgeBase";
 import {
   analyzeRoughSheetImage,
   type RoughSheetForensicsPayload,
@@ -37,10 +46,12 @@ export type AgentWidgetPayload =
       title: string;
       examName: string;
       topic: string;
+      adaptiveLevelLabel?: string;
       questions: Array<{
         id: string;
         year: number;
         chapter: string;
+        difficulty?: string;
         text: string;
         options: { label: string; text: string }[];
         correctAnswer: string;
@@ -79,6 +90,10 @@ export type AgentWidgetPayload =
       type: "ROUGH_SHEET_FORENSICS";
       examName: string;
       report: RoughSheetForensicsPayload;
+    }
+  | {
+      type: "CAREER_EXAM_ADVISOR";
+      advice: StateCareerExamAdvice;
     };
 
 export interface BoundedAgentResult {
@@ -194,6 +209,97 @@ export interface TutorLearnerProfile {
   avgMasteryPct?: number | null;
   weakestTopics?: Array<{ chapterName: string; masteryPct: number }>;
   teachingStyle?: "AUTO" | "BASICS_FIRST" | "FAST_SHORTCUT";
+}
+
+function resolveAdaptiveDifficulty(params: {
+  rawMessage: string;
+  topicHint?: string;
+  learnerProfile?: TutorLearnerProfile;
+  dbOverallAccuracyPct?: number | null;
+  dbWeakTopics?: Array<{ chapterName: string; accuracyPct: number }>;
+}): { target: AdaptiveDifficultyTarget; label: string } {
+  const msg = params.rawMessage.toLowerCase();
+  if (
+    /\b(hard|tough|advanced|difficult|tricky|rank\s*booster|tier\s*2\s*level)\b|कठिन|मुश्किल|टफ/i.test(
+      msg
+    )
+  ) {
+    return { target: "HARD", label: "Hard • Rank-Booster (Requested)" };
+  }
+  if (
+    /\b(easy|basic|beginner|simple|foundation|zero\s*level)\b|आसान|सरल|बेसिक|जीरो\s*से/i.test(
+      msg
+    )
+  ) {
+    return { target: "EASY", label: "Easy • Foundation (Requested)" };
+  }
+  if (/\b(medium|moderate|exam\s*level)\b|मध्यम/i.test(msg)) {
+    return { target: "MEDIUM", label: "Medium • Exam-Standard (Requested)" };
+  }
+
+  const normTopic = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const hintNorm = normTopic(params.topicHint || "");
+  let matchedMastery: number | null = null;
+
+  if (hintNorm && Array.isArray(params.learnerProfile?.weakestTopics)) {
+    const hit = params.learnerProfile!.weakestTopics.find((t) => {
+      const cl = normTopic(t.chapterName);
+      return cl && (cl.includes(hintNorm) || hintNorm.includes(cl));
+    });
+    if (hit && typeof hit.masteryPct === "number") {
+      matchedMastery = hit.masteryPct;
+    }
+  }
+  if (matchedMastery === null && hintNorm && Array.isArray(params.dbWeakTopics)) {
+    const hit = params.dbWeakTopics.find((t) => {
+      const cl = normTopic(t.chapterName);
+      return cl && (cl.includes(hintNorm) || hintNorm.includes(cl));
+    });
+    if (hit && typeof hit.accuracyPct === "number") {
+      matchedMastery = hit.accuracyPct;
+    }
+  }
+  if (
+    matchedMastery === null &&
+    typeof params.learnerProfile?.avgMasteryPct === "number"
+  ) {
+    matchedMastery = params.learnerProfile.avgMasteryPct;
+  }
+  if (
+    matchedMastery === null &&
+    typeof params.dbOverallAccuracyPct === "number"
+  ) {
+    matchedMastery = params.dbOverallAccuracyPct;
+  }
+
+  if (matchedMastery === null) {
+    return {
+      target: "PROGRESSIVE",
+      label: "Adaptive Calibration (Easy → Hard)",
+    };
+  }
+  if (matchedMastery < 45) {
+    return {
+      target: "EASY",
+      label: `Foundation • Easy (${matchedMastery}% Mastery)`,
+    };
+  }
+  if (matchedMastery < 70) {
+    return {
+      target: "MEDIUM",
+      label: `Exam-Standard • Medium (${matchedMastery}% Mastery)`,
+    };
+  }
+  return {
+    target: "HARD",
+    label: `Rank-Booster • Hard (${matchedMastery}% Mastery)`,
+  };
 }
 
 export async function runBoundedTutorAgent(params: {
@@ -390,7 +496,9 @@ export async function runBoundedTutorAgent(params: {
     // ── STAGE 1: 0ms Deterministic Fast-Router + Ultra-Fast Planner Fallback (`gemini-3.5-flash-lite`) ──
     let plannedCalls: Array<{ name: string; args: Record<string, any> }> = [];
     const msgTrim = params.rawMessage.trim();
-    const wantsWorkflow = WORKFLOW_INTENT_REGEX.test(msgTrim);
+    const wantsCareerAdvisor = CAREER_ADVISOR_INTENT_REGEX.test(msgTrim);
+    const wantsWorkflow =
+      WORKFLOW_INTENT_REGEX.test(msgTrim) || wantsCareerAdvisor;
     const wantsTelemetry =
       /\b(weak|mistake|accuracy|my\s+attempts|my\s+score|priority\s+topic|telemetry|where\s+do\s+i\s+lose)\b|कमज़ोर|कमजोर|गलती/i.test(
         msgTrim
@@ -486,7 +594,8 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
     }
 
     if (
-      WORKFLOW_INTENT_REGEX.test(params.rawMessage) &&
+      (WORKFLOW_INTENT_REGEX.test(params.rawMessage) ||
+        CAREER_ADVISOR_INTENT_REGEX.test(params.rawMessage)) &&
       !plannedCalls.some((c) => c.name === "check_official_exam_workflow")
     ) {
       plannedCalls.unshift({
@@ -535,6 +644,8 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
     );
 
     let discoveredPriorityChapter: string | null = null;
+    let discoveredDbAccuracyPct: number | null = null;
+    let discoveredDbWeakTopics: Array<{ chapterName: string; accuracyPct: number }> = [];
 
     // ── STAGE 2: Bounded Tool Execution + Self-Correction ──
     for (const call of plannedCalls) {
@@ -549,6 +660,10 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           takeAttempts: 30,
         });
         discoveredPriorityChapter = diag.priorityFocusChapter;
+        if (diag.attemptsCount > 0) {
+          discoveredDbAccuracyPct = diag.overallAccuracyPct;
+          discoveredDbWeakTopics = diag.weakTopics;
+        }
 
         agentTrace.push({
           step: stepNum,
@@ -582,11 +697,19 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
             ? discoveredPriorityChapter || "Profit, Loss & Discount"
             : rawTopic;
         const qCount = Math.min(Math.max(Number(call.args.questionCount) || 3, 2), 4);
+        const adaptive = resolveAdaptiveDifficulty({
+          rawMessage: params.rawMessage,
+          topicHint: resolvedTopic,
+          learnerProfile: params.learnerProfile,
+          dbOverallAccuracyPct: discoveredDbAccuracyPct,
+          dbWeakTopics: discoveredDbWeakTopics,
+        });
 
         let quizSearch = await searchRelevantPyqs({
           query: resolvedTopic,
           targetExam: resolvedExamName,
           preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+          preferredDifficulty: adaptive.target,
           limit: qCount + 3,
         });
 
@@ -597,6 +720,7 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
             query: "high weightage important concepts",
             targetExam: resolvedExamName,
             preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+            preferredDifficulty: adaptive.target,
             skipSemanticExpansion: true,
             limit: qCount + 3,
           });
@@ -616,23 +740,25 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
             step: stepNum,
             tool: "launch_inline_pyq_quiz",
             label: didSelfCorrect
-              ? "Self-Corrected & Built Live PYQ Quiz"
-              : "Built Interactive PYQ Quiz Widget",
-            argsSummary: `topic="${resolvedTopic}", count=${mcqPyqs.length}`,
-            resultSummary: `${mcqPyqs.length} verified MCQ PYQs ready in chat (${topicLabel})`,
+              ? "Self-Corrected & Built Adaptive PYQ Quiz"
+              : "Built Adaptive-Difficulty PYQ Quiz",
+            argsSummary: `topic="${resolvedTopic}", count=${mcqPyqs.length}, level=${adaptive.target}`,
+            resultSummary: `${mcqPyqs.length} verified MCQ PYQs (${topicLabel}) • ${adaptive.label}`,
             durationMs: Date.now() - tStart,
             selfCorrected: didSelfCorrect,
           });
 
           widgets.push({
             type: "INLINE_QUIZ",
-            title: `${topicLabel} — ${mcqPyqs.length}-Q Official PYQ Drill`,
+            title: `${topicLabel} — ${mcqPyqs.length}-Q Adaptive PYQ Drill`,
             examName: resolvedExamName,
             topic: topicLabel,
+            adaptiveLevelLabel: adaptive.label,
             questions: mcqPyqs.map((q) => ({
               id: q.id,
               year: q.year,
               chapter: q.chapter,
+              difficulty: q.difficulty,
               text: q.text,
               options: q.options,
               correctAnswer: q.correctAnswer,
@@ -719,11 +845,19 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           discoveredPriorityChapter ||
           params.rawMessage;
         const yearArg = call.args.year ? Number(call.args.year) : undefined;
+        const adaptiveSearch = resolveAdaptiveDifficulty({
+          rawMessage: params.rawMessage,
+          topicHint: searchQ,
+          learnerProfile: params.learnerProfile,
+          dbOverallAccuracyPct: discoveredDbAccuracyPct,
+          dbWeakTopics: discoveredDbWeakTopics,
+        });
 
         let rag = await searchRelevantPyqs({
           query: yearArg ? `${searchQ} ${yearArg}` : searchQ,
           targetExam: resolvedExamName,
           preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+          preferredDifficulty: adaptiveSearch.target,
           questionId: params.questionId,
           limit: 5,
         });
@@ -889,6 +1023,51 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
               `\nNOTE: An interactive Citizen Exam Workflow card with verified portal links and Exam Guide checklist link is rendered directly below your answer.`
             : `OFFICIAL GOVERNMENT EXAM CIRCULARS: No new circular specifically matching "${familyPrefix}" is currently active in ExamUpdate; ${notices.length} general portal circulars are shown below.`) +
           dossierBrief;
+
+        if (CAREER_ADVISOR_INTENT_REGEX.test(params.rawMessage)) {
+          let savedState: string | null = null;
+          try {
+            const uRow = await prisma.user.findUnique({
+              where: { id: params.dbUserId },
+              select: { state: true },
+            });
+            savedState = uRow?.state || null;
+          } catch {}
+
+          const careerAdvice = buildStateAndCareerExamAdvice({
+            rawMessage: params.rawMessage,
+            targetExam: resolvedExamName,
+            savedUserState: savedState,
+          });
+
+          widgets.unshift({
+            type: "CAREER_EXAM_ADVISOR",
+            advice: careerAdvice,
+          });
+
+          agentTrace.push({
+            step: agentTrace.length + 1,
+            tool: "career_domicile_exam_advisor",
+            label: `Evaluated State Quota & High-Overlap Exams (${careerAdvice.studentState})`,
+            argsSummary: `state="${careerAdvice.studentState}", target="${resolvedExamName}"`,
+            resultSummary: `${careerAdvice.recommendedExams.length} high-overlap exams (${careerAdvice.recommendedExams
+              .map((r) => `${r.examName} ${r.syllabusOverlapPct}%`)
+              .join(", ")})`,
+            durationMs: 2,
+          });
+
+          workflowSummaryBlock += `\n\nVERIFIED STATE/DOMICILE & CAREER EXAM STRATEGY (${careerAdvice.studentState}):
+- Domicile & Reservation Rule: ${careerAdvice.domicileQuotaRule}
+- Official Historical Cycle Vacancy Benchmark: ${careerAdvice.targetVacancyBenchmark}
+- Historical Seat-to-Applicant Ratio Benchmark (use ONLY these verified historical benchmarks; NEVER invent fake personal success %): ${careerAdvice.competitionRatioNote}
+- Recommended High-Syllabus-Overlap Alternative Exams:
+${careerAdvice.recommendedExams
+  .map(
+    (r, idx) =>
+      `  ${idx + 1}. ${r.examName} (${r.syllabusOverlapPct}% syllabus overlap • ${r.typicalCycleVacancies} • ${r.seatToApplicantRatio}): ${r.whyFitForStudent}`
+  )
+  .join("\n")}`;
+        }
       }
     }
   }
