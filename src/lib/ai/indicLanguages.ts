@@ -277,9 +277,44 @@ export function setSavedTutorLanguage(lang: TutorLanguage): void {
   } catch {}
 }
 
+const SHORT_LANG_CODE_ALIASES: Record<string, TutorLanguage> = {
+  en: "English",
+  eng: "English",
+  hi: "Hindi",
+  hin: "Hindi",
+  hinglish: "Hinglish",
+  bho: "Bhojpuri",
+  awa: "Awadhi",
+  ur: "Urdu",
+  urd: "Urdu",
+  mr: "Marathi",
+  mar: "Marathi",
+  bn: "Bengali",
+  ben: "Bengali",
+  ta: "Tamil",
+  tam: "Tamil",
+  te: "Telugu",
+  tel: "Telugu",
+  gu: "Gujarati",
+  guj: "Gujarati",
+  kn: "Kannada",
+  kan: "Kannada",
+  ml: "Malayalam",
+  mal: "Malayalam",
+  or: "Odia",
+  od: "Odia",
+  ori: "Odia",
+  pa: "Punjabi",
+  pan: "Punjabi",
+};
+
 export function normalizeTutorLanguage(raw?: string | null): TutorLanguage {
   if (!raw) return "English";
   const cleaned = raw.trim().toLowerCase();
+  if (SHORT_LANG_CODE_ALIASES[cleaned]) {
+    return SHORT_LANG_CODE_ALIASES[cleaned];
+  }
+  const basePrefix = cleaned.split(/[-_]/)[0];
   const match = INDIC_LANGUAGES.find(
     (l) =>
       l.id.toLowerCase() === cleaned ||
@@ -288,7 +323,11 @@ export function normalizeTutorLanguage(raw?: string | null): TutorLanguage {
       l.sarvamCode.toLowerCase() === cleaned ||
       l.webSpeechLang.toLowerCase() === cleaned
   );
-  return match ? match.id : "English";
+  if (match) return match.id;
+  if (basePrefix && SHORT_LANG_CODE_ALIASES[basePrefix]) {
+    return SHORT_LANG_CODE_ALIASES[basePrefix];
+  }
+  return "English";
 }
 
 export function getLanguageConfig(lang?: string | null): IndicLanguageConfig {
