@@ -7,6 +7,7 @@ import {
 } from "@/lib/ai/indicLanguages";
 import { callModelText, type ModelTurnMessage } from "@/lib/ai/modelGateway";
 import { searchRelevantPyqs } from "@/lib/ai/pyqSearch";
+import { WORKFLOW_INTENT_REGEX } from "@/lib/ai/tutorAgent";
 import {
   detectAcademicSubjectDoubt,
   resolveExamDossierFromText,
@@ -107,7 +108,15 @@ export async function POST(req: Request) {
     let roleGuide =
       "You are PrepPlatform's Live Voice Exam Teacher speaking naturally in a live voice call.";
 
-    if (domain === "TUTOR") {
+    const effectiveDomain =
+      domain === "TUTOR" &&
+      !questionId &&
+      WORKFLOW_INTENT_REGEX.test(message) &&
+      !detectAcademicSubjectDoubt(message)
+        ? "EXAM_GUIDE"
+        : domain;
+
+    if (effectiveDomain === "TUTOR") {
       roleGuide = `You are PrepPlatform's Live Voice PYQ Teacher for ${targetExam}, talking naturally to a student in a phone-call style session.`;
       const rag = await searchRelevantPyqs({
         query: message,
@@ -122,7 +131,7 @@ Question: ${s.text.slice(0, 420)}
 Official Answer Key: ${s.correctAnswer}
 ${s.verifiedSolution ? `Shortcut/Solution: ${s.verifiedSolution.slice(0, 350)}` : ""}`;
       }
-    } else if (domain === "EXAM_GUIDE") {
+    } else if (effectiveDomain === "EXAM_GUIDE") {
       const explicitTopic = extractAnyIndianExamTopic(message, "");
       const dossierMatch = resolveExamDossierFromText(
         message,

@@ -187,8 +187,8 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
 ];
 
-const WORKFLOW_INTENT_REGEX =
-  /\b(admit\s*card|hall\s*ticket|exam\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|syllabus\s*change|portal\s*update|application\s*form|eligib|age\s*limit|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*कार्डு|தேர்வு\s*தேதி/i;
+export const WORKFLOW_INTENT_REGEX =
+  /\b(admit\s*card|hall\s*ticket|exam\s*date|exam\s*kab|admit\s*card\s*kab|form\s*kab|last\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|vacancy|vacancies|bharti|syllabus\s*change|portal\s*update|application\s*form|application\s*fee|fee\s*kitni|eligib|age\s*limit|age\s*relaxation|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|domicile|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|एग्जाम\s*डेट|एग्जाम\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|फॉर्म\s*कब|भर्ती|वैकेंसी|अंतिम\s*तिथि|आयु\s*सीमा|उम्र\s*छूट|फीस|कटऑफ|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*கார்டு|தேர்வு\s*தேதி|ایڈمٹ\s*کارڈ|امتحان\s*کی\s*تاریخ|نتیجہ|اہلیت|دستاویزات/i;
 
 export interface TutorLearnerProfile {
   avgMasteryPct?: number | null;
@@ -395,18 +395,19 @@ export async function runBoundedTutorAgent(params: {
       /\b(weak|mistake|accuracy|my\s+attempts|my\s+score|priority\s+topic|telemetry|where\s+do\s+i\s+lose)\b|कमज़ोर|कमजोर|गलती/i.test(
         msgTrim
       );
-    const wantsQuiz =
-      params.mode === "PRACTICE" ||
+    const explicitQuizKeyword =
       /\b(quiz|test\s+me|mini[\s-]*drill|give\s+me\s+\d+\s+.*pyq|practice\s+questions|mcq\s+drill)\b|क्विज़|सवाल\s+पूछो/i.test(
         msgTrim
       );
+    const wantsQuiz =
+      (!wantsWorkflow && params.mode === "PRACTICE") || explicitQuizKeyword;
     const wantsVaultSave =
       /\b(bookmark|save\s+this|save\s+to\s+revision|save\s+to\s+vault)\b/i.test(
         msgTrim
       );
 
     // 0ms Deterministic Routing for 85%+ of turns (eliminates 1.5s Stage-1 LLM hop!)
-    if (wantsWorkflow && !wantsQuiz && !wantsTelemetry) {
+    if (wantsWorkflow && !explicitQuizKeyword && !wantsTelemetry) {
       const mentionedDossier = resolveExamDossierFromText(msgTrim);
       plannedCalls = [
         {
@@ -493,6 +494,17 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         args: { examKeyword: resolvedExamName },
       });
       plannedCalls = plannedCalls.slice(0, 3);
+    }
+
+    // Prevent unrelated PYQ cards from leaking onto Admit Card / Exam Date / Eligibility queries
+    if (
+      plannedCalls.some((c) => c.name === "check_official_exam_workflow") &&
+      !explicitQuizKeyword
+    ) {
+      plannedCalls = plannedCalls.filter(
+        (c) =>
+          c.name !== "search_pyq_archive" && c.name !== "launch_inline_pyq_quiz"
+      );
     }
 
     if (plannedCalls.length === 0) {
@@ -893,9 +905,15 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         }:\n\n${collectedPyqs[0].text.slice(0, 300)}`
       : "Explain this question step by step.");
 
+  const isPureWorkflowQuery =
+    Boolean(workflowSummaryBlock) &&
+    collectedPyqs.length === 0 &&
+    !quizSummaryBlock;
+
   // ── STAGE 3: Grounded Master Educator Synthesis (`gemini-3.8-flash`) ──
-  const pyqBlock =
-    collectedPyqs.length > 0
+  const pyqBlock = isPureWorkflowQuery
+    ? ""
+    : collectedPyqs.length > 0
       ? `RETRIEVED OFFICIAL PYQs (${collectedPyqs.length} Verified Questions):\n` +
         collectedPyqs
           .map((s, idx) => {
@@ -920,9 +938,12 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
 
       const isDirectPyqDoubt =
         (params.mode === "EXPLAIN_PYQ" || Boolean(params.questionId)) &&
-        params.mode !== "PRACTICE";
+        params.mode !== "PRACTICE" &&
+        !isPureWorkflowQuery;
 
-      const modeGuidance = isDirectPyqDoubt
+      const modeGuidance = isPureWorkflowQuery
+        ? `Answer ONLY the student's official exam notification, admit card, exam date, result, cutoff, vacancy, eligibility, or document query clearly and concisely using the verified circular and dossier facts provided below (include official portal links/dates and direct next steps; never invent unverified dates). STRICTLY FORBIDDEN: Do NOT include any math/science formula, do NOT attach or solve any PYQ walkthrough, and do NOT append a mental-math check question.`
+        : isDirectPyqDoubt
         ? `Be crisp, punchy, and exam-focused (keep under 220 words so students grasp it in seconds): (1) State the Official Correct Answer${
             params.studentAnswer
               ? ` + 1-line diagnosis of why "${params.studentAnswer}" trapped them (or confirm if right)`

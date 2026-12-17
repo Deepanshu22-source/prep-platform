@@ -2265,7 +2265,8 @@ function TutorWorkspaceInner() {
                         msg.widgets.some(
                           (w) =>
                             w.type === "INLINE_QUIZ" ||
-                            w.type === "ROUGH_SHEET_FORENSICS"
+                            w.type === "ROUGH_SHEET_FORENSICS" ||
+                            w.type === "WORKFLOW_BRIEF"
                         )
                       ) && (
                         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
