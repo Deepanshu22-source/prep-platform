@@ -798,6 +798,139 @@ export const OFFICIAL_EXAM_DOSSIERS: OfficialExamDossier[] = [
       "In CTET: Confusing Language-I vs Language-II booklet sections on the OMR sheet in the exam hall.",
     ],
   },
+  {
+    slug: "up-police-upprpb",
+    shortName: "UP Police Constable & UP SI",
+    officialTitle:
+      "Uttar Pradesh Police Recruitment & Promotion Board (UPPRPB) — Civil Police Constable & Sub-Inspector",
+    conductingBody: "UPPRPB, Lucknow (Govt. of Uttar Pradesh)",
+    officialPortal: "uppbpb.gov.in",
+    officialPortalUrl: "https://uppbpb.gov.in",
+    aliases:
+      /\b(up\s*police|upprpb|uppbpb|up\s*constable|up\s*si|daroga\s*bharti|uttar\s*pradesh\s*police)\b|यूपी\s*पुलिस|उत्तर\s*प्रदेश\s*पुलिस|यूपी\s*दरोगा|सिपाही\s*भर्ती/i,
+    eligibility: {
+      education:
+        "UP Police Constable: Class 12th (Intermediate / 10+2) passed from a recognized board on or before form closing date. UP Police SI (Sub-Inspector): Bachelor's Degree (Graduation) in any stream from a recognized university (appearing candidates are NOT eligible). Preferential (0 extra marks, tie-breaker only): DOEACC/NIELIT 'O' Level, Territorial Army 2 yrs, or NCC 'B' Certificate.",
+      ageLimit:
+        "Constable: Male 18–22 years, Female 18–25 years (plus special cycle relaxation when notified by UP Govt). Sub-Inspector (SI): 21–28 years.",
+      ageRelaxation:
+        "STRICTLY FOR UTTAR PRADESH DOMICILE ONLY: OBC / SC / ST of UP: +5 years (requires valid UP Niwas Praman Patra + UP Jati Praman Patra). Out-of-state candidates compete in Unreserved (General / UR) with 0 age/cutoff relaxation.",
+      attemptsAndNationality:
+        "Indian Citizen; unlimited attempts within age limit. Physical Standards (PST/PET): Male Gen/OBC/SC Height ≥ 168 cm (ST ≥ 160 cm), Running 4.8 km in 25 mins (SI: 28 mins); Female Gen/OBC/SC Height ≥ 152 cm (ST ≥ 147 cm), Running 2.4 km in 14 mins (SI: 16 mins).",
+    },
+    feeAndRefund: {
+      generalObcEws: "₹400 (Constable & SI standard UPPRPB application fee; check active notification for category concessions).",
+      scStFemalePwbd: "₹400 (or category-specific fee per active UPPRPB vigyapti; non-refundable once submitted).",
+      refundOrPaymentTip:
+        "Complete UPPRPB One-Time Registration (OTR) & DigiLocker document linking BEFORE paying fee, and wait 24–48 hrs before double-paying if UPI status shows pending.",
+    },
+    examPattern:
+      "Constable: 150 Qs, 300 Marks, 120 mins (+2 / -0.5 negative marking: General Knowledge 38, General Hindi 37, Numerical & Mental Ability 38, Reasoning/IQ 37) → DV/PST → PET. UP SI: 160 Qs, 400 Marks, 120 mins (General Hindi, Basic Law/Constitution & GK, Numerical Ability, Mental Aptitude/Reasoning — 40 Qs each; qualifying minimums apply).",
+    requiredDocuments: [
+      {
+        id: "upp-10-12",
+        label: "Class 10th & 12th Marksheet / Certificate (+ Graduation for SI)",
+        spec: "Must be issued on or before application closing date; upload via DigiLocker link or 20–100 KB PDF/JPG.",
+      },
+      {
+        id: "upp-domicile",
+        label: "UP Domicile Certificate (निवास प्रमाण पत्र — Niwas Praman Patra)",
+        spec: "Issued by UP Tehsildar/SDM (e-District UP verifiable); mandatory to claim UP OBC/SC/ST/EWS reservation & +5 yr age relaxation.",
+        categoryNote: "UP Reserved Categories",
+      },
+      {
+        id: "upp-caste",
+        label: "UP OBC / SC / ST / EWS Certificate (जाति / EWS प्रमाण पत्र)",
+        spec: "UP State Govt format! For UP OBC & EWS, check exact issue-date window specified in the active UPPRPB notification (typically current financial year after 1 April).",
+        categoryNote: "UP Reserved Categories",
+      },
+      {
+        id: "upp-photo-sign",
+        label: "Color Passport Photo (20–50 KB White/Light Grey BG) & Black-Ink Signature (5–20 KB)",
+        spec: "Both ears visible, mouth closed, no dark glasses/cap; running-hand signature on white paper.",
+      },
+      {
+        id: "upp-aadhaar",
+        label: "Aadhaar Card (Mobile Linked for OTP & Biometric e-KYC)",
+        spec: "Name and Date of Birth must match Class 10th High School certificate 100%.",
+      },
+    ],
+    applicationSteps: [
+      "Visit official portal uppbpb.gov.in and complete One-Time Registration (OTR) with Aadhaar & 10th certificate details.",
+      "Open the active Constable / SI Recruitment link and fetch 10th, 12th, Domicile & Caste certificates via DigiLocker (or manual scan upload).",
+      "Enter exact certificate numbers, issuing authority (Tehsildar/SDM), and issue dates for UP Niwas & Caste/EWS.",
+      "Upload white-background photo (20–50 KB) and black-ink signature (5–20 KB).",
+      "Pay ₹400 via UPI/NetBanking and save final submitted Application Printout PDF.",
+    ],
+    rejectionTraps: [
+      "Uploading an old UP OBC or EWS certificate issued outside the financial-year cutoff window specified in the UPPRPB vigyapti (converts you to General/UR or disqualifies you if over UR age!).",
+      "Uploading a Central Govt OBC certificate instead of the Uttar Pradesh State Govt OBC format for UP state reservation.",
+      "Mismatch in spelling of Candidate/Father name between Aadhaar and UP Board / CBSE 10th marksheet.",
+    ],
+  },
+  {
+    slug: "uppsc-upsssc",
+    shortName: "UPPSC (PCS / RO-ARO) & UPSSSC (PET / Lekhpal)",
+    officialTitle:
+      "Uttar Pradesh Public Service Commission (PCS, RO/ARO) & UPSSSC (PET, Rajasva Lekhpal, Junior Assistant)",
+    conductingBody: "UPPSC, Prayagraj (uppsc.up.nic.in) & UPSSSC, Lucknow (upsssc.gov.in)",
+    officialPortal: "uppsc.up.nic.in / upsssc.gov.in",
+    officialPortalUrl: "https://uppsc.up.nic.in",
+    aliases:
+      /\b(uppsc|up\s*pcs|ro\s*aro|ro\/aro|upsssc|\bpet\s*exam\b|upsssc\s*pet|up\s*lekhpal|rajasva\s*lekhpal|vdo\s*exam)\b|यूपीपीएससी|पीसीएस|आरओ\s*एआरओ|यूपीएसएसएससी|लेखपाल/i,
+    eligibility: {
+      education:
+        "UPPSC PCS & RO/ARO: Bachelor's Degree from a recognized university (ARO also requires 'O' Level / recognized Computer Diploma + 25 WPM Hindi typing). UPSSSC PET: Minimum Class 10th (High School) pass (12th / Graduation + NIELIT CCC required for downstream Mains like Junior Assistant / VDO / Lekhpal per post rules).",
+      ageLimit:
+        "UPPSC PCS & RO/ARO: 21 to 40 years | UPSSSC PET & Lekhpal: 18 to 40 years.",
+      ageRelaxation:
+        "UP Domicile OBC / SC / ST / Skilled Players / State Govt Employees: +5 years (up to 45 years) | PwBD of UP: +15 years (up to 55 years).",
+      attemptsAndNationality:
+        "Indian Citizen; no fixed cap on attempts up to maximum age limit (40 yrs UR, 45 yrs UP reserved).",
+    },
+    feeAndRefund: {
+      generalObcEws: "UPPSC Prelims: ₹125 (UR/OBC/EWS) | UPSSSC PET: ₹185 (UR/OBC).",
+      scStFemalePwbd: "UPPSC Prelims: ₹65 (SC/ST of UP), ₹25 (PwBD) | UPSSSC PET: ₹95 (SC/ST), ₹25 (PwBD).",
+      refundOrPaymentTip:
+        "MANDATORY FOR UPPSC: Generate your UPPSC OTR Number on otr.pariksha.nic.in at least 72 hours before applying — you CANNOT submit PCS or RO/ARO forms without a verified OTR number!",
+    },
+    examPattern:
+      "UPPSC PCS Prelims: GS Paper-I (150 Qs, 200 Marks, -1/3 negative; decides merit) + CSAT Paper-II (100 Qs, 200 Marks, 33% qualifying) → Mains → Interview. RO/ARO Prelims: GS (140 Qs) + General Hindi (60 Qs) = 200 Marks (-1/3 negative) → Mains (no interview!). UPSSSC PET: 100 Qs, 100 Marks, 120 mins (-1/4 negative; score valid 3 years / per latest UPSSSC rule for Mains shortlisting).",
+    requiredDocuments: [
+      {
+        id: "up-otr",
+        label: "Verified UPPSC OTR Number (otr.pariksha.nic.in)",
+        spec: "Mandatory prerequisite for all UPPSC exams (PCS, RO/ARO, BEO, LT Grade).",
+      },
+      {
+        id: "up-acad",
+        label: "10th, 12th & Graduation Marksheets (+ NIELIT 'O' Level / CCC if applicable)",
+        spec: "Keep NIELIT CCC / 'O' Level certificate dated on or before form closing date for ARO, VDO & Junior Assistant.",
+      },
+      {
+        id: "up-niwas-jati",
+        label: "UP Domicile (निवास) & UP Category / EWS Certificate (e-District Verified)",
+        spec: "Required for UP state vertical/horizontal reservation (including UP Female 20% horizontal quota rules).",
+        categoryNote: "UP Domicile Candidates",
+      },
+      {
+        id: "up-photo",
+        label: "Composite Photo + Running Signature Image (UPPSC OTR Spec, ~35–50 KB)",
+        spec: "Clear light background photo with signature directly below per OTR template.",
+      },
+    ],
+    applicationSteps: [
+      "For UPPSC: Complete One-Time Registration (OTR) at otr.pariksha.nic.in and wait for OTR number generation.",
+      "Log in at uppsc.up.nic.in (or upsssc.gov.in for PET/Mains), authenticate via OTR / PET Registration Number + OTP.",
+      "Verify educational & UP domicile/category details and check special post qualifications ('O' Level / CCC).",
+      "Pay ₹125/₹185 online via SBI MOPS / UPI and download final Application Form PDF.",
+    ],
+    rejectionTraps: [
+      "Waiting until the last day to register UPPSC OTR — OTR server verification can take 24–72 hours under heavy load.",
+      "Ticking 'Yes' for 'O' Level in ARO without holding a recognized 'O' Level / equivalent Government-notified computer qualification dated before form closing.",
+      "Missing UPSSSC PET Exam — almost all Group-C UP jobs (Lekhpal, Junior Assistant, VDO, Cane Supervisor) shortlist strictly from valid PET percentiles.",
+    ],
+  },
 ];
 
 export function resolveExamDossierFromText(
