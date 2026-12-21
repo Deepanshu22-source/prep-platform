@@ -175,6 +175,8 @@ export default function LiveVoiceOrbOverlay({
   const liveInputTranscriptRef = useRef<string>("");
   const liveOutputTranscriptRef = useRef<string>("");
   const idleSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const connectAttemptRef = useRef<number>(0);
+  const greetingTurnRef = useRef<boolean>(false);
 
   // Turn-based Sarvam Fallback Refs
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -664,8 +666,10 @@ export default function LiveVoiceOrbOverlay({
   // ── PRIMARY ENGINE: True 1-on-1 Gemini 4 Live Bidirectional WebSocket ──
   const startGeminiLiveSession = useCallback(async () => {
     if (!isOpenRef.current || mutedRef.current) return;
+    const attemptId = ++connectAttemptRef.current;
     shutdownAll();
     setHintError(null);
+    setLiveCaption("");
     setPhase("connecting");
 
     const AudioCtx =
@@ -696,6 +700,15 @@ export default function LiveVoiceOrbOverlay({
     };
 
     try {
+      // Pre-create playback AudioContext at native OS hardware sample rate immediately
+      // (while closest to user gesture) and resume non-blockingly so Safari/mobile never deadlocks.
+      const playCtx = new AudioCtx();
+      livePlayCtxRef.current = playCtx;
+      nextPlayTimeRef.current = playCtx.currentTime;
+      if (playCtx.state === "suspended") {
+        void playCtx.resume().catch(() => {});
+      }
+
       const resolvedGuest =
         guestId ||
         (typeof window !== "undefined"
@@ -729,7 +742,11 @@ export default function LiveVoiceOrbOverlay({
         }),
       ]);
 
-      if (!isOpenRef.current || mutedRef.current) {
+      if (
+        !isOpenRef.current ||
+        mutedRef.current ||
+        attemptId !== connectAttemptRef.current
+      ) {
         micStream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -737,6 +754,7 @@ export default function LiveVoiceOrbOverlay({
       const tokenJson = await tokenHttpRes.json().catch(() => null);
       if (!tokenHttpRes.ok || !tokenJson?.success || !tokenJson.ephemeralToken) {
         micStream.getTracks().forEach((t) => t.stop());
+        shutdownLiveWebSocket();
         if (tokenHttpRes.status === 429) {
           setHintError(tokenJson?.error || "Daily AI limit reached.");
           setPhase("standby");
@@ -750,11 +768,8 @@ export default function LiveVoiceOrbOverlay({
       }
 
       liveMicStreamRef.current = micStream;
-      const playCtx = new AudioCtx({ sampleRate: 24000 });
-      livePlayCtxRef.current = playCtx;
-      nextPlayTimeRef.current = playCtx.currentTime;
       if (playCtx.state === "suspended") {
-        await playCtx.resume().catch(() => {});
+        void playCtx.resume().catch(() => {});
       }
 
       const enqueuePcm24k = (b64Data: string) => {
@@ -762,9 +777,13 @@ export default function LiveVoiceOrbOverlay({
           return;
         }
         const ctx = livePlayCtxRef.current;
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
         const floatSamples = base64ToFloat32Pcm(b64Data);
         if (floatSamples.length === 0) return;
 
+        // 24kHz buffer automatically hardware-resamples cleanly onto native 44.1kHz/48kHz AudioContext
         const audioBuf = ctx.createBuffer(1, floatSamples.length, 24000);
         audioBuf.getChannelData(0).set(floatSamples);
 
@@ -782,8 +801,7 @@ export default function LiveVoiceOrbOverlay({
           if (
             scheduledSourcesRef.current.size === 0 &&
             isOpenRef.current &&
-            !mutedRef.current &&
-            liveSessionRef.current
+            !mutedRef.current
           ) {
             setPhase("listening");
           }
@@ -921,6 +939,12 @@ export default function LiveVoiceOrbOverlay({
 
             // 5. Commit completed conversational turn back to chat history
             if (sc.turnComplete) {
+              if (greetingTurnRef.current) {
+                greetingTurnRef.current = false;
+                liveInputTranscriptRef.current = "";
+                liveOutputTranscriptRef.current = "";
+                return;
+              }
               const finalUser = liveInputTranscriptRef.current.trim();
               const finalAssistant = liveOutputTranscriptRef.current.trim();
               if (finalUser || finalAssistant) {
@@ -953,8 +977,9 @@ export default function LiveVoiceOrbOverlay({
               }
             }
           },
-          onerror: () => {
-            if (!isOpenRef.current) return;
+          onerror: (err: any) => {
+            console.warn("[LiveVoiceOrb] Gemini Live WS error, failing over:", err);
+            if (!isOpenRef.current || attemptId !== connectAttemptRef.current) return;
             // Graceful fallback to Sarvam HD turn engine if WebSocket drops
             shutdownLiveWebSocket();
             engineModeRef.current = "sarvam_turn";
@@ -962,7 +987,13 @@ export default function LiveVoiceOrbOverlay({
             startSarvamListeningTurn();
           },
           onclose: () => {
-            if (!isOpenRef.current || mutedRef.current) return;
+            if (
+              !isOpenRef.current ||
+              mutedRef.current ||
+              attemptId !== connectAttemptRef.current
+            ) {
+              return;
+            }
             if (liveSessionRef.current) {
               liveSessionRef.current = null;
               setPhase("standby");
@@ -971,23 +1002,43 @@ export default function LiveVoiceOrbOverlay({
         },
       });
 
+      if (
+        !isOpenRef.current ||
+        mutedRef.current ||
+        attemptId !== connectAttemptRef.current
+      ) {
+        try {
+          session.close();
+        } catch {}
+        return;
+      }
+
       liveSessionRef.current = session;
 
-      // 2. Start continuous 16kHz PCM microphone capture -> WebSocket
-      const micCtx = new AudioCtx({ sampleRate: 16000 });
+      // 2. Start continuous 16kHz PCM microphone capture using native hardware AudioContext
+      // (Never force `{ sampleRate: 16000 }` on AudioContext — mismatched rates throw DOMException
+      // on Windows/Firefox/Safari `createMediaStreamSource`! `downsampleToInt16Pcm` resamples cleanly.)
+      const micCtx = new AudioCtx();
       liveMicCtxRef.current = micCtx;
       if (micCtx.state === "suspended") {
-        await micCtx.resume().catch(() => {});
+        void micCtx.resume().catch(() => {});
       }
       const source = micCtx.createMediaStreamSource(micStream);
       const processor = micCtx.createScriptProcessor(2048, 1, 1);
       liveProcessorRef.current = processor;
 
+      let noiseFloor = 0.012;
+      let userSpeechActive = false;
+      let speechBurstStart = 0;
+      let quietSince = 0;
+      let flushedCurrentBurst = false;
+
       processor.onaudioprocess = (ev) => {
         if (
           !isOpenRef.current ||
           mutedRef.current ||
-          !liveSessionRef.current
+          !liveSessionRef.current ||
+          attemptId !== connectAttemptRef.current
         ) {
           return;
         }
@@ -1015,6 +1066,38 @@ export default function LiveVoiceOrbOverlay({
             },
           });
         } catch {}
+
+        // Adaptive noisy-room Hybrid VAD helper: flushes buffered turn via `audioStreamEnd`
+        // when user speech clearly rises above ambient hostel/room noise and then pauses ~1.1s.
+        const now = Date.now();
+        const speechThreshold = Math.max(0.022, noiseFloor * 2.15);
+        if (rms > speechThreshold) {
+          if (!userSpeechActive) {
+            userSpeechActive = true;
+            speechBurstStart = now;
+            flushedCurrentBurst = false;
+          }
+          quietSince = 0;
+        } else {
+          if (!userSpeechActive) {
+            noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+          } else if (now - speechBurstStart >= 320) {
+            if (!quietSince) {
+              quietSince = now;
+            } else if (!flushedCurrentBurst && now - quietSince >= 1150) {
+              flushedCurrentBurst = true;
+              userSpeechActive = false;
+              quietSince = 0;
+              try {
+                liveSessionRef.current.sendRealtimeInput({
+                  audioStreamEnd: true,
+                });
+              } catch {}
+            }
+          } else {
+            userSpeechActive = false;
+          }
+        }
       };
 
       const silentGain = micCtx.createGain();
@@ -1022,8 +1105,24 @@ export default function LiveVoiceOrbOverlay({
       source.connect(processor);
       processor.connect(silentGain);
       silentGain.connect(micCtx.destination);
-    } catch {
-      if (!isOpenRef.current) return;
+
+      // 3. Speak an immediate 1-sentence warm phone-call greeting so the student hears
+      // real-time 1-on-1 voice right away instead of staring at silent standby!
+      try {
+        const activeCfg = getLanguageConfig(langRef.current);
+        greetingTurnRef.current = true;
+        session.sendRealtimeInput({
+          text: questionId
+            ? `[Call connected. Greet the student warmly in 1 short spoken sentence in ${activeCfg.id} (${activeCfg.nativeName}) and invite them to ask their doubt on this question.]`
+            : `[Call connected. Greet the student warmly in 1 short spoken sentence in ${activeCfg.id} (${activeCfg.nativeName}) and ask which topic or exam question they want to practice together.]`,
+        });
+      } catch {
+        greetingTurnRef.current = false;
+      }
+    } catch (err) {
+      console.warn("[LiveVoiceOrb] Web Audio / Live setup error, failing over:", err);
+      if (!isOpenRef.current || attemptId !== connectAttemptRef.current) return;
+      shutdownLiveWebSocket();
       engineModeRef.current = "sarvam_turn";
       setEngineMode("sarvam_turn");
       startSarvamListeningTurn();
@@ -1088,10 +1187,24 @@ export default function LiveVoiceOrbOverlay({
       return;
     }
     if (engineModeRef.current === "gemini_live") {
+      if (livePlayCtxRef.current?.state === "suspended") {
+        void livePlayCtxRef.current.resume().catch(() => {});
+      }
+      if (liveMicCtxRef.current?.state === "suspended") {
+        void liveMicCtxRef.current.resume().catch(() => {});
+      }
       if (phase === "speaking") {
         // Instant 1-tap barge-in on WebSocket stream
         clearQueuedLiveAudio();
         setPhase("listening");
+        return;
+      }
+      if (phase === "listening" && liveSessionRef.current) {
+        // Manual tap-to-flush turn (ideal in noisy rooms!)
+        try {
+          liveSessionRef.current.sendRealtimeInput({ audioStreamEnd: true });
+          setPhase("thinking");
+        } catch {}
         return;
       }
       if (phase === "standby") {

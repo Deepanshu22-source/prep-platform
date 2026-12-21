@@ -168,7 +168,7 @@ ${contextBlocks.join("\n\n")}`;
 
     const tokenRes = await (serverAi as any).authTokens.create({
       config: {
-        uses: 1,
+        uses: 3,
         expireTime: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
       },
