@@ -27,6 +27,10 @@ import {
   type StateCareerExamAdvice,
 } from "./examKnowledgeBase";
 import {
+  extractAnyIndianExamTopic,
+  fetchLiveVerifiedExamFacts,
+} from "./liveExamPulse";
+import {
   analyzeRoughSheetImage,
   type RoughSheetForensicsPayload,
 } from "./roughSheetForensics";
@@ -206,7 +210,7 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
 ];
 
 export const WORKFLOW_INTENT_REGEX =
-  /\b(admit\s*card|hall\s*ticket|exam\s*date|exam\s*kab|admit\s*card\s*kab|form\s*kab|last\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|vacancy|vacancies|bharti|syllabus\s*change|portal\s*update|application\s*form|application\s*fee|fee\s*kitni|eligib|age\s*limit|age\s*relaxation|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|domicile|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|एग्जाम\s*डेट|एग्जाम\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|फॉर्म\s*कब|भर्ती|वैकेंसी|अंतिम\s*तिथि|आयु\s*सीमा|उम्र\s*छूट|फीस|कटऑफ|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*கார்டு|தேர்வு\s*தேதி|ایڈمٹ\s*کارڈ|امتحان\s*کی\s*تاریخ|نتیجہ|اہلیت|دستاویزات/i;
+  /\b(admit\s*card|hall\s*ticket|exam\s*date|exam\s*kab|admit\s*card\s*kab|form\s*date|form\s*kab|last\s*date|official\s*notice|notification|result|answer\s*key|cutoff|cut-off|vacancy|vacancies|seats?\s*available|how\s*many\s*seats|total\s*seats|kitni\s*seats?|bharti|syllabus\s*change|exam\s*pattern|portal\s*update|application\s*form|application\s*fee|fee\s*kitni|eligib|age\s*limit|age\s*relaxation|required\s*documents|documents\s*batao|documents\s*required|caste\s*certificate|domicile|obc\s*ncl|how\s*to\s*apply|form\s*kaise\s*bhare)\b|एडमिट\s*कार्ड|प्रवेश\s*पत्र|परीक्षा\s*तिथि|परीक्षा\s*कब|एग्जाम\s*डेट|एग्जाम\s*कब|रिजल्ट|आधिकारिक\s*सूचना|पात्रता|योग्यता|डॉक्यूमेंट|दस्तावेज|फॉर्म\s*कैसे|फॉर्म\s*कब|भर्ती|वैकेंसी|कितनी\s*सीट|अंतिम\s*तिथि|आयु\s*सीमा|उम्र\s*छूट|फीस|कटऑफ|प्रवेशपत्र|निकाल|পরীক্ষার\s*তারিখ|অ্যাডমিট|அட்மிட்\s*கார்டு|தேர்வு\s*தேதி|ایڈمٹ\s*کارڈ|امتحان\s*کی\s*تاریخ|نتیجہ|اہلیت|دستاویزات/i;
 
 export interface TutorLearnerProfile {
   avgMasteryPct?: number | null;
@@ -984,7 +988,10 @@ Do NOT repeat the questions or 4 option lists in markdown text and NEVER spoil a
           selfCorrected,
         });
       } else if (call.name === "check_official_exam_workflow") {
-        const rawExamKw = String(call.args.examKeyword || resolvedExamName).trim();
+        const explicitExamInMsg = extractAnyIndianExamTopic(params.rawMessage, "");
+        const rawExamKw = String(
+          explicitExamInMsg || call.args.examKeyword || resolvedExamName
+        ).trim();
         const familyPrefix =
           rawExamKw
             .replace(/\(.*?\)/g, "")
@@ -993,31 +1000,35 @@ Do NOT repeat the questions or 4 option lists in markdown text and NEVER spoil a
             .slice(0, 2)
             .join(" ") || resolvedExamName.split(" ")[0];
 
-        let notices = await prisma.examUpdate.findMany({
-          where: {
-            status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
-            OR: [
-              ...(phase?.id ? [{ examPhaseId: phase.id }] : []),
-              { examName: { contains: familyPrefix, mode: "insensitive" } },
-              { title: { contains: familyPrefix, mode: "insensitive" } },
-              { category: { contains: familyPrefix.split(" ")[0], mode: "insensitive" } },
-            ],
-          },
-          orderBy: { detectedAt: "desc" },
-          take: 3,
-          select: {
-            id: true,
-            title: true,
-            examName: true,
-            updateType: true,
-            importance: true,
-            summaryEn: true,
-            summaryHi: true,
-            sourcePortal: true,
-            officialUrl: true,
-            detectedAt: true,
-          },
-        });
+        const [initialNotices, liveVerifiedFacts] = await Promise.all([
+          prisma.examUpdate.findMany({
+            where: {
+              status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+              OR: [
+                ...(phase?.id && !explicitExamInMsg ? [{ examPhaseId: phase.id }] : []),
+                { examName: { contains: familyPrefix, mode: "insensitive" } },
+                { title: { contains: familyPrefix, mode: "insensitive" } },
+                { category: { contains: familyPrefix.split(" ")[0], mode: "insensitive" } },
+              ],
+            },
+            orderBy: { detectedAt: "desc" },
+            take: 3,
+            select: {
+              id: true,
+              title: true,
+              examName: true,
+              updateType: true,
+              importance: true,
+              summaryEn: true,
+              summaryHi: true,
+              sourcePortal: true,
+              officialUrl: true,
+              detectedAt: true,
+            },
+          }),
+          fetchLiveVerifiedExamFacts(rawExamKw || familyPrefix),
+        ]);
+        let notices = initialNotices;
 
         let exactExamMatch = notices.length > 0;
         if (notices.length === 0) {
@@ -1089,7 +1100,12 @@ Do NOT repeat the questions or 4 option lists in markdown text and NEVER spoil a
               .join("; ")}\n- Note: AI Tutor specializes in PYQ doubts; invite the student to tap 'Open Interactive Checklist in Exam Guide' below to track documents & application steps.`
           : "";
 
+        const liveFactsBrief = liveVerifiedFacts.factsSummary
+          ? `\nLIVE VERIFIED CURRENT-CYCLE EXAM FACTS (Google Search Grounded — exact seats/vacancies, form dates, exam dates & admit card status for ${rawExamKw}):\n${liveVerifiedFacts.factsSummary}\n`
+          : "";
+
         workflowSummaryBlock =
+          liveFactsBrief +
           (exactExamMatch
             ? `OFFICIAL GOVERNMENT EXAM CIRCULARS RETRIEVED (${notices.length} Verified Updates for ${familyPrefix}):\n` +
               notices

@@ -15,6 +15,7 @@ import {
 import {
   extractAnyIndianExamTopic,
   fetchLiveExamPulseRss,
+  fetchLiveVerifiedExamFacts,
 } from "@/lib/ai/liveExamPulse";
 import { getStudentTelemetrySummary } from "@/lib/ai/telemetrySummary";
 import {
@@ -143,7 +144,7 @@ ${s.verifiedSolution ? `Shortcut/Solution: ${s.verifiedSolution.slice(0, 350)}` 
         dossier?.shortName.split("(")[0].trim() ||
         targetExam.replace(/\(.*?\)/g, "").trim();
 
-      const [liveNotices, liveRss] = await Promise.all([
+      const [liveNotices, liveFacts, liveRss] = await Promise.all([
         prisma.examUpdate.findMany({
           where: {
             status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
@@ -156,11 +157,15 @@ ${s.verifiedSolution ? `Shortcut/Solution: ${s.verifiedSolution.slice(0, 350)}` 
           take: 2,
           select: { title: true, sourcePortal: true, summaryEn: true },
         }),
+        fetchLiveVerifiedExamFacts(searchKw),
         fetchLiveExamPulseRss(searchKw),
       ]);
 
-      roleGuide = `You are PrepPlatform's Live Voice Exam Guide answering strictly about official exam eligibility, age limits, required documents, fee refunds, notifications, and form steps for ${searchKw}. Never invent fake dates.`;
+      roleGuide = `You are PrepPlatform's Live Voice Exam Guide answering strictly about official exam dates, admit card dates, form dates, current available seats/vacancies, syllabus, eligibility, age limits, required documents, and fee refunds for ${searchKw}. Quote exact verified numbers and dates from the live context.`;
       groundedContext = [
+        liveFacts.factsSummary
+          ? `LIVE CURRENT-CYCLE EXAM FACTS (${searchKw}): ${liveFacts.factsSummary}`
+          : "",
         dossier
           ? `OFFICIAL DOSSIER (${dossier.shortName} — ${dossier.officialPortal}): Qualification: ${dossier.eligibility.education} | Age: ${dossier.eligibility.ageLimit} (${dossier.eligibility.ageRelaxation}) | Fee: ${dossier.feeAndRefund.generalObcEws}; ${dossier.feeAndRefund.refundOrPaymentTip} | Documents: ${dossier.requiredDocuments
               .map((d) => d.label)

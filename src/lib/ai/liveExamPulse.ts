@@ -1,3 +1,5 @@
+import { GoogleGenAI } from "@google/genai";
+
 export interface LiveExamNewsItem {
   title: string;
   sourceName: string;
@@ -18,7 +20,7 @@ const MAX_CACHE_ENTRIES = 100;
 const pulseCache = new Map<string, CachedPulseEntry>();
 
 const CLICKBAIT_SPAM_REGEX =
-  /\b(expected\s+soon\s*\?|rumou?r|viral\s+claim|fake\s+notice|coaching\s+discount|coupon\s+code|buy\s+test\s+series|watch\s+live\s+class)\b/i;
+  /\b(expected\s+soon\s*\?|rumou?r|viral\s+claim|fake\s+notice|coaching\s+discount|coupon\s+code|buy\s+test\s+series|watch\s+live\s+class|practice\s+paper\s+set|solution\s+to\s+question|^ndli:)\b/i;
 
 function decodeXmlEntities(raw: string): string {
   return raw
@@ -72,7 +74,12 @@ function parseRssXmlItems(xml: string, nowMs: number): LiveExamNewsItem[] {
       title = title.slice(0, -` - ${sourceName}`.length).trim();
     }
 
-    if (!title || !articleUrl || CLICKBAIT_SPAM_REGEX.test(title)) {
+    if (
+      !title ||
+      !articleUrl ||
+      CLICKBAIT_SPAM_REGEX.test(title) ||
+      /\bndl\.gov\.in\b/i.test(sourceUrl)
+    ) {
       continue;
     }
 
@@ -198,8 +205,8 @@ export async function fetchLiveExamPulseRss(
       ? `(${subTopics.map((s) => `"${s}"`).join(" OR ")})`
       : `"${cleanTopic}"`;
 
-  const qGov = `${topicExpr} (site:gov.in OR site:nic.in OR site:nta.ac.in OR site:ibps.in OR site:sbi.co.in)`;
-  const qNews = `${topicExpr} (notification OR "admit card" OR "exam date" OR result OR "application form" OR eligibility OR vacancy) when:90d`;
+  const qGov = `${topicExpr} (notification OR vacancy OR "admit card" OR "exam date" OR result) (site:gov.in OR site:nic.in OR site:nta.ac.in OR site:ibps.in OR site:sbi.co.in) -site:ndl.gov.in`;
+  const qNews = `${topicExpr} (notification OR "admit card" OR "exam date" OR result OR "application form" OR vacancies OR seats) -site:ndl.gov.in when:90d`;
 
   const urls = [
     `https://news.google.com/rss/search?q=${encodeURIComponent(
@@ -262,4 +269,126 @@ export async function fetchLiveExamPulseRss(
   } catch {
     return [];
   }
+}
+
+export interface LiveVerifiedExamFactsResult {
+  factsSummary: string;
+  sources: LiveExamNewsItem[];
+  cached: boolean;
+}
+
+const LIVE_FACTS_TTL_MS = 30 * 60 * 1000; // 30 minutes RAM cache (0 DB bytes, 0ms repeat hits)
+const liveFactsCache = new Map<
+  string,
+  { fetchedAt: number; factsSummary: string; sources: LiveExamNewsItem[] }
+>();
+
+/**
+ * Uses Gemini + Live Google Search Grounding (`tools: [{ googleSearch: {} }]`) to pull exact,
+ * up-to-date current-cycle exam facts:
+ * - Total Seats / Vacancies (notified & revised)
+ * - Form / Application Start & Last Date
+ * - Exam Dates (Tier-1 / Prelims / CBT-1 & Tier-2 / Mains)
+ * - Admit Card / City Intimation / Answer Key / Result Release Dates & Current Status
+ */
+export async function fetchLiveVerifiedExamFacts(
+  examTopic: string
+): Promise<LiveVerifiedExamFactsResult> {
+  const cleanTopic = (examTopic || "SSC CGL").trim();
+  const cacheKey = cleanTopic.toLowerCase();
+  const nowMs = Date.now();
+
+  const cached = liveFactsCache.get(cacheKey);
+  if (cached && nowMs - cached.fetchedAt < LIVE_FACTS_TTL_MS) {
+    return {
+      factsSummary: cached.factsSummary,
+      sources: cached.sources,
+      cached: true,
+    };
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return { factsSummary: "", sources: [], cached: false };
+  }
+
+  const todayStr = new Date().toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+
+  const ai = new GoogleGenAI({ apiKey });
+  const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+
+  for (const model of modelsToTry) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: `Today is ${todayStr} (India IST). Search official Indian government / commission sources and provide the EXACT latest current examination cycle facts for "${cleanTopic}":
+1. Current Cycle Year / Notification Name & Official Portal URL
+2. Total Seats / Vacancies Available (exact notified count and any revised vacancy count; mention post/category highlights if available, or state clearly if vacancies are not yet notified)
+3. Online Form / Application Dates (Notification release date, Form Start Date, Form Last Date & Fee Deadline)
+4. Official Exam Dates (Prelims / Tier-1 / CBT-1 dates and Mains / Tier-2 / PET dates)
+5. Admit Card & City Intimation Slip Dates / Latest Status (plus Answer Key or Result status as of ${todayStr})
+6. Any Latest Syllabus / Exam Pattern Update for the current cycle.
+Keep facts compact, exact, and strictly date-stamped with years (never guess unannounced dates; mark unannounced stages as "Yet to be notified on official portal").`,
+        config: {
+          tools: [{ googleSearch: {} }],
+          temperature: 0.1,
+          maxOutputTokens: 520,
+        },
+      });
+
+      const text = String(res.text || "").trim();
+      if (!text) continue;
+
+      const rawChunks: any[] =
+        (res as any).candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const sources: LiveExamNewsItem[] = [];
+      const seenDomains = new Set<string>();
+
+      for (const ch of rawChunks) {
+        const uri = String(ch?.web?.uri || "").trim();
+        const rawTitle = String(ch?.web?.title || "").trim();
+        if (!uri || !rawTitle || /ndl\.gov\.in/i.test(rawTitle)) continue;
+        const domainKey = rawTitle.toLowerCase();
+        if (seenDomains.has(domainKey)) continue;
+        seenDomains.add(domainKey);
+
+        const isGov = /\.(gov\.in|nic\.in|ac\.in)\b/i.test(rawTitle);
+        sources.push({
+          title: `${cleanTopic} — Verified Live Update (${rawTitle})`,
+          sourceName: rawTitle,
+          sourceUrl: rawTitle.startsWith("http") ? rawTitle : `https://${rawTitle}`,
+          articleUrl: uri,
+          publishedAt: new Date(nowMs).toISOString(),
+          ageLabel: "Live Verified",
+          isOfficialGovDomain: isGov,
+        });
+        if (sources.length >= 4) break;
+      }
+
+      if (liveFactsCache.size >= 80) {
+        const oldest = liveFactsCache.keys().next().value;
+        if (oldest) liveFactsCache.delete(oldest);
+      }
+      liveFactsCache.set(cacheKey, {
+        fetchedAt: nowMs,
+        factsSummary: text,
+        sources,
+      });
+
+      return {
+        factsSummary: text,
+        sources,
+        cached: false,
+      };
+    } catch (err) {
+      console.warn(`[LiveExamPulse] Google Search grounding fallback (${model}):`, err);
+    }
+  }
+
+  return { factsSummary: "", sources: [], cached: false };
 }

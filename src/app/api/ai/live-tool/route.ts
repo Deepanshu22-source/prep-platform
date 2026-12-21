@@ -7,6 +7,10 @@ import {
   buildStateAndCareerExamAdvice,
   resolveExamDossierFromText,
 } from "@/lib/ai/examKnowledgeBase";
+import {
+  extractAnyIndianExamTopic,
+  fetchLiveVerifiedExamFacts,
+} from "@/lib/ai/liveExamPulse";
 import { resolveAiActor, ensureActorUserRow } from "@/lib/ai/usageGuard";
 
 export const runtime = "nodejs";
@@ -42,28 +46,33 @@ export async function POST(req: Request) {
         .findUnique({ where: { id: dbUserId }, select: { state: true } })
         .catch(() => null);
 
+      const explicitTopic = extractAnyIndianExamTopic(query, "");
       const dossier = resolveExamDossierFromText(query, targetExam).dossier;
       const kw =
+        explicitTopic ||
         dossier?.shortName.split("(")[0].trim() ||
         targetExam.replace(/\(.*?\)/g, "").trim();
 
-      const notices = await prisma.examUpdate.findMany({
-        where: {
-          status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
-          OR: [
-            { examName: { contains: kw, mode: "insensitive" } },
-            { title: { contains: kw, mode: "insensitive" } },
-          ],
-        },
-        orderBy: { detectedAt: "desc" },
-        take: 3,
-        select: {
-          title: true,
-          updateType: true,
-          sourcePortal: true,
-          summaryEn: true,
-        },
-      });
+      const [notices, liveFacts] = await Promise.all([
+        prisma.examUpdate.findMany({
+          where: {
+            status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+            OR: [
+              { examName: { contains: kw, mode: "insensitive" } },
+              { title: { contains: kw, mode: "insensitive" } },
+            ],
+          },
+          orderBy: { detectedAt: "desc" },
+          take: 3,
+          select: {
+            title: true,
+            updateType: true,
+            sourcePortal: true,
+            summaryEn: true,
+          },
+        }),
+        fetchLiveVerifiedExamFacts(kw),
+      ]);
 
       const career = buildStateAndCareerExamAdvice({
         rawMessage: query,
@@ -72,6 +81,11 @@ export async function POST(req: Request) {
       });
 
       const parts: string[] = [];
+      if (liveFacts.factsSummary) {
+        parts.push(
+          `LIVE VERIFIED CURRENT-CYCLE FACTS (${kw}): ${liveFacts.factsSummary}`
+        );
+      }
       if (dossier) {
         parts.push(
           `OFFICIAL DOSSIER (${dossier.shortName} — ${dossier.officialPortal}): Qualification: ${dossier.eligibility.education} | Age: ${dossier.eligibility.ageLimit} (${dossier.eligibility.ageRelaxation}) | Fee: ${dossier.feeAndRefund.generalObcEws} | Key Documents: ${dossier.requiredDocuments

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
 import { callModelJson, type ModelTurnMessage } from "@/lib/ai/modelGateway";
 import {
   buildLanguageRule,
@@ -18,6 +19,7 @@ import {
 import {
   extractAnyIndianExamTopic,
   fetchLiveExamPulseRss,
+  fetchLiveVerifiedExamFacts,
 } from "@/lib/ai/liveExamPulse";
 import {
   checkAiQuota,
@@ -80,6 +82,72 @@ function buildAcademicRedirectMessage(
         detailedMarkdown: `That looks like a **subject / problem-solving doubt**.\n\n**Exam Guide** is strictly dedicated to **official exam eligibility, age limits, required documents, fee rules, and form-filling steps**.\n\nTap **[Solve in AI Tutor →](${tutorUrl})** for a PYQ-grounded step-by-step explanation.`,
       };
   }
+}
+
+const syllabusSnapshotCache = new Map<
+  string,
+  { text: string; expiresAt: number }
+>();
+
+async function buildDbSyllabusSnapshot(
+  searchKeyword: string,
+  fallbackExam: string
+): Promise<string> {
+  const key = `${searchKeyword.toLowerCase()}::${fallbackExam.toLowerCase()}`;
+  const hit = syllabusSnapshotCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.text;
+
+  const phase =
+    (await resolveExamPhaseRecord(searchKeyword)) ||
+    (await resolveExamPhaseRecord(fallbackExam));
+  if (!phase) return "";
+
+  const subjects = await prisma.subject.findMany({
+    where: { examPhaseId: phase.id },
+    select: {
+      name: true,
+      chapters: {
+        where: { OR: [{ status: null }, { status: { not: "REMOVED" } }] },
+        select: {
+          name: true,
+          _count: { select: { questions: true } },
+        },
+      },
+    },
+  });
+
+  const lines: string[] = [];
+  for (const subj of subjects) {
+    const activeChapters = subj.chapters
+      .filter((c) => c._count.questions > 0)
+      .sort((a, b) => b._count.questions - a._count.questions);
+    if (activeChapters.length === 0) continue;
+    const totalSubjQs = activeChapters.reduce(
+      (acc, c) => acc + c._count.questions,
+      0
+    );
+    const topChapters = activeChapters
+      .slice(0, 10)
+      .map((c) => `${c.name} (${c._count.questions} PYQs)`)
+      .join(", ");
+    lines.push(
+      `  - ${subj.name} (${activeChapters.length} chapters, ${totalSubjQs} official PYQs in archive): ${topChapters}${
+        activeChapters.length > 10
+          ? ` + ${activeChapters.length - 10} more chapters`
+          : ""
+      }`
+    );
+  }
+
+  if (lines.length === 0) return "";
+  const snapshot = `VERIFIED SUBJECT & HIGH-WEIGHTAGE CHAPTER SYLLABUS FROM PREPPLATFORM PYQ ARCHIVE (${phase.name}):\n${lines.join(
+    "\n"
+  )}`;
+  syllabusSnapshotCache.set(key, {
+    text: snapshot,
+    expiresAt: Date.now() + 30 * 60 * 1000,
+  });
+  return snapshot;
 }
 
 function formatDossierContext(d: OfficialExamDossier): string {
@@ -236,31 +304,34 @@ export async function POST(req: Request) {
       extractAnyIndianExamTopic("", targetExam) ||
       "SSC CGL";
 
-    // 3. Fetch live PostgreSQL .gov.in circulars + ₹0 1-hour cached live RSS news in parallel
-    const [liveNotices, livePulseRss] = await Promise.all([
-      prisma.examUpdate.findMany({
-        where: {
-          status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
-          OR: [
-            { examName: { contains: searchKeyword, mode: "insensitive" } },
-            { title: { contains: searchKeyword, mode: "insensitive" } },
-          ],
-        },
-        orderBy: { detectedAt: "desc" },
-        take: 3,
-        select: {
-          id: true,
-          title: true,
-          examName: true,
-          updateType: true,
-          sourcePortal: true,
-          officialUrl: true,
-          summaryEn: true,
-          detectedAt: true,
-        },
-      }),
-      fetchLiveExamPulseRss(searchKeyword),
-    ]);
+    // 3. Fetch live PostgreSQL .gov.in circulars + Live Google Search Exam Facts (exact seats, form/exam/admit-card dates) + DB syllabus + RSS in parallel
+    const [liveNotices, liveVerifiedFacts, livePulseRss, syllabusSnapshot] =
+      await Promise.all([
+        prisma.examUpdate.findMany({
+          where: {
+            status: { in: ["PUBLISHED", "AUTO_PUBLISHED"] },
+            OR: [
+              { examName: { contains: searchKeyword, mode: "insensitive" } },
+              { title: { contains: searchKeyword, mode: "insensitive" } },
+            ],
+          },
+          orderBy: { detectedAt: "desc" },
+          take: 4,
+          select: {
+            id: true,
+            title: true,
+            examName: true,
+            updateType: true,
+            sourcePortal: true,
+            officialUrl: true,
+            summaryEn: true,
+            detectedAt: true,
+          },
+        }),
+        fetchLiveVerifiedExamFacts(searchKeyword),
+        fetchLiveExamPulseRss(searchKeyword),
+        buildDbSyllabusSnapshot(searchKeyword, targetExam),
+      ]);
 
     const todayStr = new Date().toLocaleDateString("en-IN", {
       day: "numeric",
@@ -268,6 +339,10 @@ export async function POST(req: Request) {
       year: "numeric",
       timeZone: "Asia/Kolkata",
     });
+
+    const liveFactsBlock = liveVerifiedFacts.factsSummary
+      ? `LIVE VERIFIED CURRENT-CYCLE EXAM FACTS (Google Search Grounded as of ${todayStr} for ${searchKeyword}):\n${liveVerifiedFacts.factsSummary}`
+      : "";
 
     const noticesContext =
       liveNotices.length > 0
@@ -291,7 +366,7 @@ export async function POST(req: Request) {
                 `  [${idx + 1}] "${item.title}" — ${item.sourceName} (${item.ageLabel})`
             )
             .join("\n")
-        : `LIVE RECENT EXAM NEWS: No major news bulletins found in the last 90 days for "${searchKeyword}".`;
+        : `LIVE RECENT EXAM NEWS: No extra news headlines beyond the live grounded facts above.`;
 
     const dossierContext = resolvedDossier
       ? formatDossierContext(resolvedDossier)
@@ -329,23 +404,28 @@ ${advice.recommendedExams
     const systemInstruction = `You are PrepPlatform's "Exam Guide" — India's trusted Citizen Exam & Application Workflow Agent.
 TODAY'S REAL DATE (IST): ${todayStr}
 
-STRICT DOMAIN & ANTI-FAKE-NEWS RULES (NON-NEGOTIABLE):
-- You ONLY answer questions about official exam eligibility (age, qualification, category relaxation, attempts), required documents & upload specifications (photo, signature, OBC-NCL/EWS/SC/ST certificates, ID proof), fee & refund rules, exam pattern/marking/syllabus structure, official notifications/dates, and step-by-step form-filling guidance.
+STRICT DOMAIN & LATEST-DATA ACCURACY RULES (NON-NEGOTIABLE):
+- You ONLY answer questions about official exam dates, admit card dates, form/application dates, total seats/vacancies available in the current examination, syllabus & exam pattern/marking scheme, eligibility (age, qualification, category relaxation, attempts), required documents & upload specifications, fee & refund rules, and step-by-step form-filling guidance.
 - You NEVER solve academic subject problems (math equations, science questions, reasoning puzzles, grammar questions). If the user asks an academic subject doubt, set "isAcademicDoubt": true.
-- ZERO FAKE OR STALE NEWS: Ground standing rules in the VERIFIED OFFICIAL EXAM DOSSIER, and ground current-cycle status/dates strictly in VERIFIED .GOV.IN CIRCULARS and LIVE RECENT EXAM NEWS below (relative to ${todayStr}). Never present old 2024 dates as current, never repeat unverified rumors, and if an official date has not been notified yet, state honestly that the official notification/date is awaited on the conducting body's portal.
+- ALWAYS QUOTE EXACT LATEST NUMBERS & DATES: Ground current-cycle seats/vacancies, form start & last dates, exam dates, and admit card / answer key / result dates directly in LIVE VERIFIED CURRENT-CYCLE EXAM FACTS and VERIFIED .GOV.IN CIRCULARS below (relative to ${todayStr}). Whenever exact seat/vacancy counts (notified or revised) or official dates exist in the grounded context below, state the EXACT numbers and dates clearly instead of giving vague generic advice like "check the portal for vacancies". Only mark a specific stage as "Awaited on official portal" if it truly has not been announced yet.
+- COMPLETE SYLLABUS & WEIGHTAGE: When asked about syllabus or exam pattern, combine the official tier/paper pattern & negative marking with the VERIFIED SUBJECT & HIGH-WEIGHTAGE CHAPTER SYLLABUS below so the student sees exact subjects, marks, time, negative marking, and top chapters.
 - If the student shares their personal profile (e.g., "Meri age 31 hai aur OBC hoon"), compute their exact eligibility clearly using the official age limit + relaxation!
 ${buildLanguageRule(activeLang)}
 
 Return STRICT JSON matching this exact shape:
 {
   "isAcademicDoubt": boolean,
-  "spokenSummary": "Crisp, natural 2 to 4 sentence spoken voice summary in the requested language",
-  "detailedMarkdown": "Structured, scannable markdown guide in the requested language covering eligibility, documents, fees/refunds, latest verified status, or application steps",
-  "showChecklistCard": boolean (true when asking about eligibility, documents, form filling, or exam overview),
+  "spokenSummary": "Crisp, natural 2 to 4 sentence spoken voice summary in the requested language quoting exact key dates/seats",
+  "detailedMarkdown": "Structured, scannable markdown guide in the requested language with exact latest Vacancies/Seats, Form Dates, Exam Dates, Admit Card Status, Syllabus/Pattern, Eligibility, or Documents as asked",
+  "showChecklistCard": boolean (true when asking about eligibility, documents, form filling, or full exam overview),
   "followUpSuggestions": ["short follow-up 1", "short follow-up 2", "short follow-up 3"]
 }`;
 
     const prompt = `${dossierContext}${careerStrategyContext}
+
+${liveFactsBlock}
+
+${syllabusSnapshot}
 
 ${noticesContext}
 
@@ -421,7 +501,10 @@ STUDENT SPOKEN / TYPED MESSAGE:
         sourcePortal: n.sourcePortal,
         officialUrl: n.officialUrl,
       })),
-      liveNewsSources: livePulseRss.slice(0, 3),
+      liveNewsSources: [
+        ...liveVerifiedFacts.sources,
+        ...livePulseRss,
+      ].slice(0, 4),
       followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
         ? parsed.followUpSuggestions.slice(0, 3)
         : [],
