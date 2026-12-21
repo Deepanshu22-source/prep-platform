@@ -257,7 +257,7 @@ const PYQ_CACHE_TTL_MS = 30 * 60 * 1000;
 export async function searchRelevantPyqs(
   params: SearchRelevantPyqsParams
 ): Promise<PyqSearchResult> {
-  const limit = Math.min(Math.max(params.limit || 5, 1), 8);
+  const limit = Math.min(Math.max(params.limit || 5, 1), 15);
 
   // 1. Direct Question ID path (0ms RAM cache hit on follow-up doubts; skips sibling query when limit === 1)
   if (params.questionId) {
@@ -664,5 +664,534 @@ Return strict JSON:
       matchedChapterObjs.length > 0
         ? matchedChapterObjs.map((c) => c.name)
         : Array.from(new Set(finalSources.map((s) => s.chapter))),
+  };
+}
+
+export interface AssembleExamGoalQuizParams {
+  rawQuery: string;
+  targetExam: string;
+  preResolvedPhase?: { id: string; name: string } | null;
+  questionCount: number;
+  preferredDifficulty?: AdaptiveDifficultyTarget;
+  priorityChapterNames?: string[];
+}
+
+export interface ExamGoalQuizResult {
+  questions: PyqSource[];
+  resolvedExamName: string;
+  quizMode: "SINGLE_CHAPTER" | "MIXED_CHAPTERS";
+  chaptersCovered: string[];
+  displayTopicLabel: string;
+}
+
+const QUIZ_META_STOP_WORDS = new Set([
+  ...Array.from(STOP_WORDS),
+  "quiz", "quizzes", "test", "drill", "make", "create", "build", "start", "launch",
+  "generate", "ask", "take", "mix", "mixed", "mixup", "multi", "multiple", "chapters",
+  "chapter", "particular", "single", "specific", "combined", "random", "full", "all",
+  "syllabus", "overall", "mock", "upto", "according", "acc", "goal", "target", "exam",
+  "student", "my", "level", "easy", "medium", "hard", "tough", "basic", "mcq", "mcqs",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "ssc", "cgl", "chsl", "mts", "cpo", "rrb", "ntpc", "ibps", "sbi", "jee", "neet",
+  "cbse", "tier", "paper", "cbt", "prelims", "mains", "constable", "grad", "graduate",
+  "sawal", "prashn", "ek", "do", "teen", "char", "paanch", "panch", "chhah", "saat",
+  "aath", "nau", "das", "banaye", "banao", "lo", "pucho",
+]);
+
+const SUBJECT_ALIAS_GROUPS: Array<{ regex: RegExp; subjectKeywords: string[] }> = [
+  {
+    regex: /\b(quant|quantitative|maths?|mathematics|arithmetic|aptitude)\b|गणित|मैथ्स/i,
+    subjectKeywords: ["quant", "math", "arithmetic", "numerical"],
+  },
+  {
+    regex: /\b(reasoning|general\s+intelligence|logical)\b|रीजनिंग|तर्कशक्ति/i,
+    subjectKeywords: ["reasoning", "intelligence", "mental"],
+  },
+  {
+    regex: /\b(english|grammar|vocab|comprehension)\b|अंग्रेजी|इंग्लिश/i,
+    subjectKeywords: ["english"],
+  },
+  {
+    regex: /\b(gk|gs|general\s+awareness|general\s+knowledge|general\s+studies|current\s+affairs)\b|सामान्य\s*ज्ञान|जीके/i,
+    subjectKeywords: ["awareness", "knowledge", "studies"],
+  },
+  {
+    regex: /\b(physics)\b|भौतिकी|फिजिक्स/i,
+    subjectKeywords: ["physics"],
+  },
+  {
+    regex: /\b(chemistry)\b|रसायन|केमिस्ट्री/i,
+    subjectKeywords: ["chemistry"],
+  },
+  {
+    regex: /\b(biology|botany|zoology)\b|जीव\s*विज्ञान|बायोलॉजी/i,
+    subjectKeywords: ["biology", "botany", "zoology"],
+  },
+  {
+    regex: /\b(general\s+hindi|hindi\s+grammar|vyakaran)\b|सामान्य\s*हिंदी|व्याकरण/i,
+    subjectKeywords: ["hindi"],
+  },
+];
+
+function normalizeTopicPhrase(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Assembles 1 to 10 verified official MCQ PYQs strictly scoped to the student's target exam goal,
+ * supporting both a single particular chapter and balanced round-robin mixed-chapter quizzes.
+ */
+export async function assembleExamGoalQuizPyqs(
+  params: AssembleExamGoalQuizParams
+): Promise<ExamGoalQuizResult> {
+  const qCount = Math.min(Math.max(Math.round(params.questionCount || 5), 1), 10);
+  const rawQuery = (params.rawQuery || "").trim();
+
+  let phase =
+    params.preResolvedPhase || (await resolveExamPhaseRecord(params.targetExam));
+  if (!phase) {
+    phase = await resolveExamPhaseRecord("SSC CGL (Tier 1)");
+  }
+  if (!phase) {
+    return {
+      questions: [],
+      resolvedExamName: params.targetExam || "SSC CGL (Tier 1)",
+      quizMode: "SINGLE_CHAPTER",
+      chaptersCovered: [],
+      displayTopicLabel: "Exam Practice",
+    };
+  }
+
+  const loadPhaseChapters = async (phaseId: string) => {
+    const cached = chaptersByPhaseLru.get(phaseId);
+    if (cached && cached.expiresAt > Date.now()) return cached.rows;
+    const rows = await prisma.chapter.findMany({
+      where: {
+        subject: { examPhaseId: phaseId },
+        OR: [{ status: null }, { status: { not: "REMOVED" } }],
+      },
+      select: {
+        id: true,
+        name: true,
+        subject: { select: { id: true, name: true } },
+        _count: { select: { questions: true } },
+      },
+    });
+    chaptersByPhaseLru.set(phaseId, {
+      rows,
+      expiresAt: Date.now() + PYQ_CACHE_TTL_MS,
+    });
+    return rows;
+  };
+
+  let allChapters = await loadPhaseChapters(phase.id);
+  let populatedChapters = allChapters.filter((c) => c._count.questions > 0);
+
+  // Safety fallback if user picked an unpopulated exam goal (e.g., UPSC CSE Prelims with 0 rows)
+  if (populatedChapters.length === 0) {
+    const fallbackPhase = await resolveExamPhaseRecord("SSC CGL (Tier 1)");
+    if (fallbackPhase && fallbackPhase.id !== phase.id) {
+      phase = fallbackPhase;
+      allChapters = await loadPhaseChapters(phase.id);
+      populatedChapters = allChapters.filter((c) => c._count.questions > 0);
+    }
+  }
+
+  if (populatedChapters.length === 0) {
+    return {
+      questions: [],
+      resolvedExamName: phase.name,
+      quizMode: "SINGLE_CHAPTER",
+      chaptersCovered: [],
+      displayTopicLabel: phase.name,
+    };
+  }
+
+  const hasMixIntent =
+    /\b(mix(?:ed)?(?:\s+up)?|multi[\s-]*chapter|multiple\s+chapters?|all\s+chapters?|different\s+chapters?|various\s+chapters?|full\s+syllabus|complete\s+syllabus|combined|overall|mock\s+quiz|random\s+chapters?)\b|मिक्स|मिश्रित|सारे\s*चैप्टर|सभी\s*चैप्टर|अलग[\s-]*अलग/i.test(
+      rawQuery
+    );
+
+  // Strip exam goal words from query before topic matching so "SSC CGL" doesn't noise-match chapters
+  const examNorm = normalizeTopicPhrase(phase.name.replace(/\(.*?\)/g, ""));
+  let queryNorm = normalizeTopicPhrase(rawQuery);
+  if (examNorm.length >= 4) {
+    queryNorm = queryNorm.replace(examNorm, " ").replace(/\s+/g, " ").trim();
+  }
+
+  const synonymTokens = expandIndicSynonyms(rawQuery);
+  const topicTokens = Array.from(
+    new Set([
+      ...synonymTokens,
+      ...queryNorm
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !QUIZ_META_STOP_WORDS.has(w)),
+    ])
+  );
+
+  // 1. Detect matched subjects (if student asked e.g. "10 question mixed Quant & Reasoning quiz")
+  const matchedSubjectKeywords = new Set<string>();
+  for (const grp of SUBJECT_ALIAS_GROUPS) {
+    if (grp.regex.test(rawQuery)) {
+      grp.subjectKeywords.forEach((k) => matchedSubjectKeywords.add(k));
+    }
+  }
+  const subjectScopedChapters =
+    matchedSubjectKeywords.size > 0
+      ? populatedChapters.filter((c) => {
+          const sLower = c.subject.name.toLowerCase();
+          return Array.from(matchedSubjectKeywords).some((kw) =>
+            sLower.includes(kw)
+          );
+        })
+      : [];
+
+  // 2. Detect explicit chapter matches
+  const phraseMatchedChapters = populatedChapters.filter((c) => {
+    const cn = normalizeTopicPhrase(c.name);
+    if (cn.length < 4) return false;
+    return queryNorm.includes(cn);
+  });
+
+  let specificChapters: any[] = [...phraseMatchedChapters];
+
+  if (specificChapters.length === 0 && topicTokens.length > 0) {
+    const tokenScored = populatedChapters
+      .map((c) => {
+        const cn = normalizeTopicPhrase(c.name);
+        const cWords = cn.split(/\s+/).filter((w) => w.length >= 3 && w !== "and");
+        let hits = 0;
+        for (const tok of topicTokens) {
+          if (
+            tok.length >= 4 &&
+            cWords.some((cw) => cw === tok || cw.startsWith(tok) || tok.startsWith(cw))
+          ) {
+            hits += 2;
+          }
+        }
+        return { chapter: c, hits };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits || b.chapter._count.questions - a.chapter._count.questions);
+
+    if (tokenScored.length > 0) {
+      const topHit = tokenScored[0].hits;
+      // Keep multiple chapters if user used separators/mix or multiple chapters tied/scored strongly
+      const hasMultiSeparator = /,|\/|\+|\b(?:and|aur|or)\b|और|तथा/i.test(rawQuery);
+      specificChapters = tokenScored
+        .filter((x) =>
+          hasMixIntent || hasMultiSeparator
+            ? x.hits >= Math.max(2, Math.floor(topHit / 2))
+            : x.hits === topHit
+        )
+        .slice(0, hasMixIntent || hasMultiSeparator ? 6 : 1)
+        .map((x) => x.chapter);
+    }
+  }
+
+  // 3. Semantic expansion via Gemini-Lite ONLY when student typed an informal/regional topic with 0 lexical hits
+  if (
+    specificChapters.length === 0 &&
+    subjectScopedChapters.length === 0 &&
+    !hasMixIntent &&
+    topicTokens.length > 0
+  ) {
+    try {
+      const catalogPreview = populatedChapters
+        .slice(0, 95)
+        .map((c) => `${c.subject.name} > ${c.name}`)
+        .join(" | ");
+      const exp = await callModelJson<{
+        isMixed?: boolean;
+        matchedChapters?: string[];
+      }>({
+        tier: "fast",
+        temperature: 0.05,
+        maxOutputTokens: 300,
+        prompt: `Map this student's quiz request for "${phase.name}" to 1 exact chapter (if single topic) or 2-5 chapters (if mixed/multi-topic) from the catalog.
+Student Quiz Request: "${rawQuery.slice(0, 300)}"
+Catalog: ${catalogPreview}
+Return strict JSON: { "isMixed": false, "matchedChapters": ["Exact chapter name"] }`,
+      });
+      if (Array.isArray(exp.data?.matchedChapters) && exp.data.matchedChapters.length > 0) {
+        const wanted = exp.data.matchedChapters.map((s) =>
+          normalizeTopicPhrase(s.split(">").pop() || s)
+        );
+        const aiHits = populatedChapters.filter((c) => {
+          const cn = normalizeTopicPhrase(c.name);
+          return wanted.some((w) => w && (cn === w || cn.includes(w) || w.includes(cn)));
+        });
+        if (aiHits.length > 0) {
+          specificChapters = aiHits.slice(0, exp.data?.isMixed ? 6 : 1);
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Assemble final target chapter bucket & determine SINGLE_CHAPTER vs MIXED_CHAPTERS
+  let targetChapters: any[] = [];
+  let quizMode: "SINGLE_CHAPTER" | "MIXED_CHAPTERS" = "SINGLE_CHAPTER";
+
+  const buildBalancedMixBucket = (pool: any[], seedChapters: any[]) => {
+    const maxChapters = Math.min(Math.max(qCount, 3), 8, pool.length);
+    const picked: any[] = [];
+    const seen = new Set<string>();
+
+    const pushCh = (ch: any) => {
+      if (ch && !seen.has(ch.id) && picked.length < maxChapters) {
+        seen.add(ch.id);
+        picked.push(ch);
+      }
+    };
+
+    seedChapters.forEach(pushCh);
+
+    // Prioritize student's weak/priority chapters inside this exam goal
+    if (Array.isArray(params.priorityChapterNames)) {
+      for (const pName of params.priorityChapterNames) {
+        const pn = normalizeTopicPhrase(pName);
+        if (!pn) continue;
+        const found = pool.find((c) => {
+          const cn = normalizeTopicPhrase(c.name);
+          return cn.includes(pn) || pn.includes(cn);
+        });
+        if (found) pushCh(found);
+      }
+    }
+
+    // Round-robin across subjects sorted by PYQ weightage so exam-goal mix spans the full syllabus
+    const bySubject = new Map<string, any[]>();
+    const sortedPool = [...pool].sort(
+      (a, b) => b._count.questions - a._count.questions
+    );
+    for (const ch of sortedPool) {
+      const sId = ch.subject.id;
+      if (!bySubject.has(sId)) bySubject.set(sId, []);
+      bySubject.get(sId)!.push(ch);
+    }
+    const subjectQueues = Array.from(bySubject.values());
+    let round = 0;
+    while (picked.length < maxChapters && subjectQueues.length > 0) {
+      let addedInRound = false;
+      for (const q of subjectQueues) {
+        if (q[round]) {
+          pushCh(q[round]);
+          addedInRound = true;
+          if (picked.length >= maxChapters) break;
+        }
+      }
+      if (!addedInRound) break;
+      round++;
+    }
+    return picked;
+  };
+
+  if (specificChapters.length >= 2) {
+    quizMode = "MIXED_CHAPTERS";
+    targetChapters = specificChapters.slice(0, Math.min(Math.max(qCount, 2), 8));
+  } else if (hasMixIntent) {
+    quizMode = "MIXED_CHAPTERS";
+    const basePool =
+      subjectScopedChapters.length >= 2 ? subjectScopedChapters : populatedChapters;
+    targetChapters = buildBalancedMixBucket(basePool, specificChapters);
+  } else if (specificChapters.length === 1) {
+    quizMode = "SINGLE_CHAPTER";
+    targetChapters = [specificChapters[0]];
+  } else if (subjectScopedChapters.length > 0) {
+    if (subjectScopedChapters.length === 1) {
+      quizMode = "SINGLE_CHAPTER";
+      targetChapters = [subjectScopedChapters[0]];
+    } else {
+      quizMode = "MIXED_CHAPTERS";
+      targetChapters = buildBalancedMixBucket(subjectScopedChapters, []);
+    }
+  } else {
+    // Student asked e.g. "Make a 10 question quiz for my exam goal" without naming a chapter
+    quizMode = qCount >= 4 || populatedChapters.length > 1 ? "MIXED_CHAPTERS" : "SINGLE_CHAPTER";
+    targetChapters =
+      quizMode === "MIXED_CHAPTERS"
+        ? buildBalancedMixBucket(populatedChapters, [])
+        : [populatedChapters.sort((a, b) => b._count.questions - a._count.questions)[0]];
+  }
+
+  const chapterIds = targetChapters.map((c) => c.id);
+  const poolTake = Math.max(qCount * 7, 42);
+  const exactDiff =
+    params.preferredDifficulty && params.preferredDifficulty !== "PROGRESSIVE"
+      ? (params.preferredDifficulty as "EASY" | "MEDIUM" | "HARD")
+      : null;
+
+  let rawRows: any[] = [];
+  if (exactDiff === "EASY" || exactDiff === "HARD") {
+    rawRows = await prisma.question.findMany({
+      where: {
+        chapterId: { in: chapterIds },
+        type: "MCQ",
+        difficulty: exactDiff,
+        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+      },
+      include: {
+        examPhase: { select: { id: true, name: true } },
+        subject: { select: { name: true } },
+        chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+      },
+      orderBy: { year: "desc" },
+      take: Math.min(poolTake, qCount * 3),
+    });
+  }
+
+  if (rawRows.length < poolTake) {
+    const existingIds = rawRows.map((r) => r.id);
+    // Fetch evenly per chapter when MIXED_CHAPTERS so 1 massive chapter doesn't crowd out smaller chapters in `orderBy: { year: "desc" }`
+    if (quizMode === "MIXED_CHAPTERS" && chapterIds.length > 1) {
+      const perChapterTake = Math.max(Math.ceil((qCount * 4) / chapterIds.length), 6);
+      const perChLists = await Promise.all(
+        chapterIds.map((chId) =>
+          prisma.question.findMany({
+            where: {
+              chapterId: chId,
+              type: "MCQ",
+              ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
+              NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+            },
+            include: {
+              examPhase: { select: { id: true, name: true } },
+              subject: { select: { name: true } },
+              chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+            },
+            orderBy: { year: "desc" },
+            take: perChapterTake,
+          })
+        )
+      );
+      for (const list of perChLists) {
+        rawRows.push(...list);
+      }
+    } else {
+      const backfill = await prisma.question.findMany({
+        where: {
+          chapterId: { in: chapterIds },
+          type: "MCQ",
+          ...(existingIds.length > 0 ? { id: { notIn: existingIds } } : {}),
+          NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        },
+        include: {
+          examPhase: { select: { id: true, name: true } },
+          subject: { select: { name: true } },
+          chapter: { select: { id: true, name: true, subject: { select: { name: true } } } },
+        },
+        orderBy: { year: "desc" },
+        take: poolTake - rawRows.length,
+      });
+      rawRows.push(...backfill);
+    }
+  }
+
+  // Convert, validate MCQs, and score for adaptive difficulty
+  const validScored = rawRows
+    .map((r) => {
+      const src = toPyqSource(r);
+      if (!src || src.options.length < 2 || !src.correctAnswer) return null;
+      let score = 0;
+      if (src.verifiedSolution) score += 2;
+      if (src.year >= 2022) score += 1;
+      if (exactDiff) {
+        if (src.difficulty === exactDiff) score += 12;
+        else if (src.difficulty === "MEDIUM") score += 3;
+      }
+      return { src, score };
+    })
+    .filter((x): x is { src: PyqSource; score: number } => Boolean(x))
+    .sort((a, b) => b.score - a.score || b.src.year - a.src.year);
+
+  const selected: PyqSource[] = [];
+  const usedIds = new Set<string>();
+
+  if (quizMode === "MIXED_CHAPTERS" && chapterIds.length > 1) {
+    // Round-robin across targetChapters so every requested chapter gets fair representation!
+    const buckets = new Map<string, PyqSource[]>();
+    for (const chId of chapterIds) buckets.set(chId, []);
+    for (const item of validScored) {
+      if (!usedIds.has(item.src.id)) {
+        const arr = buckets.get(item.src.chapterId);
+        if (arr) arr.push(item.src);
+      }
+    }
+
+    const ladder: Array<"EASY" | "MEDIUM" | "HARD"> = ["EASY", "MEDIUM", "HARD"];
+    let cursor = 0;
+    let safety = 0;
+    while (selected.length < qCount && safety < qCount * 12) {
+      safety++;
+      let addedAny = false;
+      for (const chId of chapterIds) {
+        if (selected.length >= qCount) break;
+        const arr = buckets.get(chId) || [];
+        let pickIdx = -1;
+        if (params.preferredDifficulty === "PROGRESSIVE") {
+          const desiredTier = ladder[selected.length % ladder.length];
+          pickIdx = arr.findIndex(
+            (q) => !usedIds.has(q.id) && q.difficulty === desiredTier
+          );
+        }
+        if (pickIdx === -1) {
+          pickIdx = arr.findIndex((q) => !usedIds.has(q.id));
+        }
+        if (pickIdx !== -1) {
+          const chosen = arr[pickIdx];
+          usedIds.add(chosen.id);
+          selected.push(chosen);
+          addedAny = true;
+        }
+        cursor++;
+      }
+      if (!addedAny) break;
+    }
+  } else if (params.preferredDifficulty === "PROGRESSIVE") {
+    const ladder: Array<"EASY" | "MEDIUM" | "HARD"> = ["EASY", "MEDIUM", "HARD"];
+    // Build smooth Easy -> Medium -> Hard progression across qCount (e.g. 3 Easy, 4 Medium, 3 Hard for 10 Qs)
+    for (let i = 0; i < qCount; i++) {
+      const tierIdx = Math.min(2, Math.floor((i * 3) / Math.max(1, qCount)));
+      const desiredTier = ladder[tierIdx];
+      const match =
+        validScored.find(
+          (x) => !usedIds.has(x.src.id) && x.src.difficulty === desiredTier
+        ) || validScored.find((x) => !usedIds.has(x.src.id));
+      if (!match) break;
+      usedIds.add(match.src.id);
+      selected.push(match.src);
+    }
+  } else {
+    for (const item of validScored) {
+      if (selected.length >= qCount) break;
+      if (!usedIds.has(item.src.id)) {
+        usedIds.add(item.src.id);
+        selected.push(item.src);
+      }
+    }
+  }
+
+  const chaptersCovered = Array.from(new Set(selected.map((q) => q.chapter)));
+  const finalMode: "SINGLE_CHAPTER" | "MIXED_CHAPTERS" =
+    chaptersCovered.length > 1 ? "MIXED_CHAPTERS" : "SINGLE_CHAPTER";
+
+  const displayTopicLabel =
+    finalMode === "SINGLE_CHAPTER"
+      ? chaptersCovered[0] || targetChapters[0]?.name || phase.name
+      : chaptersCovered.length <= 3
+      ? chaptersCovered.join(" + ")
+      : `Mixed Chapters (${chaptersCovered.length} Topics)`;
+
+  return {
+    questions: selected,
+    resolvedExamName: phase.name,
+    quizMode: finalMode,
+    chaptersCovered,
+    displayTopicLabel,
   };
 }

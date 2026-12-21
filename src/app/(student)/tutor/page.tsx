@@ -1640,19 +1640,19 @@ function TutorWorkspaceInner() {
     mode === "PRACTICE"
       ? [
           {
-            badge: "🎯 Quiz",
-            label: "Quiz me on my #1 priority topic",
-            prompt: `Inspect my recent attempts and launch a 3-question interactive PYQ quiz on my #1 priority topic for ${targetExam}`,
+            badge: "🔀 10-Q Mixed",
+            label: `Make a 10-question mixed chapter quiz for ${targetExam}`,
+            prompt: `Make a 10-question mixed chapter PYQ quiz across key syllabus topics for ${targetExam}`,
           },
           {
-            badge: "⚡ Speed",
-            label: "Give me a tricky Quant / Maths PYQ",
-            prompt: `Give me a tricky Quantitative / Maths PYQ for ${targetExam} and test my speed`,
+            badge: "🎯 Chapter Quiz",
+            label: "Quiz me with 5 PYQs on my #1 priority topic",
+            prompt: `Inspect my recent attempts and launch a 5-question interactive PYQ quiz on my #1 priority topic for ${targetExam}`,
           },
           {
-            badge: "🔥 Sprint",
-            label: "Start a 3-question rapid PYQ drill",
-            prompt: `Start an interactive 3-question PYQ drill on high-weightage chapters of ${targetExam}`,
+            badge: "⚡ Custom Mix",
+            label: "Make an 8-Q quiz mixing 2–3 key chapters",
+            prompt: `Make an 8-question mixed PYQ quiz combining high-weightage chapters for ${targetExam}`,
           },
         ]
       : [
@@ -2677,6 +2677,8 @@ function TutorWorkspaceInner() {
                     ? "Optional: add a note (e.g. 'check my step 3' or 'Hindi mein samjhao')..."
                     : pinnedQuestion
                     ? "Ask your specific doubt on this PYQ..."
+                    : mode === "PRACTICE"
+                    ? `Make up to a 10-Q chapter or mixed quiz for ${targetExam} (e.g. "10-Q mixed quiz" or "8 Qs on Profit & Loss")...`
                     : activeLangConfig.placeholder
                 }
                 className="flex-1 min-w-0 bg-transparent resize-none max-h-28 py-1 text-[14px] sm:text-[14.5px] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none leading-snug"

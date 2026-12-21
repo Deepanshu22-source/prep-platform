@@ -15,6 +15,7 @@ import {
 } from "./indicLanguages";
 import {
   searchRelevantPyqs,
+  assembleExamGoalQuizPyqs,
   PyqSource,
   type AdaptiveDifficultyTarget,
 } from "./pyqSearch";
@@ -46,6 +47,8 @@ export type AgentWidgetPayload =
       title: string;
       examName: string;
       topic: string;
+      quizMode?: "SINGLE_CHAPTER" | "MIXED_CHAPTERS";
+      chaptersCovered?: string[];
       adaptiveLevelLabel?: string;
       questions: Array<{
         id: string;
@@ -148,18 +151,18 @@ const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "launch_inline_pyq_quiz",
     description:
-      "Generate an interactive playable MCQ PYQ mini-quiz widget directly inside the chat stream (2 to 4 official PYQs). Call whenever the student asks for a quiz, test, practice questions, or when mode is PRACTICE.",
+      "Generate an interactive playable MCQ PYQ quiz widget directly inside the chat stream (1 to 10 official PYQs from either a single particular chapter OR mixed chapters tailored to the student's target exam goal). Call whenever the student asks to make/create/start a quiz, test, mixed-chapter drill, practice questions, or when mode is PRACTICE.",
     parameters: {
       type: Type.OBJECT,
       properties: {
         topic: {
           type: Type.STRING,
           description:
-            "Target chapter/topic for the quiz, or 'WEAKEST' to target the student's #1 weak/priority topic.",
+            "Target chapter name, comma-separated chapters for a multi-chapter mix, 'MIXED' for a mixed-chapter quiz across the student's exam goal, or 'WEAKEST' for the student's #1 weak topic.",
         },
         questionCount: {
           type: Type.INTEGER,
-          description: "Number of questions in the inline quiz (2 to 4, default 3).",
+          description: "Number of questions in the inline quiz (1 to 10).",
         },
       },
       required: ["topic"],
@@ -209,6 +212,61 @@ export interface TutorLearnerProfile {
   avgMasteryPct?: number | null;
   weakestTopics?: Array<{ chapterName: string; masteryPct: number }>;
   teachingStyle?: "AUTO" | "BASICS_FIRST" | "FAST_SHORTCUT";
+}
+
+const WORD_TO_QUIZ_COUNT: Array<{ regex: RegExp; count: number }> = [
+  { regex: /\b(ten|das)\b|दस/i, count: 10 },
+  { regex: /\b(nine|nau)\b|नौ/i, count: 9 },
+  { regex: /\b(eight|aath)\b|आठ/i, count: 8 },
+  { regex: /\b(seven|saat)\b|सात/i, count: 7 },
+  { regex: /\b(six|chhah|cheh)\b|छह/i, count: 6 },
+  { regex: /\b(five|paanch|panch)\b|पाँच|पांच/i, count: 5 },
+  { regex: /\b(four|chaar|char)\b|चार/i, count: 4 },
+  { regex: /\b(three|teen)\b|तीन/i, count: 3 },
+  { regex: /\b(two|do)\b|दो/i, count: 2 },
+  { regex: /\b(one)\b/i, count: 1 },
+];
+
+export function extractRequestedQuizCount(
+  rawMessage: string,
+  plannerCount?: number
+): number {
+  const msg = rawMessage.trim();
+  // 1. Explicit numeric count tied to question/quiz nouns (e.g. "10 questions", "quiz of 8", "10-Q", "upto 10", "10 सवाल")
+  const directPatterns = [
+    /\b(?:up\s*to|upto)\s*(\d{1,2})\b/i,
+    /\b(\d{1,2})\s*[-\s]*(?:questions?|qs?|pyqs?|mcqs?|problems?|items?|सवाल|प्रश्न)\b/i,
+    /\b(?:quiz|test|drill|set)\s+(?:of|with)\s+(\d{1,2})\b/i,
+    /\b(?:give|ask|make|create|launch|start)\s+(?:me\s+)?(?:a\s+)?(\d{1,2})\b/i,
+  ];
+  for (const pat of directPatterns) {
+    const m = msg.match(pat);
+    if (m?.[1]) {
+      const n = Number(m[1]);
+      if (!Number.isNaN(n) && n >= 1) {
+        return Math.min(n, 10);
+      }
+    }
+  }
+
+  // 2. Number words next to quiz/question intent ("ten questions", "दस सवाल", "paanch sawal")
+  for (const w of WORD_TO_QUIZ_COUNT) {
+    if (w.regex.test(msg)) {
+      return Math.min(Math.max(w.count, 1), 10);
+    }
+  }
+
+  // 3. Planner-provided integer (1..10)
+  if (typeof plannerCount === "number" && plannerCount >= 1) {
+    return Math.min(Math.max(Math.round(plannerCount), 1), 10);
+  }
+
+  // 4. Smart default: 5 questions for mixed-chapter quizzes, 3 for quick single-topic drills
+  const isMixed =
+    /\b(mix(?:ed)?(?:\s+up)?|multi[\s-]*chapter|all\s+chapters?|full\s+syllabus|combined)\b|मिक्स|मिश्रित|सभी\s*चैप्टर/i.test(
+      msg
+    );
+  return isMixed ? 5 : 3;
 }
 
 function resolveAdaptiveDifficulty(params: {
@@ -504,7 +562,7 @@ export async function runBoundedTutorAgent(params: {
         msgTrim
       );
     const explicitQuizKeyword =
-      /\b(quiz|test\s+me|mini[\s-]*drill|give\s+me\s+\d+\s+.*pyq|practice\s+questions|mcq\s+drill)\b|क्विज़|सवाल\s+पूछो/i.test(
+      /\b(quiz|quizzes|test\s+me|take\s+my\s+test|mini[\s-]*drill|make\s+(?:me\s+)?a\s+.*?(?:quiz|test|drill)|create\s+(?:a\s+)?.*?(?:quiz|test)|mix(?:ed)?(?:\s+up)?\s+chapter.*?(?:quiz|questions?|pyqs?|test)?|give\s+me\s+\d+\s+.*?(?:pyqs?|questions?|mcqs?)|ask\s+me\s+\d+\s+.*?(?:questions?|pyqs?|mcqs?)|\d+\s*[-\s]*(?:questions?|qs?|pyqs?|mcqs?)\s+(?:quiz|test|drill|on|from)|practice\s+questions|mcq\s+drill)\b|क्विज़|क्विज|टेस्ट\s*लो|सवाल\s+पूछो|प्रश्न\s+पूछो|मिक्स\s*चैप्टर/i.test(
         msgTrim
       );
     const wantsQuiz =
@@ -513,6 +571,8 @@ export async function runBoundedTutorAgent(params: {
       /\b(bookmark|save\s+this|save\s+to\s+revision|save\s+to\s+vault)\b/i.test(
         msgTrim
       );
+
+    const parsedQuizCount = extractRequestedQuizCount(msgTrim);
 
     // 0ms Deterministic Routing for 85%+ of turns (eliminates 1.5s Stage-1 LLM hop!)
     if (wantsWorkflow && !explicitQuizKeyword && !wantsTelemetry) {
@@ -551,7 +611,7 @@ export async function runBoundedTutorAgent(params: {
       plannedCalls = [
         {
           name: "launch_inline_pyq_quiz",
-          args: { topic: msgTrim, questionCount: 3 },
+          args: { topic: msgTrim, questionCount: parsedQuizCount },
         },
       ];
     } else {
@@ -623,7 +683,10 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
       ) {
         plannedCalls.push({
           name: "launch_inline_pyq_quiz",
-          args: { topic: params.rawMessage, questionCount: 3 },
+          args: {
+            topic: params.rawMessage,
+            questionCount: extractRequestedQuizCount(params.rawMessage),
+          },
         });
       } else {
         plannedCalls.push({
@@ -692,11 +755,22 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
         }`;
       } else if (call.name === "launch_inline_pyq_quiz") {
         const rawTopic = String(call.args.topic || "").trim();
-        const resolvedTopic =
-          !rawTopic || rawTopic.toUpperCase() === "WEAKEST"
-            ? discoveredPriorityChapter || "Profit, Loss & Discount"
-            : rawTopic;
-        const qCount = Math.min(Math.max(Number(call.args.questionCount) || 3, 2), 4);
+        const isWeakestOnly =
+          rawTopic.toUpperCase() === "WEAKEST" ||
+          /\b(my\s+#?1?\s*(?:weak(?:est)?|priority)\s*(?:topic|chapter))\b/i.test(
+            params.rawMessage
+          );
+        const resolvedTopic = isWeakestOnly
+          ? discoveredPriorityChapter ||
+            params.learnerProfile?.weakestTopics?.[0]?.chapterName ||
+            "Profit & Loss"
+          : rawTopic || params.rawMessage;
+
+        const qCount = extractRequestedQuizCount(
+          params.rawMessage,
+          Number(call.args.questionCount) || undefined
+        );
+
         const adaptive = resolveAdaptiveDifficulty({
           rawMessage: params.rawMessage,
           topicHint: resolvedTopic,
@@ -705,54 +779,55 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
           dbWeakTopics: discoveredDbWeakTopics,
         });
 
-        let quizSearch = await searchRelevantPyqs({
-          query: resolvedTopic,
+        const priorityChapters = Array.from(
+          new Set([
+            ...(discoveredPriorityChapter ? [discoveredPriorityChapter] : []),
+            ...(params.learnerProfile?.weakestTopics?.map((w) => w.chapterName) || []),
+            ...discoveredDbWeakTopics.map((w) => w.chapterName),
+          ])
+        );
+
+        const quizAssembled = await assembleExamGoalQuizPyqs({
+          rawQuery: isWeakestOnly ? resolvedTopic : `${params.rawMessage} ${rawTopic !== params.rawMessage ? rawTopic : ""}`.trim(),
           targetExam: resolvedExamName,
           preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
+          questionCount: qCount,
           preferredDifficulty: adaptive.target,
-          limit: qCount + 3,
+          priorityChapterNames: priorityChapters,
         });
 
-        let didSelfCorrect = false;
-        if (quizSearch.sources.filter((s) => s.options.length >= 2).length === 0) {
-          didSelfCorrect = true;
-          quizSearch = await searchRelevantPyqs({
-            query: "high weightage important concepts",
-            targetExam: resolvedExamName,
-            preResolvedPhase: phase ? { id: phase.id, name: phase.name } : null,
-            preferredDifficulty: adaptive.target,
-            skipSemanticExpansion: true,
-            limit: qCount + 3,
-          });
-        }
-
-        const mcqPyqs = quizSearch.sources
-          .filter((s) => s.options.length >= 2 && s.correctAnswer)
-          .slice(0, qCount);
+        const mcqPyqs = quizAssembled.questions.slice(0, qCount);
 
         if (mcqPyqs.length > 0) {
           for (const p of mcqPyqs) {
             if (!collectedPyqs.some((x) => x.id === p.id)) collectedPyqs.push(p);
           }
 
-          const topicLabel = mcqPyqs[0].chapter || resolvedTopic;
+          const topicLabel = quizAssembled.displayTopicLabel || mcqPyqs[0].chapter;
+          const isMixed = quizAssembled.quizMode === "MIXED_CHAPTERS";
+
           agentTrace.push({
             step: stepNum,
             tool: "launch_inline_pyq_quiz",
-            label: didSelfCorrect
-              ? "Self-Corrected & Built Adaptive PYQ Quiz"
-              : "Built Adaptive-Difficulty PYQ Quiz",
-            argsSummary: `topic="${resolvedTopic}", count=${mcqPyqs.length}, level=${adaptive.target}`,
-            resultSummary: `${mcqPyqs.length} verified MCQ PYQs (${topicLabel}) • ${adaptive.label}`,
+            label: isMixed
+              ? `Built ${mcqPyqs.length}-Q Mixed-Chapter PYQ Quiz (${quizAssembled.chaptersCovered.length} Chapters)`
+              : `Built ${mcqPyqs.length}-Q Chapter PYQ Quiz`,
+            argsSummary: `exam="${quizAssembled.resolvedExamName}", mode=${quizAssembled.quizMode}, count=${mcqPyqs.length}, level=${adaptive.target}`,
+            resultSummary: `${mcqPyqs.length} verified PYQs (${quizAssembled.chaptersCovered.slice(0, 4).join(", ")}${
+              quizAssembled.chaptersCovered.length > 4 ? "..." : ""
+            }) • ${adaptive.label}`,
             durationMs: Date.now() - tStart,
-            selfCorrected: didSelfCorrect,
           });
 
           widgets.push({
             type: "INLINE_QUIZ",
-            title: `${topicLabel} — ${mcqPyqs.length}-Q Adaptive PYQ Drill`,
-            examName: resolvedExamName,
+            title: isMixed
+              ? `${quizAssembled.resolvedExamName} — ${mcqPyqs.length}-Q Mixed Chapter Quiz`
+              : `${topicLabel} — ${mcqPyqs.length}-Q ${quizAssembled.resolvedExamName} Quiz`,
+            examName: quizAssembled.resolvedExamName,
             topic: topicLabel,
+            quizMode: quizAssembled.quizMode,
+            chaptersCovered: quizAssembled.chaptersCovered,
             adaptiveLevelLabel: adaptive.label,
             questions: mcqPyqs.map((q) => ({
               id: q.id,
@@ -763,13 +838,19 @@ Decide which tool(s) to call right now (you may call 1 to 3 tools in parallel in
               options: q.options,
               correctAnswer: q.correctAnswer,
               shortcutHint: q.verifiedSolution
-                ? q.verifiedSolution.slice(0, 220)
+                ? q.verifiedSolution.slice(0, 240)
                 : null,
             })),
           });
 
-          quizSummaryBlock = `INTERACTIVE QUIZ WIDGET RENDERED IN CHAT:
-- ${mcqPyqs.length} real official MCQ PYQs on "${topicLabel}" are now displayed as an interactive card directly below your message. Do NOT repeat all 4 option lists in markdown text or spoil their answers—invite the student to tap their answers directly on the interactive quiz card!`;
+          quizSummaryBlock = `INTERACTIVE ${quizAssembled.quizMode} QUIZ WIDGET RENDERED IN CHAT:
+- Exam Goal: ${quizAssembled.resolvedExamName}
+- Question Count: ${mcqPyqs.length} verified official MCQ PYQs
+- Chapters Included (${quizAssembled.chaptersCovered.length}): ${quizAssembled.chaptersCovered.join(", ")}
+- Difficulty Calibration: ${adaptive.label}
+Do NOT repeat the questions or 4 option lists in markdown text and NEVER spoil any answer key—simply introduce the ${mcqPyqs.length}-question ${
+            isMixed ? "mixed-chapter" : `"${topicLabel}"`
+          } quiz for ${quizAssembled.resolvedExamName} in 2–3 crisp, encouraging sentences and invite the student to start solving directly on the interactive quiz card below!`;
         }
       } else if (call.name === "save_to_revision_vault") {
         const validTags: BookmarkTag[] = [
@@ -1072,7 +1153,7 @@ ${careerAdvice.recommendedExams
     }
   }
 
-  collectedPyqs = collectedPyqs.slice(0, 5);
+  collectedPyqs = collectedPyqs.slice(0, quizSummaryBlock ? 10 : 5);
 
   const effectiveUserPrompt =
     params.rawMessage ||
@@ -1092,7 +1173,15 @@ ${careerAdvice.recommendedExams
   // ── STAGE 3: Grounded Master Educator Synthesis (`gemini-3.8-flash`) ──
   const pyqBlock = isPureWorkflowQuery
     ? ""
-    : collectedPyqs.length > 0
+    : quizSummaryBlock
+      ? `QUIZ DECK METADATA (${collectedPyqs.length} Official PYQs Ready in Interactive Card):\n` +
+        collectedPyqs
+          .map(
+            (s, idx) =>
+              `[Q${idx + 1}] ${s.exam} (${s.year}) • ${s.chapter} • Difficulty: ${s.difficulty}`
+          )
+          .join("\n")
+      : collectedPyqs.length > 0
       ? `RETRIEVED OFFICIAL PYQs (${collectedPyqs.length} Verified Questions):\n` +
         collectedPyqs
           .map((s, idx) => {

@@ -326,6 +326,15 @@ function InlinePyqQuizWidget({
     }
   };
 
+  const uniqueChapters =
+    widget.chaptersCovered && widget.chaptersCovered.length > 0
+      ? widget.chaptersCovered
+      : Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean)));
+  const isMixedQuiz =
+    widget.quizMode === "MIXED_CHAPTERS" || uniqueChapters.length > 1;
+  const accuracyPct =
+    answeredCount > 0 ? Math.round((correctCount / answeredCount) * 100) : 0;
+
   return (
     <div className="rounded-2xl bg-zinc-50 dark:bg-[#111420] border border-emerald-500/30 p-3.5 sm:p-4 space-y-3">
       {/* Header */}
@@ -335,6 +344,11 @@ function InlinePyqQuizWidget({
           <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
             {widget.title}
           </span>
+          {isMixedQuiz && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25">
+              🔀 Mixed • {uniqueChapters.length} Chapters
+            </span>
+          )}
           {widget.adaptiveLevelLabel && (
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25">
               🎯 {widget.adaptiveLevelLabel}
@@ -346,33 +360,57 @@ function InlinePyqQuizWidget({
         </span>
       </div>
 
-      {/* Question Switcher Pills */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          {questions.map((q, idx) => {
-            const ans = answers[q.id];
-            const isCurr = idx === activeIdx;
-            const optObj = q.options.find((o) => o.label === ans);
-            const right = ans ? checkOptionRight(q, ans, optObj?.text || "") : null;
-            return (
-              <button
-                key={q.id}
-                type="button"
-                onClick={() => setActiveIdx(idx)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                  isCurr
-                    ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 border-zinc-900 dark:border-white"
-                    : right === true
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                    : right === false
-                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                    : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
-                }`}
-              >
-                Q{idx + 1}
-              </button>
-            );
-          })}
+      {/* Question Switcher Pills (Cleanly scrollable/wrappable for 1 to 10 Qs on 360px mobile) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        {questions.map((q, idx) => {
+          const ans = answers[q.id];
+          const isCurr = idx === activeIdx;
+          const optObj = q.options.find((o) => o.label === ans);
+          const right = ans ? checkOptionRight(q, ans, optObj?.text || "") : null;
+          return (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => setActiveIdx(idx)}
+              title={`${q.chapter} (${q.year})`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                isCurr
+                  ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 border-zinc-900 dark:border-white"
+                  : right === true
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  : right === false
+                  ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                  : "bg-white dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10"
+              }`}
+            >
+              Q{idx + 1}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Chapter Tag + Vernacular / Audio / Vault Toolbar */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20 truncate max-w-[220px] sm:max-w-xs">
+            📚 {currentQ.chapter}
+          </span>
+          <span className="text-[10px] font-mono font-semibold text-zinc-400">
+            {widget.examName} ({currentQ.year})
+          </span>
+          {currentQ.difficulty && (
+            <span
+              className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                currentQ.difficulty === "EASY"
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                  : currentQ.difficulty === "HARD"
+                  ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+              }`}
+            >
+              {currentQ.difficulty}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -447,24 +485,6 @@ function InlinePyqQuizWidget({
 
       {/* Question Stem (Bilingual-capable) */}
       <div className="space-y-1.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[10px] font-mono font-semibold text-zinc-400">
-            {widget.examName} ({currentQ.year}) • {currentQ.chapter}
-          </span>
-          {currentQ.difficulty && (
-            <span
-              className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded ${
-                currentQ.difficulty === "EASY"
-                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                  : currentQ.difficulty === "HARD"
-                  ? "bg-rose-500/12 text-rose-700 dark:text-rose-300"
-                  : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
-              }`}
-            >
-              {currentQ.difficulty}
-            </span>
-          )}
-        </div>
         {activeTranslation ? (
           <div className="space-y-1.5">
             <div className="text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed font-medium">
@@ -542,45 +562,76 @@ function InlinePyqQuizWidget({
         })}
       </div>
 
-      {/* Instant Feedback & Next / Sync Telemetry Bar */}
+      {/* Instant Feedback, Verified Shortcut & Prev/Next / Sync Telemetry Bar */}
       {picked && (
-        <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.07] flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs text-zinc-600 dark:text-zinc-300">
-            Official Key:{" "}
-            <strong className="text-emerald-600 dark:text-emerald-400">
-              {normalizeOfficialKey(
-                currentQ.correctAnswer,
-                currentQ.options.map((o) => o.text)
-              ).label || currentQ.correctAnswer}
-            </strong>
-          </span>
+        <div className="pt-2 border-t border-zinc-200/70 dark:border-white/[0.07] space-y-2">
+          {currentQ.shortcutHint && (
+            <div className="rounded-xl bg-white/80 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/[0.07] px-2.5 py-2 text-[11.5px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+              <MathText content={currentQ.shortcutHint} />
+            </div>
+          )}
 
-          {activeIdx < questions.length - 1 ? (
-            <button
-              type="button"
-              onClick={() => setActiveIdx((i) => i + 1)}
-              className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>Next PYQ</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
-          ) : answeredCount === questions.length ? (
-            <button
-              type="button"
-              onClick={handleRecordQuizTelemetry}
-              disabled={telemetrySaved || savingTelemetry}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>
-                {telemetrySaved
-                  ? "Synced to Analytics ✓"
-                  : savingTelemetry
-                  ? "Syncing..."
-                  : "Sync Score to Analytics"}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs text-zinc-600 dark:text-zinc-300">
+              Official Key:{" "}
+              <strong className="text-emerald-600 dark:text-emerald-400">
+                {normalizeOfficialKey(
+                  currentQ.correctAnswer,
+                  currentQ.options.map((o) => o.text)
+                ).label || currentQ.correctAnswer}
+              </strong>
+              <span className="ml-2 text-[11px] text-zinc-400">
+                ({answeredCount}/{questions.length} answered)
               </span>
-            </button>
-          ) : null}
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {activeIdx > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-semibold cursor-pointer"
+                >
+                  ← Prev
+                </button>
+              )}
+
+              {activeIdx < questions.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveIdx((i) => i + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Next PYQ ({activeIdx + 2}/{questions.length})</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {answeredCount === questions.length && (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+                Quiz Complete: {correctCount}/{questions.length} ({accuracyPct}% accuracy)
+                {isMixedQuiz ? ` across ${uniqueChapters.length} chapters` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={handleRecordQuizTelemetry}
+                disabled={telemetrySaved || savingTelemetry}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {telemetrySaved
+                    ? "Synced to Analytics ✓"
+                    : savingTelemetry
+                    ? "Syncing..."
+                    : "Sync Score to Analytics"}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
