@@ -3,7 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
 import { getExamQuestions, submitExamAttempt, getReattemptQuestionsAction } from "@/actions/exam";
+import { generateCustomExamAction } from "@/actions/customTest";
 import { generateRevisionSessionAction } from "@/actions/bookmarks";
+import { buildQuickDrillKey } from "@/components/ai/BharatVaaniAiTour";
 import { useRouter, useSearchParams } from "next/navigation";
 import MathText from "@/components/MathText";
 import BookmarkButton from "@/components/BookmarkButton";
@@ -196,6 +198,7 @@ function ExamEngineContent() {
   
   // Active Question Timer Reference (for tracking time specifically on the current question)
   const questionTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const customFetchKeyRef = useRef<string>("");
 
   const markPlanTaskDoneIfNeeded = (actorId?: string | null) => {
     if (!planTaskIdParam || !actorId || planTaskAutoMarkedRef.current) return;
@@ -300,32 +303,21 @@ function ExamEngineContent() {
         }
       }
 
-      // Custom Test Builder Mode (Phase 5 Killer Feature)
+      // Custom Test Builder Mode (Phase 5 Killer Feature — 0ms RAM prewarm + parallel HTTP JSON route outside Server Action queue!)
       if (mode === "custom") {
-        const examName = searchParams.get("exam") || targetExam;
-        const chaptersParam = searchParams.get("chapters");
+        const examName = searchParams.get("exam") || targetExam || "SSC CGL (Tier 1)";
+        const chaptersParam = searchParams.get("chapters") || "";
         const chapterIds = chaptersParam ? chaptersParam.split(",").filter(Boolean) : undefined;
-        const yearsParam = searchParams.get("years");
+        const yearsParam = searchParams.get("years") || "";
         const years = yearsParam ? yearsParam.split(",").map(Number).filter(Boolean) : undefined;
         const difficulty = (searchParams.get("difficulty") || "ALL") as any;
         const count = parseInt(searchParams.get("count") || "25", 10);
 
-        const { generateCustomExamAction } = await import("@/actions/customTest");
-        const customRes = await generateCustomExamAction({
-          examPhaseName: examName,
-          chapterIds,
-          years,
-          difficulty,
-          questionCount: count,
-          mode: submode as any
-        });
-
-        if (customRes.success && customRes.questions && customRes.questions.length > 0) {
-          setQuestions(customRes.questions);
-          if (customRes.examName) setExamTitleOverride(customRes.examName);
-
+        const hydrateCustomQuestions = (qs: any[], title?: string) => {
+          setQuestions(qs);
+          if (title) setExamTitleOverride(title);
           const initialTelemetry: Record<string, QuestionTelemetry> = {};
-          customRes.questions.forEach((q: any, idx: number) => {
+          qs.forEach((q: any, idx: number) => {
             initialTelemetry[q.id] = {
               questionId: q.id,
               timeSpent: 0,
@@ -339,12 +331,121 @@ function ExamEngineContent() {
           });
           setTelemetry(initialTelemetry);
           setLoading(false);
-          return;
-        } else {
-          setQuestions([]);
+        };
+
+        // Deduplicate mount re-runs caused by guest activeUserId hydration
+        const customKey = buildQuickDrillKey(
+          examName,
+          count,
+          submode,
+          chaptersParam,
+          yearsParam,
+          difficulty
+        );
+        if (customFetchKeyRef.current === customKey && questions.length > 0) {
           setLoading(false);
           return;
         }
+        customFetchKeyRef.current = customKey;
+
+        // 0ms Instant Prewarm Hit (populated when AI Tour opens!)
+        if (typeof window !== "undefined") {
+          const prewarmed = window.__ppPrewarmedCustomDrill;
+          if (
+            prewarmed &&
+            prewarmed.key === customKey &&
+            prewarmed.questions.length > 0 &&
+            Date.now() - prewarmed.ts < 10 * 60_000
+          ) {
+            hydrateCustomQuestions(prewarmed.questions, prewarmed.examName);
+            return;
+          }
+        }
+
+        // Primary: non-blocking HTTP GET /api/exam/quick-drill (bypasses Next.js sequential Server Action queue & hash mismatches!)
+        try {
+          const qs = new URLSearchParams({
+            exam: examName,
+            count: String(count),
+            submode,
+            difficulty,
+          });
+          if (chaptersParam) qs.set("chapters", chaptersParam);
+          if (yearsParam) qs.set("years", yearsParam);
+
+          const apiRes = await fetch(`/api/exam/quick-drill?${qs.toString()}`);
+          if (apiRes.ok) {
+            const apiJson = await apiRes.json();
+            if (
+              apiJson?.success &&
+              Array.isArray(apiJson.questions) &&
+              apiJson.questions.length > 0
+            ) {
+              hydrateCustomQuestions(apiJson.questions, apiJson.examName);
+              return;
+            }
+          }
+        } catch (apiErr) {
+          console.warn("Quick-drill API fallback to Server Action:", apiErr);
+        }
+
+        try {
+          const customRes = await generateCustomExamAction({
+            examPhaseName: examName,
+            chapterIds,
+            years,
+            difficulty,
+            questionCount: count,
+            mode: submode as any,
+          });
+
+          if (customRes.success && customRes.questions && customRes.questions.length > 0) {
+            hydrateCustomQuestions(customRes.questions, customRes.examName);
+            return;
+          }
+        } catch (customErr) {
+          console.warn("Custom drill action failed, falling back to cached chapter PYQs:", customErr);
+        }
+
+        // Resilient fallback: load cached chapter PYQs so /exam NEVER gets stuck on skeleton!
+        try {
+          const fallbackRes = await getExamQuestions(
+            examName,
+            "chapter",
+            chapterIds?.[0],
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            count
+          );
+          if (fallbackRes?.questions?.length) {
+            setQuestions(fallbackRes.questions);
+            setExamTitleOverride(`${examName} • Practice Drill (${fallbackRes.questions.length} Qs)`);
+            const initialTelemetry: Record<string, QuestionTelemetry> = {};
+            fallbackRes.questions.forEach((q: any, idx: number) => {
+              initialTelemetry[q.id] = {
+                questionId: q.id,
+                timeSpent: 0,
+                swaps: 0,
+                visits: idx === 0 ? 1 : 0,
+                selectedOption: null,
+                isCorrect: false,
+                isMarkedReview: false,
+                status: idx === 0 ? "UNATTEMPTED" : "NOT_VISITED",
+              };
+            });
+            setTelemetry(initialTelemetry);
+            setLoading(false);
+            return;
+          }
+        } catch (fallbackErr) {
+          console.error("Fallback chapter fetch also failed:", fallbackErr);
+        }
+
+        setQuestions([]);
+        setLoading(false);
+        return;
       }
 
       const modeParam = searchParams.get("mode");

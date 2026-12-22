@@ -41,6 +41,7 @@ import {
 import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
 import InlineAskTutorSheet from "@/components/ai/InlineAskTutorSheet";
 import {
+  clearPendingAiTourAction,
   consumePendingAiTourAction,
   type AiTourDemoActionType,
 } from "@/components/ai/BharatVaaniAiTour";
@@ -525,7 +526,13 @@ export default function ApplePracticeWorkspace({
     const onTourEvent = (e: Event) => {
       const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
         .detail?.action;
-      if (action) runPracticeTourDemo(action);
+      if (
+        action === "EXAM_RUN_HINDI_HINT_DEMO" ||
+        action === "EXAM_OPEN_VOICE_DOUBT"
+      ) {
+        clearPendingAiTourAction();
+        runPracticeTourDemo(action);
+      }
     };
 
     window.addEventListener("pp:ai-tour-action", onTourEvent);

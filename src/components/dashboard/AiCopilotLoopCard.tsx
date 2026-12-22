@@ -19,6 +19,7 @@ import {
 import AppleBadge from "@/components/ui/AppleBadge";
 import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import {
+  clearPendingAiTourAction,
   consumePendingAiTourAction,
   type AiTourDemoActionType,
 } from "@/components/ai/BharatVaaniAiTour";
@@ -270,7 +271,13 @@ export default function AiCopilotLoopCard({
     const onTourAction = (e: Event) => {
       const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
         .detail?.action;
-      if (action) executeAction(action);
+      if (
+        action === "DASHBOARD_OPEN_VIVA" ||
+        action === "DASHBOARD_PLAY_BRIEF"
+      ) {
+        clearPendingAiTourAction();
+        executeAction(action);
+      }
     };
     window.addEventListener("pp:ai-tour-action", onTourAction);
     return () => window.removeEventListener("pp:ai-tour-action", onTourAction);

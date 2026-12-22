@@ -41,6 +41,30 @@ const TOUR_STATE_STORAGE_KEY = "pp_bharat_vaani_tour_state_v1";
 export const PENDING_TOUR_ACTION_KEY = "pp_pending_ai_tour_action_v1";
 export const TOUR_BANNER_DISMISSED_KEY = "pp_bharat_vaani_tour_banner_dismissed_v1";
 
+export interface PrewarmedDrillPayload {
+  key: string;
+  ts: number;
+  questions: any[];
+  examName: string;
+}
+
+declare global {
+  interface Window {
+    __ppPrewarmedCustomDrill?: PrewarmedDrillPayload;
+  }
+}
+
+export function buildQuickDrillKey(
+  exam: string,
+  count: number,
+  submode = "drill",
+  chapters = "",
+  years = "",
+  difficulty = "ALL"
+) {
+  return `${exam.trim().toLowerCase()}::${count}::${submode}::${chapters}::${years}::${difficulty}`;
+}
+
 interface TourStepSpec {
   index: number;
   id: string;
@@ -192,6 +216,13 @@ export function startBharatVaaniAiTour(stepIndex?: number) {
       detail: { stepIndex },
     })
   );
+}
+
+export function clearPendingAiTourAction() {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(PENDING_TOUR_ACTION_KEY);
+  } catch {}
 }
 
 export function consumePendingAiTourAction(
@@ -373,6 +404,16 @@ export default function BharatVaaniAiTour() {
         persistTourState(true, activeStep.index, true);
       }
 
+      // ALWAYS persist the pending action first so if the target workspace is still hydrating
+      // (e.g. /exam loading Q1 before <ApplePracticeWorkspace /> mounts), it executes the instant Q1 mounts!
+      // If the target component IS already mounted, its event handler clears PENDING_TOUR_ACTION_KEY immediately.
+      try {
+        sessionStorage.setItem(
+          PENDING_TOUR_ACTION_KEY,
+          JSON.stringify({ action, ts: Date.now() } satisfies PendingAiTourAction)
+        );
+      } catch {}
+
       const currentPath =
         typeof window !== "undefined" ? window.location.pathname : pathname;
       const onMatchingRoute =
@@ -385,17 +426,49 @@ export default function BharatVaaniAiTour() {
           new CustomEvent("pp:ai-tour-action", { detail: { action } })
         );
       } else {
-        try {
-          sessionStorage.setItem(
-            PENDING_TOUR_ACTION_KEY,
-            JSON.stringify({ action, ts: Date.now() } satisfies PendingAiTourAction)
-          );
-        } catch {}
         router.push(activeStep.buildHref(targetExam || "SSC CGL (Tier 1)"));
       }
     },
     [activeStep, pathname, persistTourState, router, targetExam]
   );
+
+  // Prewarm Step 6 5-Q PYQ Drill into browser RAM as soon as the tour opens so Step 6 renders in 0ms with zero loading skeleton!
+  useEffect(() => {
+    if (!isOpen || !mounted || typeof window === "undefined") return;
+    const activeExam = targetExam || "SSC CGL (Tier 1)";
+    const key = buildQuickDrillKey(activeExam, 5, "drill");
+    const existing = window.__ppPrewarmedCustomDrill;
+    if (
+      existing &&
+      existing.key === key &&
+      existing.questions.length > 0 &&
+      Date.now() - existing.ts < 10 * 60_000
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(
+      `/api/exam/quick-drill?exam=${encodeURIComponent(
+        activeExam
+      )}&count=5&submode=drill`,
+      { signal: controller.signal }
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.questions) && data.questions.length > 0) {
+          window.__ppPrewarmedCustomDrill = {
+            key,
+            ts: Date.now(),
+            questions: data.questions,
+            examName: data.examName || `${activeExam} • Custom Drill (5 Qs)`,
+          };
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [isOpen, mounted, targetExam]);
 
   // Measure and track the real DOM button for Option 2 Spotlight Ring
   useEffect(() => {

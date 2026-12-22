@@ -24,6 +24,7 @@ import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
 import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
 import {
+  clearPendingAiTourAction,
   consumePendingAiTourAction,
   type AiTourDemoActionType,
 } from "@/components/ai/BharatVaaniAiTour";
@@ -397,7 +398,10 @@ function ExamGuideInner() {
     const onTourEvent = (e: Event) => {
       const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
         .detail?.action;
-      if (action) runGuideTourDemo(action);
+      if (action === "GUIDE_RUN_UP_DEMO") {
+        clearPendingAiTourAction();
+        runGuideTourDemo(action);
+      }
     };
 
     window.addEventListener("pp:ai-tour-action", onTourEvent);

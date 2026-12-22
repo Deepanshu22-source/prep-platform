@@ -49,6 +49,7 @@ import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets"
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
 import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import {
+  clearPendingAiTourAction,
   consumePendingAiTourAction,
   type AiTourDemoActionType,
 } from "@/components/ai/BharatVaaniAiTour";
@@ -1673,7 +1674,15 @@ function TutorWorkspaceInner() {
     const onTourEvent = (e: Event) => {
       const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
         .detail?.action;
-      if (action) runTourAction(action);
+      if (
+        action === "TUTOR_OPEN_LIVE_VOICE" ||
+        action === "TUTOR_RUN_AWADHI_DEMO" ||
+        action === "TUTOR_RUN_SAMPLE_ROUGH_SHEET" ||
+        action === "TUTOR_RUN_MIXED_QUIZ"
+      ) {
+        clearPendingAiTourAction();
+        runTourAction(action);
+      }
     };
 
     window.addEventListener("pp:ai-tour-action", onTourEvent);
