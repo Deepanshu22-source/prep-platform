@@ -207,7 +207,7 @@ export function useVoiceDictation(opts: UseVoiceDictationOptions) {
       setInterimText("");
       setSeconds(0);
       setState("recording");
-      recorder.start();
+      recorder.start(250);
 
       // Live interim word preview via browser Web Speech (non-blocking)
       const SpeechRec =
@@ -243,6 +243,7 @@ export function useVoiceDictation(opts: UseVoiceDictationOptions) {
         if (AudioCtx) {
           const ctx = new AudioCtx();
           audioCtxRef.current = ctx;
+          void ctx.resume().catch(() => {});
           const src = ctx.createMediaStreamSource(stream);
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 256;

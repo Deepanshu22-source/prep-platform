@@ -120,9 +120,9 @@ export default function OralExaminerOverlay({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const vadSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const vadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const bargeStreamRef = useRef<MediaStream | null>(null);
-  const bargeCtxRef = useRef<AudioContext | null>(null);
+  const bargeSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const bargeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelCaptureRef = useRef(false);
   const chunksRef = useRef<Blob[]>([]);
@@ -151,24 +151,66 @@ export default function OralExaminerOverlay({
     );
   }, [guestId]);
 
+  // Keep ONE persistent unlocked AudioContext + MediaStream across all 5 Viva questions!
+  // In Safari macOS/iOS, destroying & recreating AudioContext 10s after a click (after TTS ends)
+  // starts the new AudioContext in "suspended" state (returning rms = 0 forever!).
+  const ensurePersistentMicHardware = useCallback(async (): Promise<{
+    stream: MediaStream;
+    ctx: AudioContext | null;
+  } | null> => {
+    if (
+      typeof window === "undefined" ||
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return null;
+    }
+
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (AudioCtx) {
+      if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+        try {
+          audioCtxRef.current = new AudioCtx();
+        } catch {}
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
+        void audioCtxRef.current.resume().catch(() => {});
+      }
+    }
+
+    const existingStream = streamRef.current;
+    const hasLiveTrack = existingStream
+      ?.getAudioTracks()
+      .some((t) => t.readyState === "live" && t.enabled);
+
+    if (existingStream && hasLiveTrack) {
+      return { stream: existingStream, ctx: audioCtxRef.current };
+    }
+
+    const freshStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    streamRef.current = freshStream;
+    if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
+      void audioCtxRef.current.resume().catch(() => {});
+    }
+    return { stream: freshStream, ctx: audioCtxRef.current };
+  }, []);
+
   const stopBargeInMonitor = useCallback(() => {
     if (bargeTimerRef.current) {
       clearInterval(bargeTimerRef.current);
       bargeTimerRef.current = null;
     }
-    if (bargeCtxRef.current) {
+    if (bargeSourceRef.current) {
       try {
-        bargeCtxRef.current.close();
+        bargeSourceRef.current.disconnect();
       } catch {}
-      bargeCtxRef.current = null;
-    }
-    if (bargeStreamRef.current) {
-      for (const t of bargeStreamRef.current.getTracks()) {
-        try {
-          t.stop();
-        } catch {}
-      }
-      bargeStreamRef.current = null;
+      bargeSourceRef.current = null;
     }
   }, []);
 
@@ -177,11 +219,11 @@ export default function OralExaminerOverlay({
       clearInterval(vadTimerRef.current);
       vadTimerRef.current = null;
     }
-    if (audioCtxRef.current) {
+    if (vadSourceRef.current) {
       try {
-        audioCtxRef.current.close();
+        vadSourceRef.current.disconnect();
       } catch {}
-      audioCtxRef.current = null;
+      vadSourceRef.current = null;
     }
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       try {
@@ -189,6 +231,17 @@ export default function OralExaminerOverlay({
       } catch {}
     }
     recorderRef.current = null;
+  }, []);
+
+  const releaseAllMicHardware = useCallback(() => {
+    stopBargeInMonitor();
+    stopCaptureHardware();
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {}
+      audioCtxRef.current = null;
+    }
     if (streamRef.current) {
       for (const t of streamRef.current.getTracks()) {
         try {
@@ -197,54 +250,47 @@ export default function OralExaminerOverlay({
       }
       streamRef.current = null;
     }
-  }, []);
-
-  const shutdownAll = useCallback(() => {
-    cancelCaptureRef.current = true;
-    stopActiveSpeech();
-    stopBargeInMonitor();
-    stopCaptureHardware();
-    setSpeechProvider(null);
   }, [stopBargeInMonitor, stopCaptureHardware]);
+
+  const shutdownAll = useCallback(
+    (releaseMic = false) => {
+      cancelCaptureRef.current = true;
+      stopActiveSpeech();
+      stopBargeInMonitor();
+      stopCaptureHardware();
+      if (releaseMic) {
+        releaseAllMicHardware();
+      }
+      setSpeechProvider(null);
+    },
+    [releaseAllMicHardware, stopBargeInMonitor, stopCaptureHardware]
+  );
 
   const startBargeInMonitor = useCallback(
     async (onUserInterrupted: () => void) => {
       if (mutedRef.current || !isOpenRef.current) return;
       stopBargeInMonitor();
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-        if (!isOpenRef.current || mutedRef.current) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        bargeStreamRef.current = stream;
-        const AudioCtx =
-          window.AudioContext || (window as any).webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        bargeCtxRef.current = ctx;
-        const src = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
+        const hw = await ensurePersistentMicHardware();
+        if (!hw || !hw.ctx || !isOpenRef.current || mutedRef.current) return;
+
+        void hw.ctx.resume().catch(() => {});
+        const src = hw.ctx.createMediaStreamSource(hw.stream);
+        bargeSourceRef.current = src;
+        const analyser = hw.ctx.createAnalyser();
+        analyser.fftSize = 512;
         src.connect(analyser);
-        const buf = new Uint8Array(analyser.fftSize);
+        const buf = new Float32Array(analyser.fftSize);
         let loudFrames = 0;
 
         bargeTimerRef.current = setInterval(() => {
-          analyser.getByteTimeDomainData(buf);
+          analyser.getFloatTimeDomainData(buf);
           let sq = 0;
           for (let i = 0; i < buf.length; i++) {
-            const v = (buf[i] - 128) / 128;
-            sq += v * v;
+            sq += buf[i] * buf[i];
           }
           const rms = Math.sqrt(sq / buf.length);
-          if (rms > 0.088) {
+          if (rms > 0.085) {
             loudFrames += 1;
             if (loudFrames >= 5) {
               stopBargeInMonitor();
@@ -258,7 +304,7 @@ export default function OralExaminerOverlay({
         // Tap on orb always works as instant interrupt
       }
     },
-    [stopBargeInMonitor]
+    [ensurePersistentMicHardware, stopBargeInMonitor]
   );
 
   const persistCompletedVivaAttempt = useCallback(
@@ -581,23 +627,17 @@ export default function OralExaminerOverlay({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      const hw = await ensurePersistentMicHardware();
       if (
+        !hw ||
         !isOpenRef.current ||
         mutedRef.current ||
         token !== sessionTokenRef.current
       ) {
-        stream.getTracks().forEach((t) => t.stop());
         return;
       }
 
-      streamRef.current = stream;
+      const { stream, ctx } = hw;
       chunksRef.current = [];
       cancelCaptureRef.current = false;
 
@@ -679,47 +719,62 @@ export default function OralExaminerOverlay({
       };
 
       setPhase("listening");
-      recorder.start();
+      // Pass 250ms timeslice so Safari MediaRecorder flushes buffered audio chunks continuously!
+      recorder.start(250);
 
-      // Web Audio VAD: 1.15s end-of-speech auto-submit + 8.0s idle standby
-      try {
-        const AudioCtx =
-          window.AudioContext || (window as any).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
+      // Float32 Adaptive Web Audio VAD: resumes AudioContext for Safari, adapts to quiet laptop mics,
+      // auto-submits 1.1s after end-of-speech, and never silently discards recorded speech!
+      if (ctx) {
+        try {
+          void ctx.resume().catch(() => {});
           const src = ctx.createMediaStreamSource(stream);
+          vadSourceRef.current = src;
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.6;
           src.connect(analyser);
-          const buf = new Uint8Array(analyser.fftSize);
+          const buf = new Float32Array(analyser.fftSize);
           const startedAt = Date.now();
           let speechHeardAt: number | null = null;
           let silenceAt: number | null = null;
+          let ambientFloor = 0.004;
+          let calibrationTicks = 0;
 
           vadTimerRef.current = setInterval(() => {
-            analyser.getByteTimeDomainData(buf);
+            if (ctx.state === "suspended") {
+              void ctx.resume().catch(() => {});
+            }
+            analyser.getFloatTimeDomainData(buf);
             let sq = 0;
             for (let i = 0; i < buf.length; i++) {
-              const v = (buf[i] - 128) / 128;
-              sq += v * v;
+              sq += buf[i] * buf[i];
             }
             const rms = Math.sqrt(sq / buf.length);
+
+            if (!speechHeardAt && calibrationTicks < 4 && rms < 0.015) {
+              ambientFloor = ambientFloor * 0.6 + rms * 0.4;
+              calibrationTicks += 1;
+            }
+            const dynamicThreshold = Math.max(
+              0.011,
+              Math.min(0.032, ambientFloor * 2.4)
+            );
+
             setLevels([
-              Math.min(1, Math.max(0.22, rms * 6)),
-              Math.min(1, Math.max(0.28, rms * 9.5)),
-              Math.min(1, Math.max(0.35, rms * 13)),
-              Math.min(1, Math.max(0.28, rms * 9)),
-              Math.min(1, Math.max(0.22, rms * 5.5)),
+              Math.min(1, Math.max(0.22, rms * 8)),
+              Math.min(1, Math.max(0.28, rms * 13)),
+              Math.min(1, Math.max(0.35, rms * 18)),
+              Math.min(1, Math.max(0.28, rms * 12)),
+              Math.min(1, Math.max(0.22, rms * 7.5)),
             ]);
 
             const now = Date.now();
-            if (rms > 0.023) {
+            if (rms > dynamicThreshold) {
               if (!speechHeardAt) speechHeardAt = now;
               silenceAt = null;
-            } else if (speechHeardAt && now - speechHeardAt >= 260) {
+            } else if (speechHeardAt && now - speechHeardAt >= 200) {
               if (!silenceAt) silenceAt = now;
-              else if (now - silenceAt >= 1150) {
+              else if (now - silenceAt >= 1100) {
                 if (
                   recorderRef.current &&
                   recorderRef.current.state === "recording"
@@ -729,7 +784,7 @@ export default function OralExaminerOverlay({
                   } catch {}
                 }
               }
-            } else if (!speechHeardAt && now - startedAt >= 8000) {
+            } else if (!speechHeardAt && now - startedAt >= 12000) {
               cancelCaptureRef.current = true;
               if (
                 recorderRef.current &&
@@ -741,13 +796,14 @@ export default function OralExaminerOverlay({
               }
             }
           }, 80);
-        }
-      } catch {}
+        } catch {}
+      }
     } catch {
       setErrorText("Mic blocked — allow mic or tap Option A/B/C/D below.");
       setPhase("standby");
     }
   }, [
+    ensurePersistentMicHardware,
     resolveActorGuestId,
     stopBargeInMonitor,
     stopCaptureHardware,
@@ -901,20 +957,25 @@ export default function OralExaminerOverlay({
     isOpenRef.current = isOpen;
     if (!isOpen) {
       sessionTokenRef.current += 1;
-      shutdownAll();
+      shutdownAll(true);
       return;
     }
     mutedRef.current = false;
     setMuted(false);
+    // Unlock persistent AudioContext + mic right on modal open user gesture (critical for Safari!)
+    void ensurePersistentMicHardware().catch(() => {});
     void startNewVivaSession();
 
     return () => {
-      shutdownAll();
+      shutdownAll(true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const handleOrbTap = () => {
+    if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
+      void audioCtxRef.current.resume().catch(() => {});
+    }
     if (phase === "loading_deck" || phase === "grading" || phase === "completed") {
       return;
     }
@@ -953,7 +1014,7 @@ export default function OralExaminerOverlay({
     mutedRef.current = next;
     setMuted(next);
     if (next) {
-      shutdownAll();
+      shutdownAll(true);
       if (phase !== "completed") setPhase("paused");
     } else if (phase !== "completed") {
       void startListeningForAnswer();
@@ -962,7 +1023,7 @@ export default function OralExaminerOverlay({
 
   const handleClose = () => {
     sessionTokenRef.current += 1;
-    shutdownAll();
+    shutdownAll(true);
     onClose();
   };
 
@@ -991,7 +1052,7 @@ export default function OralExaminerOverlay({
       : phase === "speaking"
       ? "Examiner speaking — tap orb or speak to answer early"
       : phase === "listening"
-      ? `${langCfg.listeningLabel} (say A/B/C/D, value, "Hint", or "Repeat")`
+      ? `${langCfg.listeningLabel} (say Option A/B/C/D or 1/2/3/4 — tap orb anytime to send)`
       : phase === "grading"
       ? "Checking your answer against Official Key..."
       : phase === "completed"

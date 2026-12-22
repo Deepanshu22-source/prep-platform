@@ -167,9 +167,86 @@ function buildNextTransitionWord(language: TutorLanguage): string {
 
 /**
  * Deterministically detects when the student explicitly named Option A, B, C, or D
+ * OR Option 1, 2, 3, 4 / First, Second, Third, Fourth / पहला, दूसरा, तीसरा, चौथा
  * (including Devanagari/Perso-Arabic/ordinal spoken forms) without needing LLM guesswork.
  */
-function extractExplicitSpokenOptionLetter(raw: string): "A" | "B" | "C" | "D" | null {
+function mapOptionTokenToLetter(rawTok: string): "A" | "B" | "C" | "D" | null {
+  const tok = rawTok.trim().toUpperCase();
+  if (
+    tok === "A" ||
+    tok === "ए" ||
+    tok === "الف" ||
+    tok === "1" ||
+    tok === "१" ||
+    tok === "ONE" ||
+    tok === "1ST" ||
+    tok === "FIRST" ||
+    tok === "एक" ||
+    tok === "पहला" ||
+    tok === "पहिला" ||
+    tok === "پہلا" ||
+    tok === "ایک"
+  ) {
+    return "A";
+  }
+  if (
+    tok === "B" ||
+    tok === "बी" ||
+    tok === "ب" ||
+    tok === "2" ||
+    tok === "२" ||
+    tok === "TWO" ||
+    tok === "2ND" ||
+    tok === "SECOND" ||
+    tok === "दो" ||
+    tok === "दूसरा" ||
+    tok === "दुसरका" ||
+    tok === "دوسرا" ||
+    tok === "دو"
+  ) {
+    return "B";
+  }
+  if (
+    tok === "C" ||
+    tok === "सी" ||
+    tok === "ج" ||
+    tok === "3" ||
+    tok === "३" ||
+    tok === "THREE" ||
+    tok === "3RD" ||
+    tok === "THIRD" ||
+    tok === "तीन" ||
+    tok === "तीसरा" ||
+    tok === "तिसरका" ||
+    tok === "تیسرا" ||
+    tok === "تین"
+  ) {
+    return "C";
+  }
+  if (
+    tok === "D" ||
+    tok === "डी" ||
+    tok === "د" ||
+    tok === "4" ||
+    tok === "४" ||
+    tok === "FOUR" ||
+    tok === "4TH" ||
+    tok === "FOURTH" ||
+    tok === "चार" ||
+    tok === "चौथा" ||
+    tok === "चउथका" ||
+    tok === "چوتھا" ||
+    tok === "چار"
+  ) {
+    return "D";
+  }
+  return null;
+}
+
+function extractExplicitSpokenOptionLetter(
+  raw: string,
+  optionsEn?: Array<{ label: string; text: string }>
+): "A" | "B" | "C" | "D" | null {
   const clean = raw.trim();
   const tapMatch = clean.match(/^OPTION_([ABCD])$/i);
   if (tapMatch) return tapMatch[1].toUpperCase() as "A" | "B" | "C" | "D";
@@ -178,27 +255,31 @@ function extractExplicitSpokenOptionLetter(raw: string): "A" | "B" | "C" | "D" |
   const bareMatch = clean.match(/^[\(\[\s]*(A|B|C|D)[\)\]\.\s]*$/i);
   if (bareMatch) return bareMatch[1].toUpperCase() as "A" | "B" | "C" | "D";
 
-  // Explicit "Option B", "विकल्प सी", "ऑप्शन ए", "آپشن بی", "B lock karo"
+  // Explicit prefix: "Option 1", "Option B", "ऑप्शन 1", "विकल्प एक", "number 2", "choice three", "आंसर 1"
   const optPrefix = clean.match(
-    /(?:option|opt|choice|answer\s+is|ऑप्शन|विकल्प|पर्याय|آپشن)\s*[\(\-:\s]*(A|B|C|D|ए|बी|सी|डी|الف|ب|ج|د)(?:\b|[\s।.!?]|$)/i
+    /(?:option|opt|choice|number|no\.?|answer(?:\s+is)?|ऑप्शन|आपशन|विकल्प|पर्याय|नंबर|आंसर|उत्तर|آپشن|نمبر)\s*[\(\-:\s]*(A|B|C|D|1|2|3|4|१|२|३|४|one|two|three|four|1st|2nd|3rd|4th|first|second|third|fourth|ए|बी|सी|डी|एक|दो|तीन|चार|पहला|दूसरा|तीसरा|चौथा|الف|ب|ج|د|ایک|دو|تین|چار)(?:\b|[\s।.!?]|$)/i
   );
   if (optPrefix) {
-    const tok = optPrefix[1].toUpperCase();
-    if (tok === "A" || tok === "ए" || tok === "الف") return "A";
-    if (tok === "B" || tok === "बी" || tok === "ب") return "B";
-    if (tok === "C" || tok === "सी" || tok === "ج") return "C";
-    if (tok === "D" || tok === "डी" || tok === "د") return "D";
+    const mapped = mapOptionTokenToLetter(optPrefix[1]);
+    if (mapped) return mapped;
   }
 
+  // Ordinal before or standalone: "first option", "2nd wala", "पहला ऑप्शन", "दूसरा वाला", "तीसरा सही है", "पहला"
+  const ordinalMatch = clean.match(
+    /^(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|पहला|पहिला|दूसरा|दुसरका|तीसरा|तिसरका|चौथा|चउथका|پہلا|دوسرا|تیسرا|چوتھا)(?:\s+(?:option|choice|one|answer|ऑप्शन|विकल्प|वाला|सही|है|होगा|बा|हवै|wala|hai|आंसर|آپشن))?[\s।.!?]*$/i
+  );
+  if (ordinalMatch) {
+    const mapped = mapOptionTokenToLetter(ordinalMatch[1]);
+    if (mapped) return mapped;
+  }
+
+  // Suffix lock: "B lock karo", "1 wala", "2 sahi hai", "ऑप्शन 1 लॉक करो", "ए सही है"
   const lockSuffix = clean.match(
-    /^(A|B|C|D|ए|बी|सी|डी)\s+(?:lock|सही|है|होगा|बा|हवै|ہے|hai|wala)\b/i
+    /^(A|B|C|D|1|2|3|4|१|२|३|४|one|two|three|four|ए|बी|सी|डी|एक|दो|तीन|चार)\s+(?:option|ऑप्शन|विकल्प|lock|सही|है|होगा|बा|हवै|ہے|hai|wala|वाला)(?:\b|[\s।.!?]|$)/i
   );
   if (lockSuffix) {
-    const tok = lockSuffix[1].toUpperCase();
-    if (tok === "A" || tok === "ए") return "A";
-    if (tok === "B" || tok === "बी") return "B";
-    if (tok === "C" || tok === "सी") return "C";
-    if (tok === "D" || tok === "डी") return "D";
+    const mapped = mapOptionTokenToLetter(lockSuffix[1]);
+    if (mapped) return mapped;
   }
 
   // Bare Devanagari option letters
@@ -206,6 +287,20 @@ function extractExplicitSpokenOptionLetter(raw: string): "A" | "B" | "C" | "D" |
   if (/^बी[।.\s]*$/.test(clean)) return "B";
   if (/^सी[।.\s]*$/.test(clean)) return "C";
   if (/^डी[।.\s]*$/.test(clean)) return "D";
+
+  // Bare "1", "2", "3", "4" / "one..four" / "एक..चार" ONLY when none of the 4 option texts are literally "1".."4"
+  const bareNumberMatch = clean.match(
+    /^[\(\[\s]*(1|2|3|4|१|२|३|४|one|two|three|four|एक|दो|तीन|चार)[\)\]\.\s।]*$/i
+  );
+  if (bareNumberMatch) {
+    const hasSingleDigitOptionValue = (optionsEn || []).some((o) =>
+      /^[1234]$/.test(String(o.text || "").trim())
+    );
+    if (!hasSingleDigitOptionValue) {
+      const mapped = mapOptionTokenToLetter(bareNumberMatch[1]);
+      if (mapped) return mapped;
+    }
+  }
 
   return null;
 }
@@ -739,10 +834,10 @@ Give a 1-sentence Socratic memory clue for this question WITHOUT revealing Optio
           rawUtterance
         );
 
-      // 4. Deterministic Explicit Option Match OR Semantic Vernacular Evaluation
+      // 4. Deterministic Explicit Option Match (supports A/B/C/D AND Option 1/2/3/4 & Hindi ordinals!) OR Semantic Vernacular Evaluation
       const explicitLetter = isExplicitSkip
         ? null
-        : extractExplicitSpokenOptionLetter(rawUtterance);
+        : extractExplicitSpokenOptionLetter(rawUtterance, q.optionsEn);
 
       let isCorrect = false;
       let matchedOption: "A" | "B" | "C" | "D" | null = explicitLetter;

@@ -342,6 +342,7 @@ export default function LiveVoiceOrbOverlay({
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         bargeCtxRef.current = ctx;
+        void ctx.resume().catch(() => {});
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -581,7 +582,7 @@ export default function LiveVoiceOrbOverlay({
       };
 
       setPhase("listening");
-      recorder.start();
+      recorder.start(250);
 
       try {
         const AudioCtx =
@@ -589,6 +590,7 @@ export default function LiveVoiceOrbOverlay({
         if (AudioCtx) {
           const ctx = new AudioCtx();
           audioCtxRef.current = ctx;
+          void ctx.resume().catch(() => {});
           const src = ctx.createMediaStreamSource(stream);
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 512;
