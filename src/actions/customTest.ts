@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { Difficulty } from "@prisma/client";
 import { resolveExamPhaseRecord } from "@/lib/ai/examResolver";
-import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
+import { INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER, isPseudoQuestion, sanitizeQuestionRecord } from "@/lib/questionSanitizer";
 import { sortFullPaperQuestions } from "@/lib/examUtils";
 
 export interface CustomExamOptions {
@@ -90,7 +90,7 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
     const resolvedPhase = await resolveExamPhaseRecord(examPhaseName);
     const effectiveName = ALIAS_MAP[examPhaseName] || examPhaseName;
     const examPhase = resolvedPhase
-      ? await prisma.examPhase.findUnique({ where: { id: resolvedPhase.id } })
+      ? { id: resolvedPhase.id, name: resolvedPhase.name }
       : await prisma.examPhase.findFirst({
           where: {
             OR: [
@@ -98,87 +98,114 @@ export async function generateCustomExamAction(options: CustomExamOptions) {
               { name: { contains: effectiveName, mode: "insensitive" } },
             ],
           },
+          select: { id: true, name: true },
         });
 
     if (!examPhase) {
       return { success: false, error: `Exam phase not found: ${examPhaseName}`, questions: [], examName: "" };
     }
 
-    // Build Prisma where clause
-    const whereClause: any = {
+    const limit = Math.max(5, Math.min(100, questionCount));
+    const hasExplicitChapters = Boolean(chapterIds && chapterIds.length > 0);
+    const hasExplicitSubjects = Boolean(subjectIds && subjectIds.length > 0);
+
+    // Build indexed Prisma where clause (filter pseudo-questions in JS to avoid 60x unindexed NOT LIKE text scans!)
+    const baseWhere: any = {
       examPhaseId: examPhase.id,
     };
 
-    if (chapterIds && chapterIds.length > 0) {
-      whereClause.chapterId = { in: chapterIds };
-    } else if (subjectIds && subjectIds.length > 0) {
-      whereClause.subjectId = { in: subjectIds };
+    if (hasExplicitChapters) {
+      baseWhere.chapterId = { in: chapterIds };
+    } else if (hasExplicitSubjects) {
+      baseWhere.subjectId = { in: subjectIds };
+    } else if (shuffle) {
+      // Fast stratified syllabus sampling via tiny Chapter lookup (~40-80 rows) + indexed chapterId IN (...)
+      const examChapters = await prisma.chapter.findMany({
+        where: {
+          subject: { examPhaseId: examPhase.id },
+          name: { not: "Archived Marking Guidelines" },
+        },
+        select: { id: true },
+      });
+      if (examChapters.length > 0) {
+        const shuffledCh = [...examChapters];
+        for (let i = shuffledCh.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffledCh[i], shuffledCh[j]] = [shuffledCh[j], shuffledCh[i]];
+        }
+        const targetBucketCount = Math.min(
+          shuffledCh.length,
+          Math.max(6, Math.min(16, Math.ceil(limit * 1.2)))
+        );
+        baseWhere.chapterId = {
+          in: shuffledCh.slice(0, targetBucketCount).map((c) => c.id),
+        };
+      }
     }
 
     if (years && years.length > 0) {
-      whereClause.year = { in: years };
+      baseWhere.year = { in: years };
     }
 
     if (difficulty && difficulty !== "ALL") {
-      whereClause.difficulty = difficulty as Difficulty;
+      baseWhere.difficulty = difficulty as Difficulty;
     }
-    whereClause.NOT = INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER;
 
-    const limit = Math.max(5, Math.min(100, questionCount));
+    const candidateTake = Math.min(240, Math.max(limit * 3, 30));
+    const randomUuidPivot = shuffle
+      ? `${Math.floor(Math.random() * 14).toString(16)}0000000-0000-0000-0000-000000000000`
+      : null;
 
-    // True stratified random sampling across the entire question bank (prevents repeating first 20 heap rows!)
-    const totalMatching = await prisma.question.count({ where: whereClause });
-    let questions: any[] = [];
+    let rawQuestions = await prisma.question.findMany({
+      where: randomUuidPivot
+        ? { ...baseWhere, id: { gte: randomUuidPivot } }
+        : baseWhere,
+      include: { chapter: true, subject: true },
+      orderBy: shuffle ? { id: "asc" } : [{ year: "desc" }, { id: "asc" }],
+      take: candidateTake,
+    });
 
-    if (totalMatching > 0) {
-      if (!shuffle || totalMatching <= limit * 3) {
-        questions = await prisma.question.findMany({
-          where: whereClause,
-          include: { chapter: true, subject: true },
-          take: Math.min(totalMatching, limit * 3),
-        });
-      } else {
-        const slices = 4;
-        const perSlice = Math.ceil((limit * 2) / slices);
-        const bandSize = Math.floor(totalMatching / slices);
-        const slicePromises = Array.from({ length: slices }, (_, sIdx) => {
-          const bandStart = sIdx * bandSize;
-          const maxOffsetInBand = Math.max(0, bandSize - perSlice);
-          const randomSkip =
-            bandStart + Math.floor(Math.random() * (maxOffsetInBand + 1));
-          return prisma.question.findMany({
-            where: whereClause,
-            include: { chapter: true, subject: true },
-            skip: randomSkip,
-            take: perSlice,
-          });
-        });
-        const chunks = await Promise.all(slicePromises);
-        const seen = new Set<string>();
-        for (const chunk of chunks) {
-          for (const q of chunk) {
-            if (!seen.has(q.id)) {
-              seen.add(q.id);
-              questions.push(q);
-            }
-          }
-        }
-      }
+    if (rawQuestions.length < limit * 2 && randomUuidPivot) {
+      const wrapAround = await prisma.question.findMany({
+        where: { ...baseWhere, id: { lt: randomUuidPivot } },
+        include: { chapter: true, subject: true },
+        orderBy: { id: "asc" },
+        take: candidateTake - rawQuestions.length,
+      });
+      rawQuestions = [...rawQuestions, ...wrapAround];
     }
+
+    // If random chapter bucket had sparse questions for strict year/difficulty filter, widen across full examPhase
+    if (
+      rawQuestions.length < limit &&
+      !hasExplicitChapters &&
+      !hasExplicitSubjects &&
+      baseWhere.chapterId
+    ) {
+      const widerWhere = { ...baseWhere };
+      delete widerWhere.chapterId;
+      rawQuestions = await prisma.question.findMany({
+        where: widerWhere,
+        include: { chapter: true, subject: true },
+        take: candidateTake,
+      });
+    }
+
+    let questions: any[] = rawQuestions.filter((q) => !isPseudoQuestion(q.text));
 
     // Relax ONLY year/difficulty (never silently discard selected chapters!) if strict filter matched 0
     if (questions.length === 0 && (years?.length || (difficulty && difficulty !== "ALL"))) {
       const relaxedWhere: any = {
         examPhaseId: examPhase.id,
-        ...(chapterIds?.length ? { chapterId: { in: chapterIds } } : {}),
-        ...(subjectIds?.length ? { subjectId: { in: subjectIds } } : {}),
-        NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER,
+        ...(hasExplicitChapters ? { chapterId: { in: chapterIds } } : {}),
+        ...(hasExplicitSubjects ? { subjectId: { in: subjectIds } } : {}),
       };
-      questions = await prisma.question.findMany({
+      const fallbackRaw = await prisma.question.findMany({
         where: relaxedWhere,
         include: { chapter: true, subject: true },
-        take: limit * 2,
+        take: limit * 3,
       });
+      questions = fallbackRaw.filter((q) => !isPseudoQuestion(q.text));
     }
 
     questions = questions.map(sanitizeQuestionRecord);
