@@ -61,6 +61,52 @@ interface QuestionOutcome {
   timeSpentSec: number;
 }
 
+function encodeMono16kWav(chunks: Float32Array[], inputSampleRate: number): Blob {
+  let totalSamples = 0;
+  for (const c of chunks) totalSamples += c.length;
+  const merged = new Float32Array(totalSamples);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  const targetRate = 16000;
+  const ratio = inputSampleRate > 0 ? inputSampleRate / targetRate : 1;
+  const outLength = Math.max(1, Math.round(merged.length / ratio));
+  const pcm16 = new Int16Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const srcIdx = Math.min(merged.length - 1, Math.round(i * ratio));
+    const s = Math.max(-1, Math.min(1, merged[srcIdx]));
+    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+
+  const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+  const view = new DataView(buffer);
+  const writeAscii = (pos: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(pos + i, str.charCodeAt(i));
+    }
+  };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + pcm16.length * 2, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, pcm16.length * 2, true);
+  for (let i = 0; i < pcm16.length; i++) {
+    view.setInt16(44 + i * 2, pcm16[i], true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
 export interface OralExaminerOverlayProps {
   isOpen: boolean;
   onClose: () => void;
@@ -121,6 +167,8 @@ export default function OralExaminerOverlay({
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const vadSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const pcmProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const pcmChunksRef = useRef<Float32Array[]>([]);
   const vadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const bargeSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const bargeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -218,6 +266,13 @@ export default function OralExaminerOverlay({
     if (vadTimerRef.current) {
       clearInterval(vadTimerRef.current);
       vadTimerRef.current = null;
+    }
+    if (pcmProcessorRef.current) {
+      try {
+        pcmProcessorRef.current.disconnect();
+        pcmProcessorRef.current.onaudioprocess = null;
+      } catch {}
+      pcmProcessorRef.current = null;
     }
     if (vadSourceRef.current) {
       try {
@@ -639,6 +694,7 @@ export default function OralExaminerOverlay({
 
       const { stream, ctx } = hw;
       chunksRef.current = [];
+      pcmChunksRef.current = [];
       cancelCaptureRef.current = false;
 
       const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(
@@ -660,7 +716,11 @@ export default function OralExaminerOverlay({
       };
 
       recorder.onstop = async () => {
+        const capturedPcm = pcmChunksRef.current;
+        const sampleRate = ctx?.sampleRate || 48000;
+        pcmChunksRef.current = [];
         stopCaptureHardware();
+
         if (
           cancelCaptureRef.current ||
           !isOpenRef.current ||
@@ -674,8 +734,17 @@ export default function OralExaminerOverlay({
           return;
         }
 
-        const finalMime = recorder.mimeType || mime || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: finalMime });
+        // Prefer 16 kHz mono PCM WAV (~450ms native Sarvam STT on both Safari & Chrome!) over Safari's fragmented audio/mp4
+        const hasPcmAudio =
+          capturedPcm.length > 0 &&
+          capturedPcm.reduce((sum, a) => sum + a.length, 0) > sampleRate * 0.15;
+
+        const finalMime = hasPcmAudio
+          ? "audio/wav"
+          : recorder.mimeType || mime || "audio/webm";
+        const blob = hasPcmAudio
+          ? encodeMono16kWav(capturedPcm, sampleRate)
+          : new Blob(chunksRef.current, { type: finalMime });
         chunksRef.current = [];
 
         if (blob.size < 250) {
@@ -690,7 +759,9 @@ export default function OralExaminerOverlay({
           fd.append(
             "audio",
             blob,
-            `viva.${finalMime.includes("mp4") ? "m4a" : "webm"}`
+            finalMime.includes("wav")
+              ? "viva.wav"
+              : `viva.${finalMime.includes("mp4") ? "m4a" : "webm"}`
           );
           fd.append("language", langRef.current);
           if (uid) fd.append("guestId", uid);
@@ -699,6 +770,7 @@ export default function OralExaminerOverlay({
             method: "POST",
             headers: uid ? { "x-guest-uid": uid } : undefined,
             body: fd,
+            signal: AbortSignal.timeout(12000),
           });
           const sttData = await sttRes.json();
 
@@ -712,18 +784,16 @@ export default function OralExaminerOverlay({
           await submitStudentUtterance(String(sttData.transcript).trim());
         } catch {
           if (isOpenRef.current) {
-            setErrorText("Voice transcription interrupted — tap orb to retry.");
+            setErrorText("Voice transcription timed out — tap orb to speak again.");
             setPhase("standby");
           }
         }
       };
 
       setPhase("listening");
-      // Pass 250ms timeslice so Safari MediaRecorder flushes buffered audio chunks continuously!
       recorder.start(250);
 
-      // Float32 Adaptive Web Audio VAD: resumes AudioContext for Safari, adapts to quiet laptop mics,
-      // auto-submits 1.1s after end-of-speech, and never silently discards recorded speech!
+      // Float32 Adaptive Web Audio VAD + 16 kHz PCM WAV capture (eliminates Safari audio/mp4 36s hang!)
       if (ctx) {
         try {
           void ctx.resume().catch(() => {});
@@ -733,6 +803,21 @@ export default function OralExaminerOverlay({
           analyser.fftSize = 512;
           analyser.smoothingTimeConstant = 0.6;
           src.connect(analyser);
+
+          // Capture raw PCM alongside VAD so Safari submits crisp 16 kHz WAV instead of fMP4!
+          try {
+            const proc = ctx.createScriptProcessor(2048, 1, 1);
+            pcmProcessorRef.current = proc;
+            const silentGain = ctx.createGain();
+            silentGain.gain.value = 0;
+            proc.onaudioprocess = (ev) => {
+              const ch = ev.inputBuffer.getChannelData(0);
+              pcmChunksRef.current.push(new Float32Array(ch));
+            };
+            src.connect(proc);
+            proc.connect(silentGain);
+            silentGain.connect(ctx.destination);
+          } catch {}
           const buf = new Float32Array(analyser.fftSize);
           const startedAt = Date.now();
           let speechHeardAt: number | null = null;

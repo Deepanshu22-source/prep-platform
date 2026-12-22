@@ -39,31 +39,15 @@ async function transcribeWithSarvam(params: {
   };
 
   // Primary: Auto-detect spoken Indian language ("unknown" lets Saaras detect across 22 Indic + English)
-  let res = await fetch("https://api.sarvam.ai/speech-to-text", {
+  // Strict 3.8s AbortSignal timeout ensures Sarvam can NEVER hang a Vercel function!
+  const res = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",
     headers: {
       "api-subscription-key": params.apiKey,
     },
     body: makeFormData("unknown", true),
+    signal: AbortSignal.timeout(3800),
   });
-
-  if (!res.ok && res.status === 400) {
-    const fdFallback = new FormData();
-    const uint8 = new Uint8Array(params.audioBuffer);
-    fdFallback.append(
-      "file",
-      new Blob([uint8], { type: params.mimeType || "audio/webm" }),
-      params.fileName || "voice.webm"
-    );
-    fdFallback.append("language_code", "unknown");
-    res = await fetch("https://api.sarvam.ai/speech-to-text", {
-      method: "POST",
-      headers: {
-        "api-subscription-key": params.apiKey,
-      },
-      body: fdFallback,
-    });
-  }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
@@ -145,7 +129,8 @@ Return strict JSON only:
         config: {
           responseMimeType: "application/json",
           temperature: 0.05,
-          maxOutputTokens: 320,
+          maxOutputTokens: 240,
+          thinkingConfig: { thinkingBudget: 0 },
         },
       });
       usedSttModel = m;
@@ -253,6 +238,12 @@ export async function POST(req: Request) {
       blob.name || (mimeType.includes("mp4") ? "voice.m4a" : "voice.webm");
 
     const sarvamKey = process.env.SARVAM_API_KEY?.trim();
+    // Safari MediaRecorder outputs fragmented audio/mp4 (.m4a), which stalls Sarvam's ffmpeg transcoder for >30s!
+    // Route audio/mp4 & aac directly to Gemini (~0.9s) while sending WAV/WebM/OGG to Sarvam (~0.45s) with a 3.8s hard timeout.
+    const isSafariMp4Container = /\b(mp4|m4a|aac|x-m4a)\b/i.test(
+      `${mimeType} ${fileName}`
+    );
+
     let transcript = "";
     let sttLanguageCode: string | null = null;
     let geminiDetectedLang: TutorLanguage | null = null;
@@ -261,7 +252,7 @@ export async function POST(req: Request) {
     let inputTokens = Math.max(1, Math.round(audioBuffer.byteLength / 1024));
     let outputTokens = 0;
 
-    if (sarvamKey) {
+    if (sarvamKey && !isSafariMp4Container) {
       try {
         const res = await transcribeWithSarvam({
           audioBuffer,

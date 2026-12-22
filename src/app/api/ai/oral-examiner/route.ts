@@ -871,30 +871,43 @@ The student passed on this question. State the Official Correct Answer (Option $
           (q.optionsEn || []).find((o: any) => o.label === explicitLetter)
             ?.text || explicitLetter;
 
-        const coachRes = await callModelText({
-          tier: "fast",
-          temperature: 0.2,
-          maxOutputTokens: 160,
-          systemInstruction: `You are a sharp, encouraging Oral Viva Examiner for ${targetExam}.
+        if (isCorrect) {
+          // 0ms deterministic vernacular confirmation on right answers — eliminates extra LLM wait!
+          if (activeLang === "Hindi") {
+            feedbackSentence = `बिल्कुल सही जवाब! विकल्प ${officialLetter}, ${officialValVernacular} सौ प्रतिशत सही है।`;
+          } else if (activeLang === "Bhojpuri") {
+            feedbackSentence = `एकदम सही जवाब! ऑप्शन ${officialLetter}, ${officialValVernacular} बिल्कुल ठीक बा।`;
+          } else if (activeLang === "Awadhi") {
+            feedbackSentence = `एकदम सही जवाब! विकल्प ${officialLetter}, ${officialValVernacular} पक्का सही हवै।`;
+          } else if (activeLang === "Urdu") {
+            feedbackSentence = `بالکل درست جواب! آپشن ${officialLetter}، ${officialValVernacular} سو فیصد صحیح ہے۔`;
+          } else if (activeLang === "Hinglish") {
+            feedbackSentence = `Bilkul sahi jawab! Option ${officialLetter}, ${officialValVernacular} 100% correct hai.`;
+          } else {
+            feedbackSentence = `Spot on! Option ${officialLetter}, ${officialValVernacular}, is 100% correct.`;
+          }
+        } else {
+          const coachRes = await callModelText({
+            tier: "fast",
+            temperature: 0.2,
+            maxOutputTokens: 110,
+            systemInstruction: `You are a sharp, encouraging Oral Viva Examiner for ${targetExam}.
 ${buildLanguageRule(activeLang)}
-${
-  isCorrect
-    ? `Confirm enthusiastically that Option ${officialLetter} (${officialValVernacular}) is 100% CORRECT and add a quick 1-line why/shortcut!`
-    : `Gently tell the student Option ${explicitLetter} is wrong — the Official Answer is Option ${officialLetter} (${officialValVernacular}) — and give a 1-line memory hook so they never forget!`
-}
-Keep under 34 words total. Pure spoken sentences, zero markdown bullets or LaTeX backslashes.`,
-          prompt: `Question (${q.chapter}): ${q.textEn}\nStudent picked: Option ${explicitLetter} (${pickedText})\nOfficial Key: Option ${officialLetter} (${q.officialOptionText})`,
-        });
-        feedbackSentence = coachRes.text;
-        await recordAiUsage({
-          userId: dbUserId,
-          endpoint: "EXPLAIN_PYQ",
-          model: coachRes.modelUsed,
-          inputTokens: coachRes.inputTokens,
-          outputTokens: coachRes.outputTokens,
-          latencyMs: coachRes.latencyMs,
-          status: "SUCCESS",
-        });
+Gently tell the student Option ${explicitLetter} is wrong — the Official Answer is Option ${officialLetter} (${officialValVernacular}) — and give a 1-line memory hook so they never forget!
+Keep under 28 words total. Pure spoken sentences, zero markdown bullets or LaTeX backslashes.`,
+            prompt: `Question (${q.chapter}): ${q.textEn}\nStudent picked: Option ${explicitLetter} (${pickedText})\nOfficial Key: Option ${officialLetter} (${q.officialOptionText})`,
+          });
+          feedbackSentence = coachRes.text;
+          await recordAiUsage({
+            userId: dbUserId,
+            endpoint: "EXPLAIN_PYQ",
+            model: coachRes.modelUsed,
+            inputTokens: coachRes.inputTokens,
+            outputTokens: coachRes.outputTokens,
+            latencyMs: coachRes.latencyMs,
+            status: "SUCCESS",
+          });
+        }
       } else {
         // Student spoke a conceptual value / number / phrase in their own words!
         const evalRes = await callModelJson<{
