@@ -14,6 +14,11 @@ export default function ReturningAppRedirect() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      const tourParam = params.get("tour");
+      if (tourParam) {
+        router.replace(`/dashboard?tour=${encodeURIComponent(tourParam)}`);
+        return;
+      }
       if (params.get("landing") === "1" || window.location.hash) {
         return;
       }

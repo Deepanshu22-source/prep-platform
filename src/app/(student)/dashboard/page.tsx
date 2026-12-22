@@ -12,6 +12,8 @@ import {
   ChevronRight,
   BellRing,
   X,
+  Sparkles,
+  Play,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
@@ -28,6 +30,10 @@ import {
 import ActivityHeatmap from "@/components/ActivityHeatmap";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import AiCopilotLoopCard from "@/components/dashboard/AiCopilotLoopCard";
+import {
+  startBharatVaaniAiTour,
+  TOUR_BANNER_DISMISSED_KEY,
+} from "@/components/ai/BharatVaaniAiTour";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
 import { AppleSegmentedControl, SegmentOption } from "@/components/ui";
@@ -78,6 +84,7 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummaryPayload | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [storedFirstName, setStoredFirstName] = useState<string | null>(null);
+  const [tourBannerDismissed, setTourBannerDismissed] = useState<boolean>(false);
 
   // 1. Instant client hydration from cache (SSR-safe)
   useEffect(() => {
@@ -93,6 +100,10 @@ export default function DashboardPage() {
 
       const dismissed = sessionStorage.getItem("pp_dismissed_urgent_notice");
       if (dismissed) setDismissedNoticeId(dismissed);
+
+      if (localStorage.getItem(TOUR_BANNER_DISMISSED_KEY) === "1") {
+        setTourBannerDismissed(true);
+      }
 
       const scopedCacheKey = `${STATS_CACHE_KEY}_${activeUserId || "guest"}_${targetExam}`;
       const cachedRaw = localStorage.getItem(scopedCacheKey);
@@ -274,6 +285,49 @@ export default function DashboardPage() {
           <span>{activityStats.currentStreak}d Streak</span>
         </div>
       </div>
+
+      {/* ── 1B. DISMISSIBLE 1-LINE BHARAT VAANI INTERACTIVE AI TOUR LAUNCHER ── */}
+      {!tourBannerDismissed && (
+        <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500/12 via-teal-500/10 to-cyan-500/12 border border-emerald-500/30 flex items-center justify-between gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="w-7 h-7 rounded-xl bg-emerald-500/18 border border-emerald-500/35 flex items-center justify-center text-emerald-600 dark:text-emerald-300 shrink-0">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
+                Bharat Vaani AI — 60-Second Interactive Feature Tour
+              </p>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
+                Test 1-on-1 Live Voice, Rough-Sheet Photo Check, 10-Q Mixed Quiz &amp; Live Exam Seats in 1 click
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => startBharatVaaniAiTour(0)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-extrabold shadow-xs transition-all active:scale-95 cursor-pointer"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Start Guided Tour</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss AI tour strip"
+              onClick={() => {
+                setTourBannerDismissed(true);
+                try {
+                  localStorage.setItem(TOUR_BANNER_DISMISSED_KEY, "1");
+                } catch {}
+              }}
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── 2. 2-TAB SEGMENTED DOCK (PRACTICE HUB | HABITS & HEATMAP) ─────── */}
       <div className="border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">

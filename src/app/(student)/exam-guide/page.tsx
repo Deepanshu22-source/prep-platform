@@ -23,6 +23,10 @@ import {
 import { useWakeWordStandby } from "@/lib/ai/useWakeWordStandby";
 import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
+import {
+  consumePendingAiTourAction,
+  type AiTourDemoActionType,
+} from "@/components/ai/BharatVaaniAiTour";
 import type { ExamDocumentSpec } from "@/lib/ai/examKnowledgeBase";
 import {
   ShieldCheck,
@@ -373,6 +377,33 @@ function ExamGuideInner() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
+
+  // Interactive Bharat Vaani AI Tour 1-click live demo handler (Step 5)
+  useEffect(() => {
+    const runGuideTourDemo = (action: AiTourDemoActionType) => {
+      if (action === "GUIDE_RUN_UP_DEMO") {
+        void sendGuideQuery(
+          "UP Police Constable & UP SI latest exam date, admit card status, total current seats/vacancies, eligibility and official document checklist",
+          false
+        );
+      }
+    };
+
+    const pending = consumePendingAiTourAction(["GUIDE_RUN_UP_DEMO"]);
+    if (pending) {
+      runGuideTourDemo(pending);
+    }
+
+    const onTourEvent = (e: Event) => {
+      const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
+        .detail?.action;
+      if (action) runGuideTourDemo(action);
+    };
+
+    window.addEventListener("pp:ai-tour-action", onTourEvent);
+    return () => window.removeEventListener("pp:ai-tour-action", onTourEvent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUserId, targetExam]);
 
   const starterPrompts = useMemo(() => {
     const activeClean = (targetExam || "SSC CGL").replace(/\(.*?\)/g, "").trim();
@@ -1249,6 +1280,7 @@ function ExamGuideInner() {
             </div>
           ) : (
             <form
+              data-ai-tour="exam-guide-composer"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (inputText.trim()) sendGuideQuery(inputText, false);

@@ -19,6 +19,10 @@ import {
 import AppleBadge from "@/components/ui/AppleBadge";
 import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import {
+  consumePendingAiTourAction,
+  type AiTourDemoActionType,
+} from "@/components/ai/BharatVaaniAiTour";
+import {
   getDueSpacedReviewCount,
   getExamTopicMasterySummary,
 } from "@/lib/learningEngine";
@@ -220,8 +224,63 @@ export default function AiCopilotLoopCard({
     });
   };
 
+  useEffect(() => {
+    const executeAction = (action: AiTourDemoActionType) => {
+      if (action === "DASHBOARD_OPEN_VIVA") {
+        stopActiveSpeech();
+        setPlayingBrief(false);
+        const targetLang: TutorLanguage =
+          briefLang === "English" ? "Hindi" : briefLang;
+        setBriefLang(targetLang);
+        setSavedTutorLanguage(targetLang);
+        setOralVivaOpen(true);
+      } else if (action === "DASHBOARD_PLAY_BRIEF") {
+        stopActiveSpeech();
+        const targetLang: TutorLanguage = "Hindi";
+        setBriefLang(targetLang);
+        setSavedTutorLanguage(targetLang);
+        const script = buildDailyBriefScript({
+          language: targetLang,
+          targetExam,
+          nextTaskTitle: nextTask?.title || null,
+          allocatedMinutes: nextTask?.allocatedMinutes || null,
+          completedCount: nextTask?.completedCount,
+          totalToday: nextTask?.totalToday,
+          urgentNoticeTitle,
+        });
+        setPlayingBrief(true);
+        void speakVernacularText({
+          text: script,
+          language: targetLang,
+          pace: 1.05,
+          guestId: activeUserId,
+          onEnd: () => setPlayingBrief(false),
+        });
+      }
+    };
+
+    const pending = consumePendingAiTourAction([
+      "DASHBOARD_OPEN_VIVA",
+      "DASHBOARD_PLAY_BRIEF",
+    ]);
+    if (pending) {
+      executeAction(pending);
+    }
+
+    const onTourAction = (e: Event) => {
+      const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
+        .detail?.action;
+      if (action) executeAction(action);
+    };
+    window.addEventListener("pp:ai-tour-action", onTourAction);
+    return () => window.removeEventListener("pp:ai-tour-action", onTourAction);
+  }, [activeUserId, briefLang, nextTask, targetExam, urgentNoticeTitle]);
+
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 shadow-2xs space-y-3.5">
+    <div
+      data-ai-tour="dashboard-ai-copilot"
+      className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-emerald-500/25 shadow-2xs space-y-3.5"
+    >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">

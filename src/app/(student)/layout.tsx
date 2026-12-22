@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { Suspense, useState, useCallback, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudentSidebar from "@/components/StudentSidebar";
 import MobileBottomTabs from "@/components/MobileBottomTabs";
+import BharatVaaniAiTour, {
+  startBharatVaaniAiTour,
+} from "@/components/ai/BharatVaaniAiTour";
 import Link from "next/link";
-import { Menu, Flame, Target } from "lucide-react";
+import { Menu, Flame, Target, Sparkles } from "lucide-react";
 
 const SIDEBAR_COLLAPSED_KEY = "prepplatform_sidebar_collapsed";
 
@@ -165,8 +168,18 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                 </div>
               </div>
 
-              {/* Right: Daily Streak / Sprint Pill + 1-Tap Theme Switcher */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Right: Interactive AI Tour + Daily Sprint Pill + 1-Tap Theme Switcher */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startBharatVaaniAiTour()}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+                  title="Interactive 6-Step Live AI Feature Tour (Spotlight + Sample Demos)"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>AI Tour</span>
+                </button>
+
                 <Link
                   href={`/exam?mode=custom&submode=drill&exam=${encodeURIComponent(
                     targetExam || "SSC CGL (Tier 1)"
@@ -210,6 +223,11 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             onOpenMore={() => setMobileSidebarOpen((prev) => !prev)}
           />
         )}
+
+        {/* ── UNIFIED BHARAT VAANI SPOTLIGHT + 1-CLICK LIVE AI TOUR ─────────── */}
+        <Suspense fallback={null}>
+          <BharatVaaniAiTour />
+        </Suspense>
       </div>
     </div>
   );

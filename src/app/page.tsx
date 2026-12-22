@@ -74,21 +74,32 @@ export default function Home() {
       <header className="sticky top-0 z-50 bg-white/80 dark:bg-[#060813]/90 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] shadow-xs transition-colors">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
 
-          {/* Logo — Clean Apple-style mark and brand */}
+          {/* Logo — Clean Apple-style mark and Bharat Vaani brand */}
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-400 via-orange-400 to-rose-400 text-white flex items-center justify-center font-mono font-black text-sm shadow-[0_0_18px_rgba(245,158,11,0.35)] group-hover:scale-105 transition-transform">
               P
             </div>
-            <span className="font-extrabold tracking-tight text-zinc-900 dark:text-white text-base">
-              Prep<span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-cyan-500">Platform</span>
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-extrabold tracking-tight text-zinc-900 dark:text-white text-base">
+                Prep<span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-cyan-500">Platform</span>
+              </span>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                Bharat Vaani AI
+              </span>
+            </div>
           </Link>
 
           {/* Desktop Navigation — breathable, uncluttered */}
           <nav className="hidden md:flex items-center gap-6 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
-            <a href="#ai-copilot" className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold hover:opacity-80 transition-opacity">
+            <Link
+              href="/dashboard?tour=1"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-500/20 transition-colors"
+            >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>AI Copilot</span>
+              <span>60s Live AI Tour</span>
+            </Link>
+            <a href="#ai-copilot" className="hover:text-black dark:hover:text-white transition-colors font-semibold">
+              AI Copilot
             </a>
             <a href="#features" className="hover:text-black dark:hover:text-white transition-colors">
               Product

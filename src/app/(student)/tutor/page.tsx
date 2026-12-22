@@ -48,6 +48,10 @@ import MathText from "@/components/MathText";
 import { AgentTraceBadge, AgentWidgetsList } from "@/components/ai/AgentWidgets";
 import LiveVoiceOrbOverlay from "@/components/ai/LiveVoiceOrbOverlay";
 import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
+import {
+  consumePendingAiTourAction,
+  type AiTourDemoActionType,
+} from "@/components/ai/BharatVaaniAiTour";
 import { useVoiceDictation } from "@/lib/ai/useVoiceDictation";
 import {
   DIALECT_TUTOR_LANGUAGES,
@@ -1615,6 +1619,68 @@ function TutorWorkspaceInner() {
     setAttachedRoughImage(null);
   };
 
+  // Interactive Bharat Vaani AI Tour 1-click live demo handlers (Steps 2, 3, 4)
+  useEffect(() => {
+    if (!activeUserId) return;
+
+    const runTourAction = (action: AiTourDemoActionType) => {
+      if (action === "TUTOR_OPEN_LIVE_VOICE") {
+        stopActiveSpeech();
+        setSpeakingMsgId(null);
+        if (languageRef.current === "English") {
+          syncLanguageState("Hindi", true);
+        }
+        setLiveVoiceOpen(true);
+      } else if (action === "TUTOR_RUN_AWADHI_DEMO") {
+        handleNewChat();
+        syncLanguageState("Awadhi", true);
+        void sendTutorQuery({
+          text: `${targetExam} के साधारण ब्याज (Simple Interest) के 1 असली PYQ अउर 30-सेकंड ट्रिक अवधी मा समुझाय देईं`,
+          overrideMode: "TEACH",
+          overrideLanguage: "Awadhi",
+        });
+      } else if (action === "TUTOR_RUN_SAMPLE_ROUGH_SHEET") {
+        handleNewChat();
+        setMode("TEACH");
+        const sampleUrl = generateSampleRoughSheetDataUrl();
+        if (sampleUrl) {
+          void sendTutorQuery({
+            text: "Check my handwritten rough-sheet steps and tell me where my calculation went wrong.",
+            imageDataUrl: sampleUrl,
+            overrideMode: "TEACH",
+          });
+        }
+      } else if (action === "TUTOR_RUN_MIXED_QUIZ") {
+        handleNewChat();
+        setMode("PRACTICE");
+        void sendTutorQuery({
+          text: `Make a 5-question mixed chapter PYQ quiz across high-weightage syllabus topics for ${targetExam}`,
+          overrideMode: "PRACTICE",
+        });
+      }
+    };
+
+    const pending = consumePendingAiTourAction([
+      "TUTOR_OPEN_LIVE_VOICE",
+      "TUTOR_RUN_AWADHI_DEMO",
+      "TUTOR_RUN_SAMPLE_ROUGH_SHEET",
+      "TUTOR_RUN_MIXED_QUIZ",
+    ]);
+    if (pending) {
+      runTourAction(pending);
+    }
+
+    const onTourEvent = (e: Event) => {
+      const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
+        .detail?.action;
+      if (action) runTourAction(action);
+    };
+
+    window.addEventListener("pp:ai-tour-action", onTourEvent);
+    return () => window.removeEventListener("pp:ai-tour-action", onTourEvent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeUserId, targetExam]);
+
   const handleFeedback = async (messageId: string, feedbackValue: string) => {
     setOpenFlagMenuFor(null);
     setMessages((prev) =>
@@ -1750,6 +1816,7 @@ function TutorWorkspaceInner() {
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <div
               ref={dialectMenuRef}
+              data-ai-tour="tutor-lang-bar"
               className="relative flex items-center bg-zinc-100 dark:bg-white/[0.06] p-0.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]"
             >
               {PRIMARY_TUTOR_LANGUAGES.map((lang) => {
@@ -2478,6 +2545,9 @@ function TutorWorkspaceInner() {
                   <button
                     key={m.id}
                     type="button"
+                    data-ai-tour={
+                      m.id === "PRACTICE" ? "tutor-quiz-mode-btn" : undefined
+                    }
                     onClick={() => setMode(m.id)}
                     className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer whitespace-nowrap ${
                       active
@@ -2644,6 +2714,7 @@ function TutorWorkspaceInner() {
             <div className="rounded-[24px] bg-zinc-100/90 dark:bg-[#151826] border border-zinc-200/90 dark:border-white/[0.1] focus-within:border-zinc-400 dark:focus-within:border-emerald-500/50 pl-2 pr-1.5 py-1.5 flex items-end gap-1.5 transition-colors">
               <button
                 type="button"
+                data-ai-tour="tutor-rough-sheet-btn"
                 onClick={() => roughSheetInputRef.current?.click()}
                 disabled={sending || compressingImage}
                 aria-label="Snap or upload rough-sheet photo"
@@ -2710,6 +2781,7 @@ function TutorWorkspaceInner() {
               ) : (
                 <button
                   type="button"
+                  data-ai-tour="tutor-live-voice-btn"
                   onClick={() => setLiveVoiceOpen(true)}
                   disabled={sending}
                   aria-label="Open Live Voice Mode"

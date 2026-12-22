@@ -41,6 +41,10 @@ import {
 import TwoWayVoiceSheet from "@/components/ai/TwoWayVoiceSheet";
 import InlineAskTutorSheet from "@/components/ai/InlineAskTutorSheet";
 import {
+  consumePendingAiTourAction,
+  type AiTourDemoActionType,
+} from "@/components/ai/BharatVaaniAiTour";
+import {
   INDIC_LANGUAGES,
   setSavedTutorLanguage,
   type TutorLanguage,
@@ -494,6 +498,40 @@ export default function ApplePracticeWorkspace({
   };
 
   const activeQuestion = questions[currentIndex];
+
+  // Interactive Bharat Vaani AI Tour 1-click live demo handler inside Practice Mode (Step 6)
+  useEffect(() => {
+    if (!activeQuestion?.id) return;
+
+    const runPracticeTourDemo = (action: AiTourDemoActionType) => {
+      if (action === "EXAM_RUN_HINDI_HINT_DEMO") {
+        handlePracticeLanguageChange("Hindi");
+        setHintsOpen((prev) => ({ ...prev, [activeQuestion.id]: true }));
+        void loadAiHintIfNeeded(activeQuestion.id, "Hindi", false);
+      } else if (action === "EXAM_OPEN_VOICE_DOUBT") {
+        stopActiveSpeech();
+        setVoiceDoubtOpen(true);
+      }
+    };
+
+    const pending = consumePendingAiTourAction([
+      "EXAM_RUN_HINDI_HINT_DEMO",
+      "EXAM_OPEN_VOICE_DOUBT",
+    ]);
+    if (pending) {
+      runPracticeTourDemo(pending);
+    }
+
+    const onTourEvent = (e: Event) => {
+      const action = (e as CustomEvent<{ action?: AiTourDemoActionType }>)
+        .detail?.action;
+      if (action) runPracticeTourDemo(action);
+    };
+
+    window.addEventListener("pp:ai-tour-action", onTourEvent);
+    return () => window.removeEventListener("pp:ai-tour-action", onTourEvent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQuestion?.id]);
   const activeStats = telemetry[activeQuestion?.id] || {
     selectedOption: null,
     isCorrect: false,
@@ -1185,7 +1223,10 @@ export default function ApplePracticeWorkspace({
           )}
 
           {/* Eye-level Live Language Switcher (1-tap Hindi + 13 Languages, zero overflow at 360px) */}
-          <div className="flex items-center justify-between gap-2 flex-wrap -mt-1.5">
+          <div
+            data-ai-tour="exam-lang-switcher"
+            className="flex items-center justify-between gap-2 flex-wrap -mt-1.5"
+          >
             {paperLang === "English" ? (
               <div className="inline-flex items-center gap-1.5 flex-wrap">
                 <button
@@ -1755,7 +1796,10 @@ export default function ApplePracticeWorkspace({
             Back
           </AppleButton>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div
+            data-ai-tour="exam-practice-ai-bar"
+            className="flex items-center gap-1.5 sm:gap-2"
+          >
             {/* Hint Button */}
             <button
               type="button"
