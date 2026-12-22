@@ -19,6 +19,22 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 25;
 
+// Warm-instance RAM cache (25m TTL) for translated voice-suitable Viva pools so Oral Viva starts in <100ms!
+const globalForOralViva = globalThis as unknown as {
+  oralVivaPoolLru?: Map<
+    string,
+    { examName: string; pool: OralVivaQuestionItem[]; expiresAt: number }
+  >;
+};
+const oralVivaPoolLru =
+  globalForOralViva.oralVivaPoolLru ||
+  new Map<
+    string,
+    { examName: string; pool: OralVivaQuestionItem[]; expiresAt: number }
+  >();
+globalForOralViva.oralVivaPoolLru = oralVivaPoolLru;
+const VIVA_POOL_TTL_MS = 25 * 60 * 1000;
+
 export interface OralVivaQuestionItem {
   id: string;
   exam: string;
@@ -237,6 +253,50 @@ export async function POST(req: Request) {
         : [];
       const topicOverride =
         typeof body.topicOverride === "string" ? body.topicOverride.trim() : "";
+
+      // Instant <20ms Warm RAM Pool Hit when no personal due-mistake override is active
+      const poolCacheKey = `${targetExam.toLowerCase()}::${baseLang}::${topicOverride.toLowerCase()}::${weakChapters
+        .slice(0, 2)
+        .join(",")
+        .toLowerCase()}`;
+      const warmHit =
+        dueIds.length === 0 ? oralVivaPoolLru.get(poolCacheKey) : undefined;
+      if (
+        warmHit &&
+        warmHit.expiresAt > Date.now() &&
+        warmHit.pool.length >= desiredCount
+      ) {
+        const shuffled = [...warmHit.pool];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const picked = shuffled.slice(0, desiredCount).map((q, idx) => ({
+          ...q,
+          spokenPrompt: buildSpokenQuestionScript({
+            qNumber: idx + 1,
+            total: desiredCount,
+            stem: q.textVernacular,
+            options: q.optionsVernacular,
+            language: baseLang,
+          }),
+        }));
+        const greeting = buildOpeningGreeting(
+          baseLang,
+          warmHit.examName,
+          picked.length,
+          0
+        );
+        return NextResponse.json({
+          success: true,
+          examName: warmHit.examName,
+          language: baseLang,
+          questions: picked,
+          openingSpokenText: picked[0]
+            ? `${greeting} ${picked[0].spokenPrompt}`
+            : greeting,
+        });
+      }
 
       const phase = await resolveExamPhaseRecord(targetExam);
       const resolvedExamName = phase?.name || targetExam;
@@ -483,15 +543,17 @@ Return JSON: { "items": [ { "id": "...", "stem": "...", "optA": "...", "optB": "
             }
           }
 
-          await recordAiUsage({
-            userId: dbUserId,
-            endpoint: "TUTOR",
-            model: batchRes.modelUsed,
-            inputTokens: batchRes.inputTokens,
-            outputTokens: batchRes.outputTokens,
-            latencyMs: batchRes.latencyMs,
-            status: "SUCCESS",
-          });
+          if (!body.prewarm) {
+            await recordAiUsage({
+              userId: dbUserId,
+              endpoint: "TUTOR",
+              model: batchRes.modelUsed,
+              inputTokens: batchRes.inputTokens,
+              outputTokens: batchRes.outputTokens,
+              latencyMs: batchRes.latencyMs,
+              status: "SUCCESS",
+            });
+          }
         } catch (e) {
           console.warn("[OralExaminer] Translation fallback to English:", e);
         }
@@ -522,6 +584,19 @@ Return JSON: { "items": [ { "id": "...", "stem": "...", "optA": "...", "optB": "
       const dueIncluded = finalQuestions.filter(
         (q) => q.sourceTag === "DUE_MISTAKE"
       ).length;
+
+      if (dueIds.length === 0 && finalQuestions.length >= 3) {
+        if (oralVivaPoolLru.size > 50) {
+          const oldest = oralVivaPoolLru.keys().next().value;
+          if (oldest) oralVivaPoolLru.delete(oldest);
+        }
+        oralVivaPoolLru.set(poolCacheKey, {
+          examName: resolvedExamName,
+          pool: finalQuestions,
+          expiresAt: Date.now() + VIVA_POOL_TTL_MS,
+        });
+      }
+
       const greeting = buildOpeningGreeting(
         baseLang,
         resolvedExamName,

@@ -9,11 +9,16 @@ function buildPooledDatabaseUrl(): string | undefined {
   if (!raw) return undefined;
   try {
     const url = new URL(raw);
-    if (!url.searchParams.has("connection_limit")) {
-      url.searchParams.set("connection_limit", "15");
-    }
+    // Critical for Supabase Transaction Pooler (port 6543 / Nano 15-slot pool):
+    // Keep per-Lambda / per-worker connection_limit small (2 on Vercel, 3 locally)
+    // so parallel static build workers or concurrent Lambdas NEVER exhaust Supavisor!
+    const safeLimit = process.env.VERCEL ? "2" : "3";
+    url.searchParams.set("connection_limit", safeLimit);
     if (!url.searchParams.has("pool_timeout")) {
-      url.searchParams.set("pool_timeout", "20");
+      url.searchParams.set("pool_timeout", "12");
+    }
+    if (!url.searchParams.has("connect_timeout")) {
+      url.searchParams.set("connect_timeout", "10");
     }
     return url.toString();
   } catch {

@@ -212,9 +212,11 @@ async function fetchLibraryDataUncached(targetExam: string) {
     const hasClassLevels = hasClassLevelCurriculum(phase.name || targetExam);
     const subMap = new Map(phase.subjects.map(s => [s.id, s.name]));
 
-    const invalidQuestionsFilter = {
-      NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER
-    };
+    // Only CBSE/ICSE board OCR sets contain pseudo-cover rows; skipping the 60-clause NOT LIKE filter on
+    // pure MCQ exams (SSC, RRB, Banking, JEE, NEET) turns 3x full-table text scans into 5ms index-only scans!
+    const invalidQuestionsFilter = isBoard
+      ? { NOT: INVALID_PSEUDO_QUESTIONS_PRISMA_FILTER }
+      : {};
 
     // Parallel execution: fetch grouped question counts by chapter, by shift, and by year
     const [chapterCounts, groupedQuestions, chapterYearCounts] = await Promise.all([

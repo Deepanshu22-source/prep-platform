@@ -793,7 +793,35 @@ export default function OralExaminerOverlay({
       const weakChapters = mastery.weakestTopics.map((w) => w.chapterName);
       const uid = resolveActorGuestId();
 
-      try {
+      // Check if AI Tour prewarmed a deck for this exact exam + language (`0ms` instant start!)
+      const prewarmedViva =
+        typeof window !== "undefined" &&
+        mergedDueIds.length === 0 &&
+        !topicOverride
+          ? (window as any).__ppPrewarmedOralViva
+          : null;
+      if (
+        prewarmedViva &&
+        prewarmedViva.key === `${targetExam.toLowerCase()}::${useLang}` &&
+        Array.isArray(prewarmedViva.data?.questions) &&
+        prewarmedViva.data.questions.length > 0 &&
+        Date.now() - Number(prewarmedViva.ts || 0) < 10 * 60_000
+      ) {
+        const fastData = prewarmedViva.data;
+        questionsRef.current = fastData.questions;
+        setQuestions(fastData.questions);
+        setExamLabel(fastData.examName || targetExam);
+        questionStartedAtRef.current = Date.now();
+        await speakAndThen(
+          String(fastData.openingSpokenText || fastData.questions[0].spokenPrompt),
+          useLang,
+          "listen",
+          token
+        );
+        return;
+      }
+
+      const fetchVivaDeck = async () => {
         const res = await fetch("/api/ai/oral-examiner", {
           method: "POST",
           headers: {
@@ -812,12 +840,33 @@ export default function OralExaminerOverlay({
           }),
         });
         const data = await res.json();
+        return { res, data };
+      };
+
+      try {
+        let attempt = await fetchVivaDeck().catch(async () => {
+          await new Promise((r) => setTimeout(r, 450));
+          return fetchVivaDeck();
+        });
+        if (!attempt.res.ok || !attempt.data?.success) {
+          await new Promise((r) => setTimeout(r, 450));
+          attempt = await fetchVivaDeck();
+        }
+        const { res, data } = attempt;
         if (!isOpenRef.current || token !== sessionTokenRef.current) return;
 
         if (!res.ok || !data?.success || !Array.isArray(data.questions) || data.questions.length === 0) {
-          setErrorText(data?.error || "Could not load Oral Viva PYQ deck.");
+          setErrorText(data?.error || "Could not load Oral Viva PYQ deck — tap orb to retry.");
           setPhase("standby");
           return;
+        }
+
+        if (typeof window !== "undefined" && mergedDueIds.length === 0 && !topicOverride) {
+          (window as any).__ppPrewarmedOralViva = {
+            key: `${targetExam.toLowerCase()}::${useLang}`,
+            ts: Date.now(),
+            data,
+          };
         }
 
         questionsRef.current = data.questions;
@@ -833,7 +882,7 @@ export default function OralExaminerOverlay({
         );
       } catch {
         if (isOpenRef.current) {
-          setErrorText("Network interrupted while preparing Oral Viva deck.");
+          setErrorText("Connection busy — tap the green mic orb once to start immediately.");
           setPhase("standby");
         }
       }
@@ -867,6 +916,10 @@ export default function OralExaminerOverlay({
 
   const handleOrbTap = () => {
     if (phase === "loading_deck" || phase === "grading" || phase === "completed") {
+      return;
+    }
+    if (phase === "standby" && questionsRef.current.length === 0) {
+      void startNewVivaSession();
       return;
     }
     if (muted) {

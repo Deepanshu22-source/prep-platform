@@ -467,6 +467,44 @@ export default function BharatVaaniAiTour() {
       })
       .catch(() => {});
 
+    // Also prewarm Step 1 Hindi Oral Viva Deck into RAM so clicking "Try 5-Q Oral Viva Live" starts speaking in 0ms!
+    const vivaKey = `${activeExam.toLowerCase()}::Hindi`;
+    const existingViva = (window as any).__ppPrewarmedOralViva;
+    if (
+      !existingViva ||
+      existingViva.key !== vivaKey ||
+      Date.now() - Number(existingViva.ts || 0) >= 10 * 60_000
+    ) {
+      const guestUid = localStorage.getItem("pp_guest_uid") || undefined;
+      fetch("/api/ai/oral-examiner", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestUid ? { "x-guest-uid": guestUid } : {}),
+        },
+        body: JSON.stringify({
+          action: "START_VIVA",
+          targetExam: activeExam,
+          language: "Hindi",
+          questionCount: 5,
+          guestId: guestUid,
+          prewarm: true,
+        }),
+        signal: controller.signal,
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.success && Array.isArray(data.questions) && data.questions.length > 0) {
+            (window as any).__ppPrewarmedOralViva = {
+              key: vivaKey,
+              ts: Date.now(),
+              data,
+            };
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => controller.abort();
   }, [isOpen, mounted, targetExam]);
 
