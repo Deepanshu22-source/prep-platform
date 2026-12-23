@@ -574,6 +574,22 @@ export default function ExamVisualCards({
   const cards = useMemo(
     () => [
       {
+        id: "ai-voice-tutor",
+        href: "/tutor",
+        title: "AI Voice & Vision Tutor",
+        subtitle: "1-on-1 live voice, rough-sheet photo & 10-Q quiz",
+        metaPill: "15 Bharat Languages",
+        ctaLabel: "Ask AI Tutor",
+        headerBg:
+          "bg-gradient-to-br from-emerald-50 via-teal-50/75 to-cyan-50/70 dark:from-emerald-950/40 dark:via-[#101B22] dark:to-cyan-950/30",
+        borderHover: "hover:border-emerald-500/55",
+        pillStyle:
+          "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/25",
+        icon: Sparkles,
+        iconStyle: "text-emerald-600 dark:text-emerald-400",
+        illustration: <AiVoiceTutorIllustration />,
+      },
+      {
         id: "practice-pyqs",
         href: `/library?exam=${encodeURIComponent(targetExam)}`,
         title: "Practice Questions",
@@ -598,7 +614,7 @@ export default function ExamVisualCards({
       {
         id: "mock-tests",
         href: `/library?exam=${encodeURIComponent(targetExam)}&tab=full`,
-        title: "Mock Tests",
+        title: "Official Mock Tests",
         subtitle: meta.mockPatternLabel,
         metaPill:
           totalShifts > 0
@@ -617,26 +633,10 @@ export default function ExamVisualCards({
         ),
       },
       {
-        id: "ai-voice-tutor",
-        href: "/tutor",
-        title: "AI Voice Tutor",
-        subtitle: "1-on-1 live voice, rough-sheet photo & 10-Q quiz",
-        metaPill: "15 Indian Languages",
-        ctaLabel: "Ask AI Tutor",
-        headerBg:
-          "bg-gradient-to-br from-emerald-50 via-teal-50/75 to-cyan-50/70 dark:from-emerald-950/40 dark:via-[#101B22] dark:to-cyan-950/30",
-        borderHover: "hover:border-emerald-500/50",
-        pillStyle:
-          "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/25",
-        icon: Sparkles,
-        iconStyle: "text-emerald-600 dark:text-emerald-400",
-        illustration: <AiVoiceTutorIllustration />,
-      },
-      {
         id: "study-plan",
         href: "/study-plan",
-        title: "Study Plan",
-        subtitle: "Personalized 7-day targets & 1–3–7d revision",
+        title: "7-Day Study Plan",
+        subtitle: "Personalized daily targets & 1–3–7d revision",
         metaPill: "Adaptive Daily Blocks",
         ctaLabel: "Open Plan",
         headerBg:

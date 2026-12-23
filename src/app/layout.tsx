@@ -29,15 +29,16 @@ const codeMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PrepPlatform — Exam Prep & Mock Tests",
-  description: "Precision NTA & TCS Mock Test Engine and Rationalized 2026 Syllabus for NEET, JEE, SSC, Railways, and Banking.",
+  title: "Bharat Vaani (PrepPlatform) — Vernacular AI Exam Copilot",
+  description:
+    "1-on-1 Live Vernacular Voice Tutor in 15 Indian languages (Hindi, Awadhi, Bhojpuri, Urdu & more), Handwritten Rough-Sheet Mistake Check, 2,62,559 Official PYQs, and Live Exam Guidance.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "PrepPlatform",
+    title: "Bharat Vaani",
   },
-  applicationName: "PrepPlatform",
+  applicationName: "Bharat Vaani • PrepPlatform",
   formatDetection: {
     telephone: false,
   },

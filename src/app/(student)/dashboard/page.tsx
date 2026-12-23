@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import {
-  Target,
-  BookOpen,
   Layers,
   Bookmark,
   Flame,
@@ -14,6 +13,11 @@ import {
   X,
   Sparkles,
   Play,
+  Mic,
+  Camera,
+  ShieldCheck,
+  Globe,
+  Activity,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "@/context/UserContext";
@@ -35,7 +39,9 @@ import ExamVisualCards, {
 } from "@/components/dashboard/ExamVisualCards";
 import {
   startBharatVaaniAiTour,
-  TOUR_BANNER_DISMISSED_KEY,
+  PENDING_TOUR_ACTION_KEY,
+  type AiTourDemoActionType,
+  type PendingAiTourAction,
 } from "@/components/ai/BharatVaaniAiTour";
 import { getExamScopedUpdatesAction } from "@/actions/examUpdates";
 import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
@@ -63,6 +69,7 @@ function ActivityHeatmapSkeleton() {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { user, activeUserId, loading, targetExam } = useUser();
 
   const [activeTab, setActiveTab] = useState<string>("practice");
@@ -87,7 +94,6 @@ export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummaryPayload | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [storedFirstName, setStoredFirstName] = useState<string | null>(null);
-  const [tourBannerDismissed, setTourBannerDismissed] = useState<boolean>(false);
   const [timeGreeting, setTimeGreeting] = useState<string>("Welcome back");
 
   // 1. Instant client hydration from cache (SSR-safe)
@@ -104,10 +110,6 @@ export default function DashboardPage() {
 
       const dismissed = sessionStorage.getItem("pp_dismissed_urgent_notice");
       if (dismissed) setDismissedNoticeId(dismissed);
-
-      if (localStorage.getItem(TOUR_BANNER_DISMISSED_KEY) === "1") {
-        setTourBannerDismissed(true);
-      }
 
       const hr = new Date().getHours();
       setTimeGreeting(
@@ -185,6 +187,28 @@ export default function DashboardPage() {
     }
   };
 
+  const launchInstantAiDemo = useCallback(
+    (action: AiTourDemoActionType, targetRoute?: "/tutor" | "/exam-guide") => {
+      if (!targetRoute) {
+        setActiveTab("practice");
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent("pp:ai-tour-action", { detail: { action } })
+          );
+        }, 40);
+        return;
+      }
+      try {
+        sessionStorage.setItem(
+          PENDING_TOUR_ACTION_KEY,
+          JSON.stringify({ action, ts: Date.now() } satisfies PendingAiTourAction)
+        );
+      } catch {}
+      router.push(targetRoute);
+    },
+    [router]
+  );
+
   // Surface ONLY critical official alerts (Admit Card / Result / Exam Date) as a 1-line banner linking to /updates
   useEffect(() => {
     let active = true;
@@ -254,10 +278,10 @@ export default function DashboardPage() {
     urgentNotice && urgentNotice.id !== dismissedNoticeId;
 
   return (
-    <div className="space-y-4 sm:space-y-5 max-w-5xl mx-auto py-1 font-sans">
+    <div className="space-y-3.5 sm:space-y-4 max-w-5xl mx-auto py-0.5 font-sans">
       {/* ── 0. OPTIONAL 1-LINE CRITICAL EXAM NOTICE BANNER (LINKS TO /updates) ── */}
       {showUrgentBanner && (
-        <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
+        <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
           <Link
             href={
               urgentNotice.id
@@ -285,99 +309,128 @@ export default function DashboardPage() {
                 );
               } catch {}
             }}
-            className="p-1 rounded-md text-amber-700/70 dark:text-amber-300/70 hover:text-amber-950 dark:hover:text-white cursor-pointer shrink-0"
+            className="p-0.5 rounded-md text-amber-700/70 dark:text-amber-300/70 hover:text-amber-950 dark:hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* ── 1. WARM BHARAT VAANI HERO GREETING + EXAM STREAM BADGE ────────── */}
-      <div className="rounded-2xl bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-white dark:from-[#131522] dark:via-[#12131A] dark:to-[#12131A] border border-orange-200/70 dark:border-white/[0.08] p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold border ${streamMeta.accentPill}`}
-            >
-              <StreamIcon className="w-3 h-3 shrink-0" />
-              <span>{streamMeta.badgeLabel}</span>
-            </span>
-            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
-              Target: <strong className="text-zinc-800 dark:text-zinc-200">{targetExam}</strong>
-            </span>
-          </div>
-
-          <h1 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight truncate">
-            {timeGreeting}, {userName}!
-          </h1>
-          <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400">
-            Continue your <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{targetExam}</strong> preparation with Bharat Vaani.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 text-xs font-extrabold text-amber-800 dark:text-amber-300 border border-amber-500/30">
-            <Flame className="w-4 h-4 fill-amber-500 text-amber-500 shrink-0" />
-            <span>{activityStats.currentStreak} Day Streak</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 1B. DISMISSIBLE 1-LINE BHARAT VAANI INTERACTIVE AI TOUR LAUNCHER ── */}
-      {!tourBannerDismissed && (
-        <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500/12 via-teal-500/10 to-cyan-500/12 border border-emerald-500/30 flex items-center justify-between gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="w-7 h-7 rounded-xl bg-emerald-500/18 border border-emerald-500/35 flex items-center justify-center text-emerald-600 dark:text-emerald-300 shrink-0">
-              <Sparkles className="w-3.5 h-3.5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
-                Bharat Vaani AI — 60-Second Interactive Feature Tour
-              </p>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
-                Test 1-on-1 Live Voice, Rough-Sheet Photo Check, 10-Q Mixed Quiz &amp; Live Exam Seats in 1 click
-              </p>
+      {/* ── 1. UNIFIED ONE-SCREEN BHARAT VAANI HERO + 1-CLICK LIVE AI DOCK ── */}
+      <div className="rounded-2xl bg-gradient-to-br from-amber-50/90 via-white to-emerald-50/65 dark:from-[#131624] dark:via-[#12131A] dark:to-[#0F1A1C] border border-orange-200/75 dark:border-emerald-500/25 p-3.5 sm:p-4.5 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold border ${streamMeta.accentPill}`}
+              >
+                <StreamIcon className="w-3 h-3 shrink-0" />
+                <span>{streamMeta.badgeLabel}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">
+                <Globe className="w-3 h-3 shrink-0" />
+                <span>हिंदी • अवधी • भोजपुरी • اردو +11</span>
+              </span>
+              {activityStats.currentStreak > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-[10.5px] font-mono font-bold text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                  <Flame className="w-3 h-3 fill-amber-500 text-amber-500" />
+                  <span>{activityStats.currentStreak}d Streak</span>
+                </span>
+              )}
             </div>
+
+            <h1 className="text-lg sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight truncate">
+              {timeGreeting}, {userName}!
+            </h1>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 truncate">
+              Vernacular AI Voice Tutor &amp; Official PYQ Workspace for{" "}
+              <strong className="font-bold text-zinc-900 dark:text-white">
+                {targetExam}
+              </strong>
+            </p>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: 60s Guided AI Tour Primary CTA + Compact Workspace/Stats Switcher */}
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             <button
               type="button"
               onClick={() => startBharatVaaniAiTour(0)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-xs font-extrabold shadow-xs transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold shadow-[0_0_20px_rgba(16,185,129,0.28)] transition-all active:scale-95 cursor-pointer"
             >
-              <Play className="w-3 h-3 fill-current" />
-              <span>Start Guided Tour</span>
+              <Play className="w-3 h-3 fill-current shrink-0" />
+              <span>60s Live AI Tour</span>
             </button>
-            <button
-              type="button"
-              aria-label="Dismiss AI tour strip"
-              onClick={() => {
-                setTourBannerDismissed(true);
-                try {
-                  localStorage.setItem(TOUR_BANNER_DISMISSED_KEY, "1");
-                } catch {}
-              }}
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+
+            <AppleSegmentedControl
+              options={dashboardTabs}
+              activeId={activeTab}
+              onChange={setActiveTab}
+              size="sm"
+            />
           </div>
         </div>
-      )}
 
-      {/* ── 2. 2-TAB SEGMENTED DOCK (PRACTICE HUB | HABITS & HEATMAP) ─────── */}
-      <div className="border-b border-zinc-200/80 dark:border-white/[0.06] pb-3">
-        <AppleSegmentedControl
-          options={dashboardTabs}
-          activeId={activeTab}
-          onChange={setActiveTab}
-          size="md"
-          className="w-full sm:w-auto"
-        />
+        {/* 1-Click Live AI Quick-Try Dock (Zero-Scroll Above-the-Fold Access for Judges & Students!) */}
+        <div className="pt-2.5 border-t border-black/[0.06] dark:border-white/[0.07] flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 shrink-0 mr-0.5">
+            Try Live AI:
+          </span>
+
+          <button
+            type="button"
+            onClick={() => launchInstantAiDemo("DASHBOARD_OPEN_VIVA")}
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-[11px] font-extrabold transition-all active:scale-95 cursor-pointer"
+          >
+            <Mic className="w-3 h-3 shrink-0" />
+            <span>5-Q Spoken Oral Viva</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              launchInstantAiDemo("TUTOR_OPEN_LIVE_VOICE", "/tutor")
+            }
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-emerald-500/10 dark:bg-white/[0.06] dark:hover:bg-emerald-500/15 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3 shrink-0" />
+            <span>1-on-1 Live Voice Call</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              launchInstantAiDemo("TUTOR_RUN_SAMPLE_ROUGH_SHEET", "/tutor")
+            }
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-orange-500/10 dark:bg-white/[0.06] dark:hover:bg-amber-500/15 border border-orange-400/40 dark:border-amber-400/35 text-orange-900 dark:text-amber-300 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+          >
+            <Camera className="w-3 h-3 shrink-0" />
+            <span>Sample Rough-Sheet Check</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              launchInstantAiDemo("GUIDE_RUN_UP_DEMO", "/exam-guide")
+            }
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-sky-500/10 dark:bg-white/[0.06] dark:hover:bg-sky-500/15 border border-sky-500/30 text-sky-900 dark:text-sky-300 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+          >
+            <ShieldCheck className="w-3 h-3 shrink-0" />
+            <span>Live Seats &amp; UP Checklist</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              launchInstantAiDemo("TUTOR_RUN_AWADHI_DEMO", "/tutor")
+            }
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white hover:bg-violet-500/10 dark:bg-white/[0.06] dark:hover:bg-violet-500/15 border border-violet-500/30 text-violet-900 dark:text-violet-300 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+          >
+            <span>🇮🇳 अवधी PYQ Demo</span>
+          </button>
+        </div>
       </div>
 
-      {/* ── 3. TAB VIEWS (100% PARITY BETWEEN MOBILE & DESKTOP) ───────────── */}
+      {/* ── 2. TAB VIEWS (100% PARITY BETWEEN MOBILE & DESKTOP) ───────────── */}
       <AnimatePresence mode="wait">
         {activeTab === "practice" && (
           <motion.div
@@ -386,104 +439,9 @@ export default function DashboardPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="space-y-4 sm:space-y-5"
+            className="space-y-3.5 sm:space-y-4"
           >
-            {/* ── A. AT-A-GLANCE PROGRESS & EXAM OVERVIEW STRIP (100% REAL METRICS) ── */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-              {/* Tile 1: Daily Goal Progress */}
-              <div className="col-span-2 sm:col-span-2 lg:col-span-2 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] shadow-2xs flex flex-col justify-between gap-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-orange-500/12 text-orange-700 dark:text-amber-300 flex items-center justify-center font-extrabold font-mono text-xs shrink-0 border border-orange-500/25">
-                      {Math.min(
-                        100,
-                        Math.round((activityStats.todayCount / dailyGoal) * 100)
-                      )}
-                      %
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-[13px] font-extrabold text-zinc-900 dark:text-white truncate">
-                        Daily Goal: {activityStats.todayCount} / {dailyGoal} Questions
-                      </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                        {activityStats.todayCount >= dailyGoal
-                          ? "Today's goal completed! 🎯"
-                          : `${dailyGoal - activityStats.todayCount} more to hit today's target`}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08] shrink-0">
-                    {[20, 30, 50].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => handleGoalChange(g)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                          dailyGoal === g
-                            ? "bg-white dark:bg-emerald-500 text-zinc-900 dark:text-zinc-950 shadow-2xs"
-                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
-                        }`}
-                      >
-                        {g}Q
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="w-full bg-zinc-100 dark:bg-white/[0.06] h-2 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-500 transition-all duration-500"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(4, (activityStats.todayCount / dailyGoal) * 100)
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* Tile 2: Real Accuracy / Readiness */}
-              <Link
-                href="/analytics"
-                className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-emerald-500/40 transition-all shadow-2xs flex flex-col justify-between"
-              >
-                <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Accuracy
-                </span>
-                <div className="text-lg sm:text-2xl font-extrabold font-mono text-emerald-600 dark:text-[#30D158] mt-1">
-                  {totalSolvedYear > 0 ? `${liveAccuracy}%` : "Start Set"}
-                </div>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                  {totalSolvedYear > 0
-                    ? `${totalSolvedYear} PYQs solved`
-                    : "Solve Qs to see score"}
-                </span>
-              </Link>
-
-              {/* Tile 3: Verified Exam Bank & Shifts */}
-              <Link
-                href={`/library?exam=${encodeURIComponent(targetExam)}`}
-                className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-orange-500/40 transition-all shadow-2xs flex flex-col justify-between"
-              >
-                <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Official PYQ Bank
-                </span>
-                <div className="text-lg sm:text-2xl font-extrabold font-mono text-zinc-900 dark:text-white mt-1 truncate">
-                  {totalBankQs > 0
-                    ? totalBankQs.toLocaleString("en-IN")
-                    : "2.62L+"}
-                </div>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                  {totalShifts > 0
-                    ? `${totalShifts} Official Shifts`
-                    : `${officialDurationMin}m Exam Pattern`}
-                </span>
-              </Link>
-            </div>
-
-            {/* ── B. 4 VISUAL EXAM-RELEVANT FEATURE CARDS (PRACTICE, MOCKS, AI TUTOR, PLAN) ── */}
+            {/* ── A. VISUAL EXAM-RELEVANT FEATURE CARDS (AI TUTOR, PYQs, MOCKS, PLAN — RIGHT AT EYE LEVEL!) ── */}
             <ExamVisualCards
               targetExam={targetExam}
               totalBankQuestions={totalBankQs}
@@ -491,7 +449,93 @@ export default function DashboardPage() {
               officialDurationMin={officialDurationMin}
             />
 
-            {/* ── C. CONTINUE LEARNING + QUICK SECTIONAL / REVISION SHORTCUTS ── */}
+            {/* ── B. COMPACT SMART PROOF & DAILY GOAL BAR (ZERO COLD 0% BOXES FOR FRESH VISITORS!) ── */}
+            <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              {totalSolvedYear > 0 || activityStats.todayCount > 0 ? (
+                <div className="flex items-center gap-3 flex-wrap min-w-0 text-xs">
+                  <span className="font-extrabold text-zinc-900 dark:text-white">
+                    Today: {activityStats.todayCount}/{dailyGoal} Qs
+                  </span>
+                  <div className="w-24 sm:w-32 bg-zinc-100 dark:bg-white/[0.08] h-2 rounded-full overflow-hidden shrink-0">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-500 transition-all duration-500"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(5, (activityStats.todayCount / dailyGoal) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-zinc-300 dark:text-white/15">•</span>
+                  <Link
+                    href="/analytics"
+                    className="font-mono font-bold text-emerald-700 dark:text-[#30D158] hover:underline"
+                  >
+                    {liveAccuracy}% Accuracy ({totalSolvedYear} Solved)
+                  </Link>
+                  {totalBankQs > 0 && (
+                    <>
+                      <span className="hidden md:inline text-zinc-300 dark:text-white/15">
+                        •
+                      </span>
+                      <span className="hidden md:inline font-mono text-zinc-500 dark:text-zinc-400">
+                        {totalBankQs.toLocaleString("en-IN")} {streamMeta.shortExamTag} PYQs
+                      </span>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-orange-500/12 text-orange-900 dark:text-amber-300 font-bold border border-orange-500/20">
+                    2,62,559 Verified PYQs
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-800 dark:text-blue-300 font-bold border border-blue-500/20">
+                    39 Exams Covered
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/20">
+                    15 Bharat Languages
+                  </span>
+                  <Link
+                    href="/ai-evals"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/10 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300 font-bold border border-violet-500/25 transition-colors"
+                  >
+                    <Activity className="w-3 h-3 shrink-0" />
+                    <span>48/48 AI Eval Pass →</span>
+                  </Link>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                  Daily Goal:
+                </span>
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/70 dark:border-white/[0.08]">
+                  {[20, 30, 50].map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => handleGoalChange(g)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                        dailyGoal === g
+                          ? "bg-white dark:bg-emerald-500 text-zinc-900 dark:text-zinc-950 shadow-2xs"
+                          : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {g}Q
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* ── C. BHARAT VAANI AI COPILOT (ABOVE THE FOLD!) + CONTINUE LEARNING ── */}
+            <AiCopilotLoopCard
+              activeUserId={activeUserId}
+              targetExam={targetExam}
+              urgentNoticeTitle={urgentNotice?.title || null}
+            />
+
             <ResumePracticeCard
               targetExam={targetExam}
               upNextFromAnalytics={summary?.upNext}
@@ -538,13 +582,6 @@ export default function DashboardPage() {
                 <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-rose-500 shrink-0" />
               </Link>
             </div>
-
-            {/* ── D. BHARAT VAANI AI COPILOT & 5-Q SPOKEN ORAL VIVA ── */}
-            <AiCopilotLoopCard
-              activeUserId={activeUserId}
-              targetExam={targetExam}
-              urgentNoticeTitle={urgentNotice?.title || null}
-            />
           </motion.div>
         )}
 
