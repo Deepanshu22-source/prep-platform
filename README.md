@@ -1,7 +1,7 @@
 # Bharat Vaani (PrepPlatform) — Vernacular AI Voice, Vision & Adaptive Exam Copilot
 
 [![Live Production](https://img.shields.io/badge/Live_App-prep--platform--gray.vercel.app-E56B2B?style=for-the-badge)](https://prep-platform-gray.vercel.app/dashboard)
-[![Pitch Deck](https://img.shields.io/badge/Pitch_Deck-Hack_UP_2026_PPTX-132043?style=for-the-badge)](docs/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pptx)
+[![Pitch Deck](https://img.shields.io/badge/Live_Pitch_Deck-prep--platform--gray.vercel.app%2Fpitch-132043?style=for-the-badge)](https://prep-platform-gray.vercel.app/pitch)
 [![CI Status](https://img.shields.io/github/actions/workflow/status/Deepanshu22-source/prep-platform/ci.yml?branch=main&style=for-the-badge&label=CI_Typecheck)](https://github.com/Deepanshu22-source/prep-platform/actions/workflows/ci.yml)
 [![AI Benchmark](https://img.shields.io/badge/AI_Benchmark-48%2F48_(100%25)-0EA5E9?style=for-the-badge)](https://prep-platform-gray.vercel.app/ai-evals)
 [![Verified PYQs](https://img.shields.io/badge/Official_PYQs-2%2C62%2C559-F59E0B?style=for-the-badge)](https://prep-platform-gray.vercel.app/library)
@@ -11,7 +11,7 @@
 > **Track:** AI for Bharat & Vernacular Tech  
 > **Team Name:** Team Bharat Vaani (`Deepanshu Gupta` · `Tarun Kumar` · `Devyansh Arya`)  
 > **Live Demo (No Login Required):** [https://prep-platform-gray.vercel.app/dashboard](https://prep-platform-gray.vercel.app/dashboard) *(Click **`▶ Start Tutorial`** on the dashboard for a 60-second 1-click guided walkthrough of every AI feature!)*  
-> **Official 5-Slide Pitch Deck:** **[docs/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pptx](docs/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pptx)**
+> **Official 5-Slide Pitch Deck:** **[Live Web Presentation (`/pitch`)](https://prep-platform-gray.vercel.app/pitch)** · **[Direct PDF](https://prep-platform-gray.vercel.app/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pdf)** · **[Download PPTX](https://prep-platform-gray.vercel.app/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pptx)** · **[GitHub PDF Viewer](docs/Team_Bharat_Vaani_Hack_Uttar_Pradesh_2026.pdf)**
 
 ![Bharat Vaani Live Dashboard Preview](docs/bharat_vaani_dashboard_preview.png)
 
