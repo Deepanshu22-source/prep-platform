@@ -354,11 +354,12 @@ export default function AiCopilotLoopCard({
               setOralVivaOpen(true);
             }}
             title="Start a 5-question hands-free spoken Oral Viva in your selected language"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-zinc-900 dark:bg-emerald-500 text-white dark:text-zinc-950 border-transparent hover:opacity-90 transition-all cursor-pointer"
+            style={{ color: "#ffffff" }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 !text-white border-transparent transition-all cursor-pointer shadow-2xs"
           >
-            <Mic className="w-3 h-3 shrink-0" />
+            <Mic className="w-3 h-3 shrink-0 text-emerald-400 dark:text-white" />
             <span>Viva</span>
-            <span className="text-[8.5px] font-mono uppercase px-1 py-0.2 rounded bg-white/20 dark:bg-zinc-950/20">
+            <span className="text-[8.5px] font-mono uppercase px-1 py-0.2 rounded bg-white/20 !text-white">
               New
             </span>
           </button>

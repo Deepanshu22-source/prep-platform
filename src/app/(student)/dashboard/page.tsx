@@ -237,13 +237,13 @@ export default function DashboardPage() {
     () => [
       {
         id: "practice",
-        label: "Study Workspace",
+        label: "Study",
         shortLabel: "Study",
         icon: <Compass className="w-3.5 h-3.5" />,
       },
       {
         id: "habits",
-        label: "Consistency & Stats",
+        label: "Progress",
         shortLabel: "Progress",
         icon: <TrendingUp className="w-3.5 h-3.5" />,
       },
@@ -329,7 +329,9 @@ export default function DashboardPage() {
               </span>
               <span className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">
                 <Globe className="w-3 h-3 shrink-0" />
-                <span>हिंदी • अवधी • भोजपुरी • اردو +11</span>
+                <span>
+                  हिंदी • अवधी • भोजपुरी • <bdi>اردو</bdi> • +11
+                </span>
               </span>
               {activityStats.currentStreak > 0 && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-[10.5px] font-mono font-bold text-amber-800 dark:text-amber-300 border border-amber-500/30">
@@ -379,9 +381,10 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => launchInstantAiDemo("DASHBOARD_OPEN_VIVA")}
-            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 text-[11px] font-extrabold transition-all active:scale-95 cursor-pointer"
+            style={{ color: "#ffffff" }}
+            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 !text-white text-[11px] font-extrabold transition-all active:scale-95 cursor-pointer shadow-2xs"
           >
-            <Mic className="w-3 h-3 shrink-0" />
+            <Mic className="w-3 h-3 shrink-0 text-emerald-400 dark:text-white" />
             <span>5-Q Spoken Oral Viva</span>
           </button>
 
