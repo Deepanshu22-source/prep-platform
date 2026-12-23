@@ -13,19 +13,22 @@ import {
   ChevronsUpDown,
   ExternalLink,
   Smartphone,
+  User as UserIcon,
 } from "lucide-react";
 
 interface StudentProfileDropdownProps {
   compact?: boolean;
+  headerAvatar?: boolean;
   onNavigate?: () => void;
 }
 
 /**
- * Student profile account dock anchored at the footer of StudentSidebar.
- * Supports both expanded/mobile-drawer upward popovers and compact desktop rail popovers.
+ * Student profile account dock anchored at the footer of StudentSidebar or top-right header.
+ * Supports downward header popovers, expanded/mobile-drawer upward popovers, and compact rail popovers.
  */
 export default function StudentProfileDropdown({
   compact = false,
+  headerAvatar = false,
   onNavigate,
 }: StudentProfileDropdownProps) {
   const { user, targetExam } = useUser();
@@ -101,12 +104,14 @@ export default function StudentProfileDropdown({
   const isSettingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
-    <div className="relative w-full" ref={dropdownRef}>
-      {/* ── UPWARD POPOVER MENU (APPLE HIG SURFACE) ──── */}
+    <div className={headerAvatar ? "relative" : "relative w-full"} ref={dropdownRef}>
+      {/* ── POPOVER MENU (APPLE HIG SURFACE) ──── */}
       {isOpen && (
         <div
-          className={`absolute z-50 rounded-2xl bg-white/95 dark:bg-[#12141c]/95 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-2xl p-2.5 text-xs font-sans divide-y divide-black/[0.06] dark:divide-white/[0.06] animate-in fade-in-0 zoom-in-95 duration-150 ${
-            compact
+          className={`absolute z-50 rounded-2xl bg-white/98 dark:bg-[#12141c]/98 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.12] shadow-2xl p-2.5 text-xs font-sans divide-y divide-black/[0.06] dark:divide-white/[0.06] animate-in fade-in-0 zoom-in-95 duration-150 ${
+            headerAvatar
+              ? "top-full right-0 mt-2 w-72"
+              : compact
               ? "left-full bottom-0 ml-3 w-72"
               : "bottom-full left-0 right-0 mb-2"
           }`}
@@ -219,46 +224,59 @@ export default function StudentProfileDropdown({
         </div>
       )}
 
-      {/* ── TRIGGER DOCK IN SIDEBAR FOOTER ──── */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-label="Account profile menu"
-        aria-expanded={isOpen}
-        title={compact ? rawName : undefined}
-        className={`w-full flex items-center ${
-          compact ? "justify-center p-1.5" : "justify-between gap-2.5 px-2.5 py-2"
-        } min-h-[48px] rounded-xl border transition-all cursor-pointer group select-none ${
-          isOpen || isSettingsActive
-            ? "bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border-emerald-500/25 shadow-2xs"
-            : "bg-zinc-50/80 dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.08] hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:border-black/[0.14] dark:hover:border-white/[0.16]"
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center font-bold text-[11px] shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-            {initials}
-          </div>
-          {!compact && (
-            <div className="min-w-0 text-left">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate leading-tight">
-                  {rawName}
-                </span>
-                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold shrink-0">
-                  PRO
-                </span>
-              </div>
-              <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
-                🪙 {coins.toLocaleString()} coins
-              </div>
+      {/* ── TRIGGER DOCK ──── */}
+      {headerAvatar ? (
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-label="Account profile menu"
+          aria-expanded={isOpen}
+          title={rawName}
+          className="w-9 h-9 rounded-full bg-[#E8ECF4] dark:bg-white/[0.08] hover:bg-[#DCE3F0] dark:hover:bg-white/[0.14] border border-[#D5DCE8] dark:border-white/[0.12] flex items-center justify-center text-[#132043] dark:text-white transition-all cursor-pointer shrink-0"
+        >
+          <UserIcon className="w-4 h-4 stroke-[2.2]" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-label="Account profile menu"
+          aria-expanded={isOpen}
+          title={compact ? rawName : undefined}
+          className={`w-full flex items-center ${
+            compact ? "justify-center p-1.5" : "justify-between gap-2.5 px-2.5 py-2"
+          } min-h-[48px] rounded-xl border transition-all cursor-pointer group select-none ${
+            isOpen || isSettingsActive
+              ? "bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12] border-emerald-500/25 shadow-2xs"
+              : "bg-zinc-50/80 dark:bg-white/[0.03] border-black/[0.06] dark:border-white/[0.08] hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] hover:border-black/[0.14] dark:hover:border-white/[0.16]"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 flex items-center justify-center font-bold text-[11px] shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+              {initials}
             </div>
-          )}
-        </div>
+            {!compact && (
+              <div className="min-w-0 text-left">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13px] font-semibold text-zinc-900 dark:text-white truncate leading-tight">
+                    {rawName}
+                  </span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-bold shrink-0">
+                    PRO
+                  </span>
+                </div>
+                <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate leading-tight mt-0.5">
+                  🪙 {coins.toLocaleString()} coins
+                </div>
+              </div>
+            )}
+          </div>
 
-        {!compact && (
-          <ChevronsUpDown className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 shrink-0 transition-colors" />
-        )}
-      </button>
+          {!compact && (
+            <ChevronsUpDown className="w-4 h-4 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 shrink-0 transition-colors" />
+          )}
+        </button>
+      )}
     </div>
   );
 }

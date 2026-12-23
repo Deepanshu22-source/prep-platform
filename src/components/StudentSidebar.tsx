@@ -1,96 +1,133 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  LayoutDashboard,
-  Library,
+  Home,
+  BookOpen,
+  Target,
+  Sparkles,
+  CalendarCheck,
+  ShieldCheck,
   BarChart2,
   Bookmark,
-  Radio,
-  Users,
-  Sparkles,
-  ShieldCheck,
-  CalendarCheck,
-  Activity,
-  BookOpen,
+  Megaphone,
+  Crown,
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
-import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 
 interface NavItem {
   name: string;
   href: string;
+  matchPath: string;
+  matchTab?: "chapter" | "full";
   icon: LucideIcon;
-  accent?: "emerald" | "rose";
-  isNew?: boolean;
 }
 
-interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
-
-const NAV_GROUPS: NavGroup[] = [
+const NAV_ITEMS: NavItem[] = [
+  { name: "Home", href: "/dashboard", matchPath: "/dashboard", icon: Home },
   {
-    label: "Preparation",
-    items: [
-      { name: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
-      { name: "Practice & Mocks", href: "/library", icon: Library, accent: "emerald" },
-      { name: "AI Voice Tutor", href: "/tutor", icon: Sparkles, accent: "emerald", isNew: true },
-      { name: "Exam Guide", href: "/exam-guide", icon: ShieldCheck, accent: "emerald", isNew: true },
-      { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald", isNew: true },
-      { name: "Performance", href: "/analytics", icon: BarChart2, accent: "emerald" },
-      { name: "Revision Vault", href: "/revision", icon: Bookmark, accent: "rose" },
-      { name: "AI Evals", href: "/ai-evals", icon: Activity, accent: "emerald", isNew: true },
-    ],
+    name: "Practice (PYQs)",
+    href: "/library?tab=chapter",
+    matchPath: "/library",
+    matchTab: "chapter",
+    icon: BookOpen,
   },
   {
-    label: "Updates",
-    items: [
-      { name: "Exam Updates", href: "/updates", icon: Radio, accent: "emerald" },
-      { name: "Community", href: "/community", icon: Users, accent: "emerald" },
-    ],
+    name: "Mock Tests",
+    href: "/library?tab=full",
+    matchPath: "/library",
+    matchTab: "full",
+    icon: Target,
+  },
+  { name: "AI Tutor", href: "/tutor", matchPath: "/tutor", icon: Sparkles },
+  {
+    name: "Study Plan",
+    href: "/study-plan",
+    matchPath: "/study-plan",
+    icon: CalendarCheck,
+  },
+  {
+    name: "Exam Guide",
+    href: "/exam-guide",
+    matchPath: "/exam-guide",
+    icon: ShieldCheck,
+  },
+  {
+    name: "Analysis",
+    href: "/analytics",
+    matchPath: "/analytics",
+    icon: BarChart2,
+  },
+  {
+    name: "Library & Saved",
+    href: "/revision",
+    matchPath: "/revision",
+    icon: Bookmark,
+  },
+  {
+    name: "Updates",
+    href: "/updates",
+    matchPath: "/updates",
+    icon: Megaphone,
   },
 ];
 
-function isItemActive(pathname: string, href: string): boolean {
-  if (href === "/dashboard") return pathname === "/dashboard" || pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isItemActive(
+  pathname: string,
+  currentTab: string | null,
+  item: NavItem
+): boolean {
+  if (item.matchPath === "/dashboard") {
+    return pathname === "/dashboard" || pathname === "/";
+  }
+  if (item.matchPath === "/library") {
+    if (pathname !== "/library" && !pathname.startsWith("/library/")) {
+      return false;
+    }
+    const normalizedTab = (currentTab || "chapter").toLowerCase();
+    if (item.matchTab === "full") {
+      return normalizedTab === "full";
+    }
+    return normalizedTab !== "full";
+  }
+  return pathname === item.matchPath || pathname.startsWith(`${item.matchPath}/`);
+}
+
+function SearchTabReader({
+  onChange,
+}: {
+  onChange: (tab: string | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const tab = searchParams?.get("tab") || null;
+  useEffect(() => {
+    onChange(tab);
+  }, [tab, onChange]);
+  return null;
 }
 
 function SidebarNavRow({
   item,
   pathname,
+  currentTab,
   compact,
   onSelect,
 }: {
   item: NavItem;
   pathname: string;
+  currentTab: string | null;
   compact: boolean;
   onSelect?: () => void;
 }) {
-  const active = isItemActive(pathname, item.href);
+  const active = isItemActive(pathname, currentTab, item);
   const Icon = item.icon;
-  const isRose = item.accent === "rose";
-
-  const activeStyles = isRose
-    ? "bg-rose-500/10 dark:bg-rose-500/[0.14] text-rose-700 dark:text-rose-300 border-rose-500/20 font-semibold"
-    : "bg-emerald-500/10 dark:bg-emerald-500/[0.14] text-emerald-700 dark:text-emerald-300 border-emerald-500/20 font-semibold";
-
-  const inactiveStyles =
-    "text-zinc-600 dark:text-zinc-400 border-transparent hover:text-zinc-950 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.05]";
-
-  const activeIconColor = isRose
-    ? "text-[#FF453A]"
-    : "text-emerald-600 dark:text-[#34D399]";
 
   return (
     <Link
@@ -99,77 +136,71 @@ function SidebarNavRow({
       onClick={onSelect}
       title={compact ? item.name : undefined}
       aria-current={active ? "page" : undefined}
+      style={{ color: active ? "#FFFFFF" : "rgba(226, 232, 240, 0.86)" }}
       className={`group flex items-center ${
-        compact ? "justify-center px-2" : "justify-between px-3"
-      } min-h-[44px] py-2 rounded-xl border text-[13px] transition-all duration-150 select-none ${
-        active ? activeStyles : inactiveStyles
+        compact ? "justify-center px-2" : "px-3.5"
+      } min-h-[44px] py-2.5 rounded-xl text-[13.5px] transition-all duration-150 select-none ${
+        active
+          ? "bg-white/[0.16] font-semibold shadow-2xs"
+          : "font-medium hover:bg-white/[0.08]"
       }`}
     >
       <div className="flex items-center gap-3 min-w-0">
         <Icon
           className={`w-[18px] h-[18px] shrink-0 transition-colors ${
             active
-              ? activeIconColor
-              : "text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200"
+              ? "text-white"
+              : "text-slate-300/85 group-hover:text-white"
           }`}
         />
         {!compact && <span className="truncate">{item.name}</span>}
       </div>
-      {!compact && (
-        <div className="flex items-center gap-1.5 shrink-0">
-          {item.isNew && (
-            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 leading-none">
-              New
-            </span>
-          )}
-          {active && (
-            <ChevronRight className={`w-3.5 h-3.5 shrink-0 opacity-70 ${activeIconColor}`} />
-          )}
-        </div>
-      )}
     </Link>
   );
 }
 
 function SidebarBody({
   pathname,
+  currentTab,
   compact,
-  targetExam,
   headerAction,
   onSelect,
 }: {
   pathname: string;
+  currentTab: string | null;
   compact: boolean;
-  targetExam: string;
   headerAction: React.ReactNode;
   onSelect?: () => void;
 }) {
   return (
-    <div className="flex flex-col h-full min-h-0">
-      {/* Brand Header — Matches Bharat Vaani (PrepPlatform) Identity */}
+    <div className="flex flex-col h-full min-h-0 text-white">
+      {/* Brand Header — Matches Image 1 Deep Navy Bharat Vaani PrepPlatform */}
       <div
         className={`flex items-center shrink-0 ${
-          compact ? "justify-center px-2" : "justify-between px-3"
-        } h-16 border-b border-black/[0.06] dark:border-white/[0.06]`}
+          compact ? "justify-center px-2 py-4" : "justify-between px-4 pt-5 pb-4"
+        }`}
       >
         {!compact && (
           <Link
             href="/dashboard"
             onClick={onSelect}
-            className="flex items-center gap-2.5 group min-w-0"
+            className="flex items-center gap-3 group min-w-0"
           >
-            <div className="w-8 h-8 rounded-[10px] bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shadow-[0_0_16px_rgba(245,158,11,0.3)] shrink-0 group-hover:scale-105 transition-transform">
-              <BookOpen className="w-4 h-4 stroke-[2.4]" />
+            <div className="w-9 h-9 rounded-xl bg-[#E56B2B]/20 border border-[#E56B2B]/40 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <BookOpen className="w-5 h-5 text-[#F28C4B] stroke-[2.2]" />
             </div>
             <div className="min-w-0">
-              <span className="font-extrabold tracking-tight text-zinc-900 dark:text-white text-[14.5px] block leading-tight truncate">
+              <span
+                style={{ color: "#FFFFFF" }}
+                className="font-extrabold tracking-tight text-[17px] block leading-tight truncate"
+              >
                 Bharat Vaani
               </span>
               <span
-                suppressHydrationWarning
-                className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block truncate"
+                style={{ color: "rgba(203, 213, 225, 0.8)" }}
+                className="text-[11.5px] font-medium block truncate mt-0.5"
               >
-                PrepPlatform • {(targetExam || "Exam Hub").replace(/\s*\(.*?\)\s*/g, "")}
+                PrepPlatform
               </span>
             </div>
           </Link>
@@ -177,33 +208,42 @@ function SidebarBody({
         {headerAction}
       </div>
 
-      {/* Navigation Groups */}
-      <div className="flex-1 min-h-0 px-3 py-4 space-y-5 overflow-y-auto">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label} className="space-y-1">
-            {!compact && (
-              <div className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
-                {group.label}
-              </div>
-            )}
-            <nav className="space-y-1" aria-label={group.label}>
-              {group.items.map((item) => (
-                <SidebarNavRow
-                  key={item.href}
-                  item={item}
-                  pathname={pathname}
-                  compact={compact}
-                  onSelect={onSelect}
-                />
-              ))}
-            </nav>
-          </div>
-        ))}
+      {/* Clean Single-Column Navigation (Zero Badge Clutter) */}
+      <div className="flex-1 min-h-0 px-3 py-2 overflow-y-auto no-scrollbar">
+        <nav className="space-y-1" aria-label="Main Navigation">
+          {NAV_ITEMS.map((item) => (
+            <SidebarNavRow
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              currentTab={currentTab}
+              compact={compact}
+              onSelect={onSelect}
+            />
+          ))}
+        </nav>
       </div>
 
-      {/* Bottom Profile Account Dock */}
-      <div className="shrink-0 p-3 border-t border-black/[0.06] dark:border-white/[0.06]">
-        <StudentProfileDropdown compact={compact} onNavigate={onSelect} />
+      {/* Subtle Divider + Warm Gold Exam Hub Card (Exact Image 1 Footer) */}
+      <div className="shrink-0 px-3.5 pt-3 pb-4 border-t border-white/[0.1]">
+        <Link
+          href="/library?tab=chapter"
+          onClick={onSelect}
+          title="39 Competitive & Board Exams in One Place"
+          className={`flex items-center ${
+            compact ? "justify-center p-2.5" : "gap-3 px-3.5 py-3"
+          } rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-[#D4915D]/45 transition-colors`}
+        >
+          <Crown className="w-4 h-4 text-[#F29A52] shrink-0 fill-[#F29A52]/25" />
+          {!compact && (
+            <span
+              style={{ color: "rgba(241, 245, 249, 0.92)" }}
+              className="text-[11.5px] font-medium leading-snug"
+            >
+              All Competitive Exams in One Place
+            </span>
+          )}
+        </Link>
       </div>
     </div>
   );
@@ -216,11 +256,6 @@ interface StudentSidebarProps {
   onToggleCollapse: () => void;
 }
 
-/**
- * Responsive Apple HIG navigation sidebar:
- * - Mobile/tablet (< lg): Slide-over frosted glass drawer triggered via menu button or edge swipe.
- * - Desktop (lg+): Sticky collapsible left workspace rail.
- */
 export default function StudentSidebar({
   mobileOpen,
   onMobileClose,
@@ -230,31 +265,26 @@ export default function StudentSidebar({
   const pathname = usePathname() || "/dashboard";
   const router = useRouter();
   const { targetExam } = useUser();
-  const [mounted, setMounted] = useState(false);
+  const [currentTab, setCurrentTab] = useState<string | null>(null);
 
   useEffect(() => {
-    setMounted(true);
     const timer = setTimeout(() => {
-      for (const group of NAV_GROUPS) {
-        for (const item of group.items) {
-          if (item.href !== pathname) {
-            try {
-              router.prefetch(item.href);
-            } catch {}
-          }
+      for (const item of NAV_ITEMS) {
+        if (item.matchPath !== pathname) {
+          try {
+            router.prefetch(item.href);
+          } catch {}
         }
       }
     }, 650);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [targetExam]);
 
-  // Automatically close mobile drawer whenever route changes
   useEffect(() => {
     onMobileClose();
   }, [pathname, onMobileClose]);
 
-  // Close drawer on Escape and lock body scroll while open
   useEffect(() => {
     if (!mobileOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -273,28 +303,32 @@ export default function StudentSidebar({
 
   return (
     <>
-      {/* ── DESKTOP PERSISTENT SIDEBAR RAIL (lg+) ────────────────────────── */}
+      <Suspense fallback={null}>
+        <SearchTabReader onChange={setCurrentTab} />
+      </Suspense>
+
+      {/* ── DESKTOP DEEP NAVY PERSISTENT SIDEBAR RAIL (lg+) ────────────── */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen z-40 bg-white/85 dark:bg-[#0b0d17]/95 backdrop-blur-2xl border-r border-black/[0.08] dark:border-white/[0.08] transition-[width] duration-200 ease-out ${
+        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen z-40 bg-[#132043] dark:bg-[#0B132B] border-r border-[#1E2F5D] dark:border-white/[0.08] transition-[width] duration-200 ease-out ${
           collapsed ? "w-[72px]" : "w-56"
         }`}
       >
         <SidebarBody
           pathname={pathname}
+          currentTab={currentTab}
           compact={collapsed}
-          targetExam={mounted ? targetExam : "SSC CGL (Tier 1)"}
           headerAction={
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300/80 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
             >
               {collapsed ? (
-                <PanelLeftOpen className="w-[18px] h-[18px]" />
+                <PanelLeftOpen className="w-[17px] h-[17px]" />
               ) : (
-                <PanelLeftClose className="w-[18px] h-[18px]" />
+                <PanelLeftClose className="w-[17px] h-[17px]" />
               )}
             </button>
           }
@@ -305,7 +339,6 @@ export default function StudentSidebar({
       <AnimatePresence>
         {mobileOpen && (
           <div className="lg:hidden fixed inset-0 z-50 flex">
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -313,10 +346,9 @@ export default function StudentSidebar({
               transition={{ duration: 0.18 }}
               onClick={onMobileClose}
               aria-hidden="true"
-              className="fixed inset-0 bg-black/45 dark:bg-black/65 backdrop-blur-xs"
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             />
 
-            {/* Slide-Over Panel */}
             <motion.aside
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
@@ -332,19 +364,19 @@ export default function StudentSidebar({
                 }
               }}
               aria-label="Primary Navigation Drawer"
-              className="relative w-[280px] max-w-[84vw] h-full bg-white/95 dark:bg-[#0b0d17]/98 backdrop-blur-2xl border-r border-black/[0.08] dark:border-white/[0.08] shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col"
+              className="relative w-[272px] max-w-[84vw] h-full bg-[#132043] dark:bg-[#0B132B] border-r border-white/[0.1] shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col"
             >
               <SidebarBody
                 pathname={pathname}
+                currentTab={currentTab}
                 compact={false}
-                targetExam={mounted ? targetExam : "SSC CGL (Tier 1)"}
                 onSelect={onMobileClose}
                 headerAction={
                   <button
                     type="button"
                     onClick={onMobileClose}
                     aria-label="Close navigation menu"
-                    className="w-11 h-11 -mr-1.5 rounded-xl flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                    className="w-10 h-10 -mr-1 rounded-xl flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>

@@ -30,7 +30,7 @@ const PRIMARY_TABS: TabDef[] = [
   { id: "more", label: "More", icon: LayoutGrid, accent: "emerald" },
 ];
 
-const MORE_PATHS = ["/exam-guide", "/study-plan", "/revision", "/error-log", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
+const MORE_PATHS = ["/exam-guide", "/study-plan", "/revision", "/ai-evals", "/error-log", "/vault", "/practice/custom", "/practice", "/updates", "/community", "/settings", "/pricing"];
 
 function isTabActive(pathname: string, tab: TabDef): boolean {
   if (tab.id === "more") {
@@ -66,7 +66,7 @@ export default function MobileBottomTabs({ onOpenMore, moreOpen }: MobileBottomT
   return (
     <nav
       aria-label="Mobile Primary Navigation"
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/92 dark:bg-[#0b0d17]/95 backdrop-blur-2xl border-t border-black/[0.08] dark:border-white/[0.08] shadow-[0_-8px_30px_rgba(0,0,0,0.08)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 px-1.5 ui-chrome"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF8F5]/95 dark:bg-[#0B1224]/95 backdrop-blur-2xl border-t border-[#EAE4DC] dark:border-white/[0.08] shadow-[0_-8px_30px_rgba(19,32,67,0.07)] dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 px-1.5 ui-chrome"
     >
       <div className="grid grid-cols-5 items-center max-w-lg mx-auto">
         {PRIMARY_TABS.map((tab) => {
@@ -76,11 +76,11 @@ export default function MobileBottomTabs({ onOpenMore, moreOpen }: MobileBottomT
 
           const activeColor = isRose
             ? "text-rose-600 dark:text-[#FF453A]"
-            : "text-emerald-600 dark:text-[#30D158]";
+            : "text-[#C85A1E] dark:text-[#F49D6B]";
 
           const pillBg = isRose
             ? "bg-rose-500/12 dark:bg-rose-500/20"
-            : "bg-emerald-500/12 dark:bg-emerald-500/20";
+            : "bg-[#FBECE0] dark:bg-[#E56B2B]/20";
 
           const content = (
             <div className="relative flex flex-col items-center justify-center py-1 min-h-[48px] w-full active:scale-90 transition-transform duration-150">
@@ -94,14 +94,14 @@ export default function MobileBottomTabs({ onOpenMore, moreOpen }: MobileBottomT
               <Icon
                 strokeWidth={active ? 2.3 : 1.9}
                 className={`relative z-10 w-[20px] h-[20px] transition-colors ${
-                  active ? activeColor : "text-zinc-500 dark:text-zinc-400"
+                  active ? activeColor : "text-[#556175] dark:text-zinc-400"
                 }`}
               />
               <span
                 className={`relative z-10 mt-1 text-[10px] leading-none tracking-tight transition-colors ${
                   active
                     ? `${activeColor} font-bold`
-                    : "text-zinc-500 dark:text-zinc-400 font-medium"
+                    : "text-[#556175] dark:text-zinc-400 font-medium"
                 }`}
               >
                 {tab.label}

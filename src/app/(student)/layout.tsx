@@ -6,12 +6,13 @@ import { useUser } from "@/context/UserContext";
 import SearchableDropdown from "@/components/SearchableDropdown";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudentSidebar from "@/components/StudentSidebar";
+import StudentProfileDropdown from "@/components/StudentProfileDropdown";
 import MobileBottomTabs from "@/components/MobileBottomTabs";
 import BharatVaaniAiTour, {
   startBharatVaaniAiTour,
 } from "@/components/ai/BharatVaaniAiTour";
 import Link from "next/link";
-import { Menu, Flame, Target, Sparkles } from "lucide-react";
+import { Menu, Target, Sparkles, Bell } from "lucide-react";
 
 const SIDEBAR_COLLAPSED_KEY = "prepplatform_sidebar_collapsed";
 
@@ -106,23 +107,15 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`text-zinc-900 dark:text-zinc-100 selection:bg-[#30D158]/20 selection:text-[#30D158] font-sans flex flex-col lg:flex-row relative overflow-x-clip transition-colors duration-150 ${
+      className={`text-[#132043] dark:text-zinc-100 selection:bg-[#E56B2B]/20 selection:text-[#C85A1E] font-sans flex flex-col lg:flex-row relative overflow-x-clip transition-colors duration-150 ${
         isTutorPage
-          ? "h-[100dvh] overflow-hidden bg-white dark:bg-[#060813]"
+          ? "h-[100dvh] overflow-hidden bg-[#FAF8F5] dark:bg-[#060813]"
           : isExamPage
           ? "min-h-screen bg-white dark:bg-[#060813]"
-          : "min-h-screen bg-[#F2F2F7] dark:bg-[#060813]"
+          : "min-h-screen bg-[#FAF8F5] dark:bg-[#060813]"
       }`}
     >
-      {/* Subtle Ambient Glow Mesh */}
-      {!isExamPage && (
-        <>
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-72 blur-3xl pointer-events-none rounded-full bg-emerald-500/[0.05] transition-all" />
-          <div className="absolute top-48 right-12 w-80 h-80 blur-3xl pointer-events-none rounded-full bg-cyan-500/[0.04] transition-all" />
-        </>
-      )}
-
-      {/* ── RESPONSIVE APPLE SIDEBAR (MOBILE DRAWER + DESKTOP PERSISTENT RAIL) ── */}
+      {/* ── RESPONSIVE DEEP NAVY BHARAT VAANI SIDEBAR ── */}
       {!isExamPage && (
         <StudentSidebar
           mobileOpen={mobileSidebarOpen}
@@ -132,16 +125,16 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         />
       )}
 
-      {/* ── RIGHT WORKSPACE SHELL (HEADER + SCROLLABLE CONTENT) ─────────────── */}
+      {/* ── RIGHT WORKSPACE SHELL (CLEAN WARM CREAM HEADER + CONTENT) ──────── */}
       <div className={`flex-1 flex flex-col min-w-0 ${isTutorPage ? "min-h-0 h-full overflow-hidden" : ""}`}>
         {!isExamPage && (
           <header
-            className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-[#060813]/92 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors ui-chrome ${
+            className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-[#FAF8F5]/92 dark:bg-[#060813]/92 backdrop-blur-xl border-b border-[#EAE4DC] dark:border-white/[0.08] transition-colors ui-chrome ${
               inChapterDepth ? "hidden" : ""
             }`}
           >
-            <div className="max-w-5xl mx-auto px-2.5 sm:px-6 h-12 lg:h-14 flex items-center justify-between gap-2 sm:gap-4">
-              {/* Left: Native Goal Pill Selector */}
+            <div className="max-w-5xl mx-auto px-3 sm:px-7 h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-4">
+              {/* Left: Warm Peach Exam Goal Selector Pill (Exact Image 1 Style) */}
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 {isResultsPage && (
                   <button
@@ -155,43 +148,43 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                   </button>
                 )}
 
-                {/* Native App Goal Pill Trigger (Mobile & Desktop) */}
-                <div className="flex items-center gap-1.5 bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] hover:border-black/[0.16] dark:hover:border-white/[0.2] px-3 py-1.5 rounded-full transition-all shadow-2xs max-w-[240px] xs:max-w-[280px] sm:max-w-[320px] active:scale-[0.98]">
-                  <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <div className="min-w-0 flex-1 text-xs font-bold text-zinc-900 dark:text-white">
+                <div className="flex items-center gap-2 bg-[#F5EDE3] dark:bg-white/[0.06] border border-[#E7D8C7] dark:border-white/[0.1] hover:border-[#D9BE9F] dark:hover:border-white/[0.2] px-3.5 py-1.5 rounded-full transition-all max-w-[235px] xs:max-w-[280px] sm:max-w-[320px] active:scale-[0.98]">
+                  <Target className="w-4 h-4 text-[#E56B2B] shrink-0" />
+                  <div className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold text-[#132043] dark:text-white">
                     <SearchableDropdown
                       value={targetExam}
                       onChange={setTargetExam}
-                      className="bg-transparent border-none text-xs font-bold text-zinc-900 dark:text-white py-0 px-0.5 cursor-pointer truncate"
+                      className="bg-transparent border-none text-xs sm:text-[13px] font-bold text-[#132043] dark:text-white py-0 px-0.5 cursor-pointer truncate"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Right: Interactive AI Tour + Daily Sprint Pill + 1-Tap Theme Switcher */}
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Right: Clean Single AI Demo Pill + Alerts Bell + Theme + Avatar */}
+              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => startBharatVaaniAiTour()}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
-                  title="Interactive 6-Step Live AI Feature Tour (Spotlight + Sample Demos)"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FDF1E6] hover:bg-[#FCE5D1] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-[#B84E14] dark:text-[#F49D6B] border border-[#E56B2B]/30 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  title="Launch 60-Second Guided Live AI Demo"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#E56B2B] shrink-0" />
                   <span>AI Tour</span>
                 </button>
 
                 <Link
-                  href={`/exam?mode=custom&submode=drill&exam=${encodeURIComponent(
-                    targetExam || "SSC CGL (Tier 1)"
-                  )}&count=10`}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[11px] font-mono font-bold transition-all active:scale-95"
-                  title="Launch 10-Question Daily Mixed PYQ Sprint"
+                  href="/updates"
+                  aria-label="Exam updates and notifications"
+                  title="Official Exam Alerts & Updates"
+                  className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#132043] dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
                 >
-                  <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                  <span className="hidden sm:inline">10Q Sprint</span>
+                  <Bell className="w-[18px] h-[18px]" />
+                  <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#E56B2B] ring-2 ring-[#FAF8F5] dark:ring-[#060813]" />
                 </Link>
 
                 <ThemeToggle variant="toggle" />
+
+                <StudentProfileDropdown headerAvatar />
               </div>
             </div>
           </header>

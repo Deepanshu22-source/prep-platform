@@ -1,7 +1,7 @@
 "use client";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { Suspense, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import { getLibraryData, getUserChapterProgressAction } from "@/actions/library";
 import { getOfficialExamDurationMinutes } from "@/lib/analytics/examBenchmarks";
@@ -147,6 +147,28 @@ function formatPaperDisplay(paper: { name: string; shift?: string; year?: number
 
 // In-memory RAM cache for 0.00ms instantaneous phase switching in the browser
 const clientTaxonomyCache = new Map<string, any>();
+
+function LibraryUrlTabSync({
+  onSelectMode,
+  onClearChapter,
+}: {
+  onSelectMode: (mode: "CHAPTER" | "FULL" | "SECTIONAL" | "CUSTOM") => void;
+  onClearChapter: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams?.get("tab")?.toLowerCase() || "";
+  const chParam = searchParams?.get("chapterId") || searchParams?.get("chapter") || "";
+  useEffect(() => {
+    if (!chParam && tabParam) {
+      onClearChapter();
+    }
+    if (tabParam === "full") onSelectMode("FULL");
+    else if (tabParam === "sectional") onSelectMode("SECTIONAL");
+    else if (tabParam === "custom") onSelectMode("CUSTOM");
+    else if (tabParam === "chapter") onSelectMode("CHAPTER");
+  }, [tabParam, chParam, onSelectMode, onClearChapter]);
+  return null;
+}
 
 export default function LibraryPage() {
   const router = useRouter();
@@ -700,7 +722,14 @@ export default function LibraryPage() {
   // If a chapter is selected, render the exact MARKS-style Chapter Questions Feed
   if (selectedChapterView) {
     return (
-      <ChapterQuestionsView
+      <>
+        <Suspense fallback={null}>
+          <LibraryUrlTabSync
+            onSelectMode={setActiveMode}
+            onClearChapter={() => setSelectedChapterView(null)}
+          />
+        </Suspense>
+        <ChapterQuestionsView
         chapterId={selectedChapterView.id}
         chapterName={selectedChapterView.name}
         subjectName={selectedChapterView.subject}
@@ -724,11 +753,18 @@ export default function LibraryPage() {
           } catch {}
         }}
       />
+      </>
     );
   }
 
   return (
     <div className="min-h-screen pb-20 sm:pb-24 max-w-4xl mx-auto py-1 font-sans antialiased">
+      <Suspense fallback={null}>
+        <LibraryUrlTabSync
+          onSelectMode={setActiveMode}
+          onClearChapter={() => setSelectedChapterView(null)}
+        />
+      </Suspense>
       
       {/* ── 1. TOP HEADER & INSTANT PHASE SWITCHER (CLEAN & UNCLUTTERED) ── */}
       <div className="mb-4 sm:mb-6 flex items-center justify-between gap-2 sm:gap-3 pb-3 sm:pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
