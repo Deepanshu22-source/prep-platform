@@ -30,6 +30,9 @@ import {
 import ActivityHeatmap from "@/components/ActivityHeatmap";
 import ResumePracticeCard from "@/components/dashboard/ResumePracticeCard";
 import AiCopilotLoopCard from "@/components/dashboard/AiCopilotLoopCard";
+import ExamVisualCards, {
+  resolveExamStreamMeta,
+} from "@/components/dashboard/ExamVisualCards";
 import {
   startBharatVaaniAiTour,
   TOUR_BANNER_DISMISSED_KEY,
@@ -85,6 +88,7 @@ export default function DashboardPage() {
   const [statsLoading, setStatsLoading] = useState(true);
   const [storedFirstName, setStoredFirstName] = useState<string | null>(null);
   const [tourBannerDismissed, setTourBannerDismissed] = useState<boolean>(false);
+  const [timeGreeting, setTimeGreeting] = useState<string>("Welcome back");
 
   // 1. Instant client hydration from cache (SSR-safe)
   useEffect(() => {
@@ -104,6 +108,11 @@ export default function DashboardPage() {
       if (localStorage.getItem(TOUR_BANNER_DISMISSED_KEY) === "1") {
         setTourBannerDismissed(true);
       }
+
+      const hr = new Date().getHours();
+      setTimeGreeting(
+        hr < 12 ? "Good Morning" : hr < 17 ? "Good Afternoon" : "Good Evening"
+      );
 
       const scopedCacheKey = `${STATS_CACHE_KEY}_${activeUserId || "guest"}_${targetExam}`;
       const cachedRaw = localStorage.getItem(scopedCacheKey);
@@ -204,14 +213,14 @@ export default function DashboardPage() {
     () => [
       {
         id: "practice",
-        label: "Practice Hub",
-        shortLabel: "Practice",
+        label: "Study Workspace",
+        shortLabel: "Study",
         icon: <Compass className="w-3.5 h-3.5" />,
       },
       {
         id: "habits",
-        label: "Habits & Heatmap",
-        shortLabel: "Heatmap",
+        label: "Consistency & Stats",
+        shortLabel: "Progress",
         icon: <TrendingUp className="w-3.5 h-3.5" />,
       },
     ],
@@ -232,11 +241,20 @@ export default function DashboardPage() {
 
   const totalShifts = summary?.totalShifts || 0;
   const totalBankQs = summary?.totalBankQuestions || 0;
+  const totalSolvedYear =
+    activityStats.totalQuestionsYear || summary?.totalQuestions || 0;
+  const liveAccuracy = summary?.accuracy || activityStats.accuracyYear || 0;
+  const officialDurationMin = getOfficialExamDurationMinutes(targetExam);
+  const streamMeta = useMemo(
+    () => resolveExamStreamMeta(targetExam),
+    [targetExam]
+  );
+  const StreamIcon = streamMeta.StreamIcon;
   const showUrgentBanner =
     urgentNotice && urgentNotice.id !== dismissedNoticeId;
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto py-1 font-sans">
+    <div className="space-y-4 sm:space-y-5 max-w-5xl mx-auto py-1 font-sans">
       {/* ── 0. OPTIONAL 1-LINE CRITICAL EXAM NOTICE BANNER (LINKS TO /updates) ── */}
       {showUrgentBanner && (
         <div className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs">
@@ -274,15 +292,34 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ── 1. UNIFIED HEADER (IDENTICAL ON MOBILE & DESKTOP) ─────────────── */}
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-          Welcome back, {userName}
-        </h1>
+      {/* ── 1. WARM BHARAT VAANI HERO GREETING + EXAM STREAM BADGE ────────── */}
+      <div className="rounded-2xl bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-white dark:from-[#131522] dark:via-[#12131A] dark:to-[#12131A] border border-orange-200/70 dark:border-white/[0.08] p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold border ${streamMeta.accentPill}`}
+            >
+              <StreamIcon className="w-3 h-3 shrink-0" />
+              <span>{streamMeta.badgeLabel}</span>
+            </span>
+            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
+              Target: <strong className="text-zinc-800 dark:text-zinc-200">{targetExam}</strong>
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 text-xs font-semibold text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-          <Flame className="w-3.5 h-3.5 fill-current text-amber-500" />
-          <span>{activityStats.currentStreak}d Streak</span>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-white tracking-tight truncate">
+            {timeGreeting}, {userName}!
+          </h1>
+          <p className="text-xs sm:text-[13px] text-zinc-600 dark:text-zinc-400">
+            Continue your <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{targetExam}</strong> preparation with Bharat Vaani.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 text-xs font-extrabold text-amber-800 dark:text-amber-300 border border-amber-500/30">
+            <Flame className="w-4 h-4 fill-amber-500 text-amber-500 shrink-0" />
+            <span>{activityStats.currentStreak} Day Streak</span>
+          </div>
         </div>
       </div>
 
@@ -351,138 +388,158 @@ export default function DashboardPage() {
             transition={{ duration: 0.16 }}
             className="space-y-4 sm:space-y-5"
           >
+            {/* ── A. AT-A-GLANCE PROGRESS & EXAM OVERVIEW STRIP (100% REAL METRICS) ── */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+              {/* Tile 1: Daily Goal Progress */}
+              <div className="col-span-2 sm:col-span-2 lg:col-span-2 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] shadow-2xs flex flex-col justify-between gap-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-orange-500/12 text-orange-700 dark:text-amber-300 flex items-center justify-center font-extrabold font-mono text-xs shrink-0 border border-orange-500/25">
+                      {Math.min(
+                        100,
+                        Math.round((activityStats.todayCount / dailyGoal) * 100)
+                      )}
+                      %
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-[13px] font-extrabold text-zinc-900 dark:text-white truncate">
+                        Daily Goal: {activityStats.todayCount} / {dailyGoal} Questions
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {activityStats.todayCount >= dailyGoal
+                          ? "Today's goal completed! 🎯"
+                          : `${dailyGoal - activityStats.todayCount} more to hit today's target`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08] shrink-0">
+                    {[20, 30, 50].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => handleGoalChange(g)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                          dailyGoal === g
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
+                            : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {g}Q
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="w-full bg-zinc-100 dark:bg-white/[0.06] h-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-500 transition-all duration-500"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(4, (activityStats.todayCount / dailyGoal) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Tile 2: Real Accuracy / Readiness */}
+              <Link
+                href="/analytics"
+                className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-emerald-500/40 transition-all shadow-2xs flex flex-col justify-between"
+              >
+                <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Accuracy
+                </span>
+                <div className="text-lg sm:text-2xl font-extrabold font-mono text-emerald-600 dark:text-[#30D158] mt-1">
+                  {totalSolvedYear > 0 ? `${liveAccuracy}%` : "Start Set"}
+                </div>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                  {totalSolvedYear > 0
+                    ? `${totalSolvedYear} PYQs solved`
+                    : "Solve Qs to see score"}
+                </span>
+              </Link>
+
+              {/* Tile 3: Verified Exam Bank & Shifts */}
+              <Link
+                href={`/library?exam=${encodeURIComponent(targetExam)}`}
+                className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-orange-500/40 transition-all shadow-2xs flex flex-col justify-between"
+              >
+                <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Official PYQ Bank
+                </span>
+                <div className="text-lg sm:text-2xl font-extrabold font-mono text-zinc-900 dark:text-white mt-1 truncate">
+                  {totalBankQs > 0
+                    ? totalBankQs.toLocaleString("en-IN")
+                    : "2.62L+"}
+                </div>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                  {totalShifts > 0
+                    ? `${totalShifts} Official Shifts`
+                    : `${officialDurationMin}m Exam Pattern`}
+                </span>
+              </Link>
+            </div>
+
+            {/* ── B. 4 VISUAL EXAM-RELEVANT FEATURE CARDS (PRACTICE, MOCKS, AI TUTOR, PLAN) ── */}
+            <ExamVisualCards
+              targetExam={targetExam}
+              totalBankQuestions={totalBankQs}
+              totalShifts={totalShifts}
+              officialDurationMin={officialDurationMin}
+            />
+
+            {/* ── C. CONTINUE LEARNING + QUICK SECTIONAL / REVISION SHORTCUTS ── */}
             <ResumePracticeCard
               targetExam={targetExam}
               upNextFromAnalytics={summary?.upNext}
             />
 
-            {/* Unified Cupertino Focus Card (Mobile + Desktop Parity) */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] shadow-xs space-y-3.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#30D158] flex items-center justify-center font-bold font-mono text-xs shrink-0 border border-emerald-500/20">
-                    {Math.min(
-                      100,
-                      Math.round((activityStats.todayCount / dailyGoal) * 100)
-                    )}
-                    %
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
-                      Today&apos;s Target: {activityStats.todayCount} / {dailyGoal} Qs
-                    </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {activityStats.todayCount >= dailyGoal
-                        ? "Daily Goal Achieved! 🎯"
-                        : `${dailyGoal - activityStats.todayCount} questions remaining`}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.05] border border-zinc-200/70 dark:border-white/[0.08] shrink-0">
-                  {[20, 30, 50].map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => handleGoalChange(g)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                        dailyGoal === g
-                          ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-2xs"
-                          : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
-                      }`}
-                    >
-                      {g}Q
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="w-full bg-zinc-100 dark:bg-white/[0.06] h-2 rounded-full overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.max(4, (activityStats.todayCount / dailyGoal) * 100)
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Quick Practice Mode Tiles (2x2 on mobile, 4-col on sm+) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-              <Link
-                href={`/library?exam=${encodeURIComponent(targetExam)}&tab=full`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-blue-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
-              >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Target className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
-                    Full Mock
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {totalShifts > 0
-                      ? `${totalShifts} Shifts • ${getOfficialExamDurationMinutes(targetExam)}m`
-                      : `${getOfficialExamDurationMinutes(targetExam)}m • Pick Shift`}
-                  </div>
-                </div>
-              </Link>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
               <Link
                 href={`/library?exam=${encodeURIComponent(targetExam)}&tab=sectional`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-emerald-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-emerald-500/40 transition-all flex items-center justify-between gap-3 group"
               >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <BookOpen className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                    Sectional Drill
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <Layers className="w-4 h-4" />
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    Pick Subject
-                  </div>
-                </div>
-              </Link>
-
-              <Link
-                href={`/library?exam=${encodeURIComponent(targetExam)}`}
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-amber-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
-              >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors truncate">
-                    Chapter-Wise
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    Mastery Bank
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-white truncate">
+                      Subject-Wise Sectional Tests
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Practice one subject at a time (Quant, Reasoning, GK, English)
+                    </div>
                   </div>
                 </div>
+                <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-emerald-500 shrink-0" />
               </Link>
 
               <Link
                 href="/revision"
-                className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/80 dark:border-white/[0.08] hover:border-purple-500/40 transition-all flex items-center gap-2.5 sm:gap-3 group active:scale-[0.98]"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#12131A] border border-zinc-200/85 dark:border-white/[0.08] hover:border-rose-500/40 transition-all flex items-center justify-between gap-3 group"
               >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Bookmark className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-zinc-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors truncate">
-                    Revision Hub
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <Bookmark className="w-4 h-4" />
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    Mistakes &amp; Saved
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-white truncate">
+                      Mistakes &amp; Saved Revision Vault
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Re-solve past mistakes &amp; 1–3–7 day bookmarked PYQs
+                    </div>
                   </div>
                 </div>
+                <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-rose-500 shrink-0" />
               </Link>
             </div>
 
+            {/* ── D. BHARAT VAANI AI COPILOT & 5-Q SPOKEN ORAL VIVA ── */}
             <AiCopilotLoopCard
               activeUserId={activeUserId}
               targetExam={targetExam}

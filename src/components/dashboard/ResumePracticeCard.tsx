@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Play, Layers } from "lucide-react";
+import { ArrowRight, Play, Layers, BookOpen } from "lucide-react";
 
 export interface LastPracticedSession {
   examName: string;
@@ -93,23 +93,28 @@ export default function ResumePracticeCard({
   if (!session || !session.chapterId) {
     const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}`;
     return (
-      <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-            Start Your Preparation
-          </span>
-          <h2 className="text-base font-bold text-zinc-900 dark:text-white mt-0.5">
-            Begin Chapter Practice for {targetExam}
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Select any chapter from the syllabus library to start solving authentic shift questions.
-          </p>
+      <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/85 dark:border-white/[0.08] p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/15 via-orange-500/15 to-emerald-500/15 border border-orange-500/25 flex items-center justify-center text-orange-600 dark:text-amber-400 shrink-0">
+            <BookOpen className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-orange-700 dark:text-amber-400">
+              Continue Learning
+            </span>
+            <h2 className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white mt-0.5 truncate">
+              Start Chapter-Wise PYQs for {targetExam}
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Pick any topic to practice real shift questions with instant Hindi/15-language explanations.
+            </p>
+          </div>
         </div>
         <Link
           href={libraryUrl}
-          className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 shrink-0"
+          className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-bold text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
         >
-          <span>Explore Chapters</span>
+          <span>Choose Topic</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
@@ -129,34 +134,39 @@ export default function ResumePracticeCard({
   const libraryUrl = `/library?exam=${encodeURIComponent(targetExam)}&chapterId=${encodeURIComponent(session.chapterId)}`;
 
   return (
-    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/80 dark:border-white/[0.08] p-4 sm:p-5 shadow-xs">
+    <div className="bg-white dark:bg-[#12131A] rounded-2xl border border-zinc-200/85 dark:border-white/[0.08] p-4 sm:p-5 shadow-2xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
-        
-        {/* Left: Real Topic Info from DB */}
-        <div className="space-y-1.5 flex-1 min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span className="font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Continue Practice
-            </span>
-            <span>•</span>
-            <span className="truncate">{session.subjectName}</span>
+        {/* Left: Visual Topic Thumbnail + Real DB Chapter Progress */}
+        <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/15 via-orange-500/15 to-emerald-500/15 border border-orange-500/25 flex items-center justify-center text-orange-600 dark:text-amber-400 shrink-0">
+            <BookOpen className="w-5 h-5" />
           </div>
 
-          <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight truncate">
-            {session.chapterName}
-          </h2>
-
-          <div className="flex items-center gap-3 pt-0.5">
-            <div className="w-32 sm:w-48 bg-zinc-100 dark:bg-white/[0.08] h-1.5 rounded-full overflow-hidden shrink-0">
-              <div
-                className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-500"
-                style={{ width: `${Math.max(3, percentage)}%` }}
-              />
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                Continue Learning
+              </span>
+              <span>•</span>
+              <span className="truncate">{session.subjectName}</span>
             </div>
-            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 truncate">
-              {solved} / {total} Qs ({percentage}%)
-            </span>
+
+            <h2 className="text-sm sm:text-base font-extrabold text-zinc-900 dark:text-white tracking-tight truncate">
+              {session.chapterName}
+            </h2>
+
+            <div className="flex items-center gap-3 pt-0.5">
+              <div className="w-32 sm:w-48 bg-zinc-100 dark:bg-white/[0.08] h-2 rounded-full overflow-hidden shrink-0">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-500 to-emerald-500 transition-all duration-500"
+                  style={{ width: `${Math.max(4, percentage)}%` }}
+                />
+              </div>
+              <span className="text-xs font-mono font-semibold text-zinc-600 dark:text-zinc-400 truncate">
+                {solved} / {total} Qs ({percentage}%)
+              </span>
+            </div>
           </div>
         </div>
 
@@ -167,19 +177,18 @@ export default function ResumePracticeCard({
             className="px-3 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 shrink-0"
           >
             <Layers className="w-3.5 h-3.5 text-zinc-400" />
-            <span className="hidden xs:inline">Chapter</span> Index
+            <span>All Topics</span>
           </Link>
 
           <Link
             href={practiceUrl}
-            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors inline-flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-zinc-950 font-extrabold text-xs shadow-xs transition-colors inline-flex items-center justify-center gap-1.5"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Resume (Q#{nextQNum})</span>
+            <span>Continue (Q#{nextQNum})</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-
       </div>
     </div>
   );

@@ -8,15 +8,14 @@ import {
   LayoutDashboard,
   Library,
   BarChart2,
-  FileWarning,
   Bookmark,
-  Zap,
   Radio,
   Users,
   Sparkles,
   ShieldCheck,
   CalendarCheck,
   Activity,
+  BookOpen,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -41,22 +40,22 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Workspace",
+    label: "Preparation",
     items: [
       { name: "Home", href: "/dashboard", icon: LayoutDashboard, accent: "emerald" },
-      { name: "PYQs", href: "/library", icon: Library, accent: "emerald" },
-      { name: "AI Tutor", href: "/tutor", icon: Sparkles, accent: "emerald", isNew: true },
+      { name: "Practice & Mocks", href: "/library", icon: Library, accent: "emerald" },
+      { name: "AI Voice Tutor", href: "/tutor", icon: Sparkles, accent: "emerald", isNew: true },
       { name: "Exam Guide", href: "/exam-guide", icon: ShieldCheck, accent: "emerald", isNew: true },
-      { name: "Analysis", href: "/analytics", icon: BarChart2, accent: "emerald" },
-      { name: "Revision", href: "/revision", icon: Bookmark, accent: "rose" },
       { name: "Study Plan", href: "/study-plan", icon: CalendarCheck, accent: "emerald", isNew: true },
+      { name: "Performance", href: "/analytics", icon: BarChart2, accent: "emerald" },
+      { name: "Revision Vault", href: "/revision", icon: Bookmark, accent: "rose" },
       { name: "AI Evals", href: "/ai-evals", icon: Activity, accent: "emerald", isNew: true },
     ],
   },
   {
-    label: "Feed",
+    label: "Updates",
     items: [
-      { name: "Exam Pulse", href: "/updates", icon: Radio, accent: "emerald" },
+      { name: "Exam Updates", href: "/updates", icon: Radio, accent: "emerald" },
       { name: "Community", href: "/community", icon: Users, accent: "emerald" },
     ],
   },
@@ -147,7 +146,7 @@ function SidebarBody({
 }) {
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Brand Header */}
+      {/* Brand Header — Matches Bharat Vaani (PrepPlatform) Identity */}
       <div
         className={`flex items-center shrink-0 ${
           compact ? "justify-center px-2" : "justify-between px-3"
@@ -159,15 +158,18 @@ function SidebarBody({
             onClick={onSelect}
             className="flex items-center gap-2.5 group min-w-0"
           >
-            <div className="w-8 h-8 rounded-[10px] bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-sm shadow-sm shrink-0 group-hover:scale-105 transition-transform">
-              P
+            <div className="w-8 h-8 rounded-[10px] bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shadow-[0_0_16px_rgba(245,158,11,0.3)] shrink-0 group-hover:scale-105 transition-transform">
+              <BookOpen className="w-4 h-4 stroke-[2.4]" />
             </div>
             <div className="min-w-0">
-              <span className="font-semibold tracking-tight text-zinc-900 dark:text-white text-[15px] block leading-tight truncate">
-                PrepPlatform
+              <span className="font-extrabold tracking-tight text-zinc-900 dark:text-white text-[14.5px] block leading-tight truncate">
+                Bharat Vaani
               </span>
-              <span suppressHydrationWarning className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 block truncate">
-                {targetExam || "Exam Engine"}
+              <span
+                suppressHydrationWarning
+                className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block truncate"
+              >
+                PrepPlatform • {(targetExam || "Exam Hub").replace(/\s*\(.*?\)\s*/g, "")}
               </span>
             </div>
           </Link>
