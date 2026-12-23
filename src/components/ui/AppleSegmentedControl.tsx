@@ -41,7 +41,7 @@ export default function AppleSegmentedControl({
             type="button"
             onClick={() => onChange(option.id)}
             className={`
-              flex-1 min-w-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium transition-all duration-150 cursor-pointer select-none
+              flex-1 sm:flex-none min-w-0 sm:whitespace-nowrap inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg font-medium transition-all duration-150 cursor-pointer select-none
               ${itemPadding}
               ${
                 isActive
