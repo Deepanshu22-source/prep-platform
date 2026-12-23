@@ -71,9 +71,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${devanagari.variable} ${codeMono.variable} scroll-smooth`} suppressHydrationWarning>
+    <html lang="en" className={`light ${inter.variable} ${devanagari.variable} ${codeMono.variable} scroll-smooth`} suppressHydrationWarning>
       <head>
         <meta name="mobile-web-app-capable" content="yes" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("prep_theme_v2");var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme:dark)").matches);var r=document.documentElement;if(d){r.classList.remove("light");r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.classList.add("light");r.style.colorScheme="light";}}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className="font-sans text-zinc-900 dark:text-zinc-100 bg-[#F2F2F7] dark:bg-[#060813] antialiased selection:bg-[#30D158]/20 selection:text-[#30D158] min-h-screen transition-colors duration-150">
         <ThemeProvider>
