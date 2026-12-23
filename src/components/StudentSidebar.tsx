@@ -14,6 +14,7 @@ import {
   BarChart2,
   Bookmark,
   Megaphone,
+  Activity,
   Crown,
   X,
   PanelLeftClose,
@@ -28,6 +29,7 @@ interface NavItem {
   matchPath: string;
   matchTab?: "chapter" | "full";
   icon: LucideIcon;
+  isNew?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -46,18 +48,26 @@ const NAV_ITEMS: NavItem[] = [
     matchTab: "full",
     icon: Target,
   },
-  { name: "AI Tutor", href: "/tutor", matchPath: "/tutor", icon: Sparkles },
+  {
+    name: "AI Tutor",
+    href: "/tutor",
+    matchPath: "/tutor",
+    icon: Sparkles,
+    isNew: true,
+  },
   {
     name: "Study Plan",
     href: "/study-plan",
     matchPath: "/study-plan",
     icon: CalendarCheck,
+    isNew: true,
   },
   {
     name: "Exam Guide",
     href: "/exam-guide",
     matchPath: "/exam-guide",
     icon: ShieldCheck,
+    isNew: true,
   },
   {
     name: "Analysis",
@@ -70,6 +80,13 @@ const NAV_ITEMS: NavItem[] = [
     href: "/revision",
     matchPath: "/revision",
     icon: Bookmark,
+  },
+  {
+    name: "AI Evals",
+    href: "/ai-evals",
+    matchPath: "/ai-evals",
+    icon: Activity,
+    isNew: true,
   },
   {
     name: "Updates",
@@ -138,8 +155,8 @@ function SidebarNavRow({
       aria-current={active ? "page" : undefined}
       style={{ color: active ? "#FFFFFF" : "rgba(226, 232, 240, 0.86)" }}
       className={`group flex items-center ${
-        compact ? "justify-center px-2" : "px-3.5"
-      } min-h-[44px] py-2.5 rounded-xl text-[13.5px] transition-all duration-150 select-none ${
+        compact ? "justify-center px-2" : "justify-between px-3.5"
+      } min-h-[42px] py-2 rounded-xl text-[13.5px] transition-all duration-150 select-none ${
         active
           ? "bg-white/[0.16] font-semibold shadow-2xs"
           : "font-medium hover:bg-white/[0.08]"
@@ -155,6 +172,15 @@ function SidebarNavRow({
         />
         {!compact && <span className="truncate">{item.name}</span>}
       </div>
+
+      {!compact && item.isNew && (
+        <span
+          style={{ color: "#FFB68B" }}
+          className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-[#E56B2B]/22 border border-[#E56B2B]/40 leading-none shrink-0"
+        >
+          New
+        </span>
+      )}
     </Link>
   );
 }

@@ -166,10 +166,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                   type="button"
                   onClick={() => startBharatVaaniAiTour()}
                   className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#FDF1E6] hover:bg-[#FCE5D1] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-[#B84E14] dark:text-[#F49D6B] border border-[#E56B2B]/30 text-[11px] sm:text-xs font-bold transition-all active:scale-95 cursor-pointer"
-                  title="Launch 60-Second Guided Live AI Demo"
+                  title="Launch 60-Second Guided Interactive AI Tutorial"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#E56B2B] shrink-0" />
-                  <span>AI Tour</span>
+                  <span>AI Tutorial</span>
                 </button>
 
                 <Link

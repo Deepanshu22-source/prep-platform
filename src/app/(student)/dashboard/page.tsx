@@ -14,6 +14,8 @@ import {
   Check,
   Flame,
   BookMarked,
+  Play,
+  X,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import {
@@ -29,6 +31,7 @@ import OralExaminerOverlay from "@/components/ai/OralExaminerOverlay";
 import {
   clearPendingAiTourAction,
   consumePendingAiTourAction,
+  startBharatVaaniAiTour,
   type AiTourDemoActionType,
 } from "@/components/ai/BharatVaaniAiTour";
 import {
@@ -42,6 +45,7 @@ import {
 } from "@/lib/ai/speechClient";
 
 const STATS_CACHE_KEY = "prepplatform_dashboard_cache_v6";
+const TUTORIAL_BANNER_DISMISSED_KEY = "pp_bharat_vaani_tutorial_strip_v2";
 
 interface PlanChecklistItem {
   id: string;
@@ -148,10 +152,14 @@ export default function DashboardPage() {
   const [todayTasks, setTodayTasks] = useState<PlanChecklistItem[] | null>(null);
   const [hasRealPlan, setHasRealPlan] = useState<boolean>(false);
   const [oralVivaOpen, setOralVivaOpen] = useState<boolean>(false);
+  const [tutorialDismissed, setTutorialDismissed] = useState<boolean>(false);
 
   // 1. Instant client hydration from localStorage
   useEffect(() => {
     try {
+      if (localStorage.getItem(TUTORIAL_BANNER_DISMISSED_KEY) === "1") {
+        setTutorialDismissed(true);
+      }
       const savedName = localStorage.getItem("pp_user_name");
       if (savedName) setStoredFirstName(savedName.split(" ")[0]);
 
@@ -443,6 +451,7 @@ export default function DashboardPage() {
         href: "/study-plan",
         tone: "slate" as const,
         icon: Calendar,
+        isNew: true,
       },
       {
         id: "tutor",
@@ -451,6 +460,7 @@ export default function DashboardPage() {
         href: "/tutor",
         tone: "peach" as const,
         icon: Sparkles,
+        isNew: true,
         tourAttr: "dashboard-ai-copilot",
       },
     ],
@@ -458,7 +468,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="relative max-w-5xl mx-auto pt-2 sm:pt-3 pb-4 space-y-6 sm:space-y-7 font-sans">
+    <div className="relative max-w-5xl mx-auto pt-2 sm:pt-3 pb-4 space-y-5 sm:space-y-6 font-sans">
       {/* Decorative Warm Geometric Arc (Top-Right Accent from Image 2, Hidden on Small Screens) */}
       <div
         aria-hidden="true"
@@ -502,6 +512,58 @@ export default function DashboardPage() {
         )}
       </section>
 
+      {/* ── 1B. CLEAN 1-LINE GUIDED AI TUTORIAL STRIP (COHESIVE BHARAT VAANI PALETTE) ── */}
+      {!tutorialDismissed && (
+        <section
+          aria-label="Interactive AI Feature Tutorial"
+          className="rounded-2xl bg-white dark:bg-[#111726] border border-[#EAD9C8] dark:border-[#E56B2B]/30 px-4 py-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#FBE7D6] dark:bg-[#E56B2B]/20 flex items-center justify-center text-[#C85A1E] dark:text-[#F49D6B] shrink-0">
+              <Sparkles className="w-4 h-4 stroke-[2.2]" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-[13.5px] font-extrabold text-[#132043] dark:text-white truncate">
+                  Interactive AI Feature Tutorial (60s)
+                </p>
+                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-[#FBECE0] dark:bg-[#E56B2B]/20 text-[#B84E14] dark:text-[#F49D6B] border border-[#E56B2B]/30 leading-none shrink-0">
+                  New
+                </span>
+              </div>
+              <p className="text-xs text-[#556175] dark:text-slate-300 truncate mt-0.5">
+                Walk through 1-on-1 Live Voice, Rough-Sheet Photo Check, 5-Q Spoken Viva &amp; Exam Guide in 1 click.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <button
+              type="button"
+              onClick={() => startBharatVaaniAiTour(0)}
+              style={{ color: "#FFFFFF" }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#132043] hover:bg-[#1D2F5F] dark:bg-[#E56B2B] dark:hover:bg-[#D55E1F] !text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+            >
+              <Play className="w-3 h-3 fill-current" />
+              <span>Start Tutorial</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss AI tutorial strip"
+              onClick={() => {
+                setTutorialDismissed(true);
+                try {
+                  localStorage.setItem(TUTORIAL_BANNER_DISMISSED_KEY, "1");
+                } catch {}
+              }}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#6B7688] hover:text-[#132043] dark:text-slate-400 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* ── 2. ULTRA-CLEAN 6-CARD ACTION GRID (3x2 DESKTOP, ZERO BADGE SOUP) ── */}
       <section
         aria-label="Study Modules"
@@ -534,9 +596,16 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="min-w-0">
-                  <h2 className="text-[15px] font-extrabold text-[#132043] dark:text-white tracking-tight leading-snug truncate">
-                    {card.title}
-                  </h2>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-[15px] font-extrabold text-[#132043] dark:text-white tracking-tight leading-snug truncate">
+                      {card.title}
+                    </h2>
+                    {"isNew" in card && card.isNew && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-[#E56B2B]/15 text-[#B84E14] dark:bg-[#E56B2B]/25 dark:text-[#FFB68B] border border-[#E56B2B]/30 leading-none shrink-0">
+                        New
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[12px] text-[#556175] dark:text-slate-300/85 mt-0.5 truncate">
                     {card.subtitle}
                   </p>
