@@ -148,7 +148,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                   </button>
                 )}
 
-                <div className="flex items-center gap-2 bg-[#F5EDE3] dark:bg-white/[0.06] border border-[#E7D8C7] dark:border-white/[0.1] hover:border-[#D9BE9F] dark:hover:border-white/[0.2] px-3.5 py-1.5 rounded-full transition-all max-w-[235px] xs:max-w-[280px] sm:max-w-[320px] active:scale-[0.98]">
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-[#F5EDE3] dark:bg-white/[0.06] border border-[#E7D8C7] dark:border-white/[0.1] hover:border-[#D9BE9F] dark:hover:border-white/[0.2] px-2.5 sm:px-3.5 py-1.5 rounded-full transition-all max-w-[155px] xs:max-w-[215px] sm:max-w-[320px] active:scale-[0.98]">
                   <Target className="w-4 h-4 text-[#E56B2B] shrink-0" />
                   <div className="min-w-0 flex-1 text-xs sm:text-[13px] font-bold text-[#132043] dark:text-white">
                     <SearchableDropdown
@@ -161,11 +161,11 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               </div>
 
               {/* Right: Clean Single AI Demo Pill + Alerts Bell + Theme + Avatar */}
-              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => startBharatVaaniAiTour()}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FDF1E6] hover:bg-[#FCE5D1] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-[#B84E14] dark:text-[#F49D6B] border border-[#E56B2B]/30 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#FDF1E6] hover:bg-[#FCE5D1] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-[#B84E14] dark:text-[#F49D6B] border border-[#E56B2B]/30 text-[11px] sm:text-xs font-bold transition-all active:scale-95 cursor-pointer"
                   title="Launch 60-Second Guided Live AI Demo"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#E56B2B] shrink-0" />
@@ -176,7 +176,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
                   href="/updates"
                   aria-label="Exam updates and notifications"
                   title="Official Exam Alerts & Updates"
-                  className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#132043] dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                  className="hidden sm:flex relative w-9 h-9 rounded-full items-center justify-center text-[#132043] dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
                 >
                   <Bell className="w-[18px] h-[18px]" />
                   <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#E56B2B] ring-2 ring-[#FAF8F5] dark:ring-[#060813]" />

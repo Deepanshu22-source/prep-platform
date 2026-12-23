@@ -422,7 +422,7 @@ export default function DashboardPage() {
         title: "Previous Year Questions",
         subtitle:
           totalBankQs > 0
-            ? `${totalBankQs.toLocaleString("en-IN")} official PYQs with solutions`
+            ? `${totalBankQs.toLocaleString("en-IN")} official solved PYQs`
             : "Official PYQs with solutions",
         href: `/library?tab=chapter&exam=${encodeURIComponent(targetExam)}`,
         tone: "slate" as const,
@@ -431,7 +431,7 @@ export default function DashboardPage() {
       {
         id: "analysis",
         title: "Performance Analysis",
-        subtitle: "Track your strengths & weak areas",
+        subtitle: "Track strengths & weak areas",
         href: "/analytics",
         tone: "peach" as const,
         icon: BarChart3,
@@ -439,7 +439,7 @@ export default function DashboardPage() {
       {
         id: "plan",
         title: "Study Plan",
-        subtitle: "Personalized & adaptive schedule",
+        subtitle: "Personalized daily schedule",
         href: "/study-plan",
         tone: "slate" as const,
         icon: Calendar,
@@ -447,7 +447,7 @@ export default function DashboardPage() {
       {
         id: "tutor",
         title: "AI Tutor",
-        subtitle: "Ask, speak & clear doubts instantly",
+        subtitle: "Ask, speak & clear doubts",
         href: "/tutor",
         tone: "peach" as const,
         icon: Sparkles,
@@ -516,28 +516,28 @@ export default function DashboardPage() {
               key={card.id}
               href={card.href}
               data-ai-tour={card.tourAttr}
-              className={`group rounded-2xl p-4 sm:p-5 border flex items-center justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md ${
+              className={`group rounded-2xl px-4 py-4 border flex items-center justify-between gap-2.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md ${
                 isPeach
                   ? "bg-[#FBF0E6] hover:bg-[#F9E8D9] border-[#F1DFCE] dark:bg-[#17141A] dark:hover:bg-[#1E1921] dark:border-[#E56B2B]/20"
                   : "bg-[#EEF1F7] hover:bg-[#E5EAF4] border-[#E0E6F1] dark:bg-[#111726] dark:hover:bg-[#161E31] dark:border-white/[0.08]"
               }`}
             >
-              <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
                     isPeach
                       ? "bg-[#F5DEC9] text-[#B84E14] dark:bg-[#E56B2B]/20 dark:text-[#F49D6B]"
                       : "bg-[#DDE4F1] text-[#132043] dark:bg-blue-500/15 dark:text-blue-200"
                   }`}
                 >
-                  <Icon className="w-[22px] h-[22px] stroke-[2]" />
+                  <Icon className="w-5 h-5 stroke-[2]" />
                 </div>
 
                 <div className="min-w-0">
-                  <h2 className="text-[15.5px] sm:text-[16.5px] font-extrabold text-[#132043] dark:text-white tracking-tight truncate">
+                  <h2 className="text-[15px] font-extrabold text-[#132043] dark:text-white tracking-tight leading-snug truncate">
                     {card.title}
                   </h2>
-                  <p className="text-xs sm:text-[12.5px] text-[#556175] dark:text-slate-300/85 mt-0.5 truncate">
+                  <p className="text-[12px] text-[#556175] dark:text-slate-300/85 mt-0.5 truncate">
                     {card.subtitle}
                   </p>
                 </div>
@@ -600,7 +600,11 @@ export default function DashboardPage() {
                     />
                   </div>
                   <span className="text-xs font-bold text-[#132043] dark:text-slate-200 shrink-0">
-                    {lastSession ? `${continueProgressPct}%` : "Start"}
+                    {continueProgressPct > 0
+                      ? `${continueProgressPct}%`
+                      : lastSession?.totalCount
+                      ? `${lastSession.totalCount} Qs`
+                      : "Start"}
                   </span>
                 </div>
               </div>
